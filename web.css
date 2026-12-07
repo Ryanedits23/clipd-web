@@ -1,0 +1,12 @@
+/* clipd in a browser: loaded after styles.css (and mobile.css on phones) in the web build only. */
+.web .titlebar { -webkit-app-region: none; }
+.web-share {
+  position: fixed; left: 50%; bottom: calc(var(--tabbar, 0px) + 16px); z-index: 90;
+  display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px;
+  width: min(420px, calc(100% - 32px)); transform: translate(-50%, 12px); opacity: 0;
+  background: var(--s2, #1C1C1F); border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.45); transition: transform .2s ease, opacity .2s ease;
+}
+.web-share.in { transform: translate(-50%, 0); opacity: 1; }
+.web-share > span { flex: 1; min-width: 0; font-weight: 550; }
+@media (prefers-reduced-motion: reduce) { .web-share { transition: none; } }

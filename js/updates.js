@@ -1,0 +1,55 @@
+// In-app updates: a title-bar button appears when a new version is published; one click downloads,
+// verifies and installs it, then clipd restarts.
+import { h, icon, toast, modal } from './ui.js';
+
+const U = () => window.native?.update;
+let info = null, btn = null, timer = null, shown = null, open = false, last = 0;
+
+export function updateButton() {
+  btn = h('button', { class: 'upd-btn', hidden: true, onclick: () => openUpdate() }, icon('sparkle', 14), h('span', {}, 'Update'));
+  return btn;
+}
+
+export async function checkForUpdates({ quiet = true } = {}) {
+  if (!U()) return null;
+  const r = await U().check();
+  if (!r.ok) { if (!quiet) toast(`Couldn’t check for updates: ${r.error}`, 'error'); return r; }
+  info = r;
+  if (btn) { btn.hidden = !r.available; btn.lastChild.textContent = `Update to ${r.version}`; }
+  if (!quiet && !r.available) toast(`You’re on the latest version (${r.current})`, 'ok');
+  // a new version opens the update window by itself, once per version (the title-bar button stays until updated)
+  if (r.available && (!quiet || shown !== r.version) && !open) { shown = r.version; openUpdate(); }
+  return r;
+}
+
+export function startUpdateChecks() {
+  if (!U() || timer) return;
+  const check = () => { last = Date.now(); checkForUpdates(); };
+  setTimeout(check, 5000);
+  timer = setInterval(check, 30 * 60e3);
+  // also check when you come back to clipd (at most every 10 minutes)
+  window.addEventListener('focus', () => { if (Date.now() - last > 10 * 60e3) check(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 10 * 60e3) check(); }); // phones: back in the app
+}
+
+function openUpdate() {
+  if (!info?.available || open) return;
+  open = true;
+  const bar = h('div', { class: 'upd-progress', hidden: true }, h('i'));
+  const status = h('p', { class: 'muted small', role: 'status' });
+  const notes = info.notes ? h('ul', { class: 'upd-notes' }, ...info.notes.split('\n').filter(Boolean).map((l) => h('li', {}, l.replace(/^[-•]\s*/, '')))) : null;
+  const go = h('button', { class: 'btn primary', onclick: run }, info.full ? (window.native.mobile ? 'Get the new app' : 'Download installer') : 'Update now');
+  const m = modal(`clipd ${info.version} is ready`, h('div', { class: 'stack upd' },
+    h('p', { class: 'muted' }, `You have ${info.current}.${info.full ? (window.native.mobile ? (info.page ? ' This version needs the new app download once — your projects and settings stay.' : (window.native.platform === 'ios' ? ' This version needs the new app — update it the way you installed it (TestFlight or Xcode).' : ' This version needs the new app — install the latest clipd APK once; your projects and settings stay.')) : ' This version needs the full installer once.') : ` The update is about ${Math.max(1, Math.round((info.size || 0) / 1048576))} MB. clipd restarts by itself — your projects and settings stay as they are.`}`),
+    notes, document.querySelector('.qpill:not([hidden])') ? h('p', { class: 'muted small' }, 'Videos that are processing carry on from their last saved step when clipd reopens.') : null, bar, status, h('div', { class: 'row gap-s end' }, h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Later'), go)), [], { onClose: () => { open = false; } });
+  async function run() {
+    if (info.full) { if (info.page) window.native.openExternal(info.page); return m.close(); }
+    go.classList.add('loading'); go.textContent = 'Downloading…'; bar.hidden = false; status.textContent = '';
+    const off = U().onProgress((p) => bar.firstChild.style.transform = `scaleX(${p})`);
+    const d = await U().download(); off();
+    if (!d.ok) { status.textContent = d.error; go.classList.remove('loading'); go.textContent = 'Try again'; return; }
+    go.textContent = 'Restarting…'; status.textContent = window.native.mobile ? 'Installing — clipd reloads in a moment.' : 'Installing — clipd will reopen in a few seconds.';
+    const r = await U().install();
+    if (!r.ok) { status.textContent = r.error; go.classList.remove('loading'); go.textContent = 'Update now'; }
+  }
+}
