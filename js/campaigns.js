@@ -48,6 +48,18 @@ function markSubmitted() {
     if (last && last > (c.leftAt || 0)) { c.joined = true; c.chosen = true; }
   }
 }
+// A channel you dedicated to a campaign (Earn › Stats › Channels): every Short found on it belongs to that campaign,
+// unless you picked another campaign for that post yourself or posted it through clipd to a different one.
+function applyChannelCampaigns(d) {
+  let n = 0;
+  for (const p of d?.posts || []) {
+    const cid = p.ytChKey && d.chanCamp?.[p.ytChKey];
+    if (!cid || !d.campaigns.some((c) => c.id === cid)) continue;
+    if (p.campaignId && (p.matchedBy === 'you' || p.matchedBy === 'clipd')) continue;
+    if (p.campaignId !== cid) { p.campaignId = cid; p.matchedBy = 'channel'; n++; }
+  }
+  return n;
+}
 // One answer to "where is this post?" used by every chart, count and table:
 // approved / rejected (you marked it) → pending (submitted, in review) → private (still private in Studio)
 // → none (you set it to Not submitted) → nocamp (no campaign picked yet, so it can't be submitted anywhere)
@@ -538,9 +550,10 @@ export async function syncYouTube(d) {
       d.posts.push(p); added++; fresh.push(p);
     }
     Object.assign(p, { ytId: v.id, ytTitle: v.title, ytChannel: v.channel, views: v.views, synced: Date.now(), platform: 'shorts' });
+    if (v.chKey) p.ytChKey = v.chKey;
     p.date ||= String(v.at).slice(0, 10);
     if (!p.publishedAt && v.at) p.publishedAt = new Date(v.at).getTime();
-    if (!p.campaignId) { const c = matchCampaign(v, d.campaigns); if (c) { p.campaignId = c.id; p.matchedBy = 'tags'; matched++; } }
+    if (!p.campaignId && !d.chanCamp?.[p.ytChKey]) { const c = matchCampaign(v, d.campaigns); if (c) { p.campaignId = c.id; p.matchedBy = 'tags'; matched++; } }
     if (!p.clipId) { const c = byTitle.get(norm(v.title)); if (c) p.clipId = c.id; }
   }
   // Shorts you posted through clipd's Post button on a channel clipd can't upload to: the first new Short on that
@@ -552,12 +565,20 @@ export async function syncYouTube(d) {
     const [x] = d.pending.splice(i, 1);
     Object.assign(p, { campaignId: x.campaignId, clipId: x.clipId || p.clipId, matchedBy: 'clipd', autoSubmit: true });
   }
+  matched += applyChannelCampaigns(d);
   d.ytSync = { at: Date.now(), found: vids.length, added, matched };
   return { ...d.ytSync, fresh: fresh.filter((p) => p.campaignId) };
 }
 
 /* ---------------- shared with the Post window ---------------- */
 export const earnData = () => load();
+// Dedicate one of your channels to a campaign (campaignId null = no campaign); its Shorts are registered under it at once
+export async function setChannelCampaign(chKey, campaignId) {
+  const d = await load(); d.chanCamp ||= {};
+  if (campaignId) d.chanCamp[chKey] = campaignId; else delete d.chanCamp[chKey];
+  const n = applyChannelCampaigns(d); await save(); return n;
+}
+export const channelCampaign = (d, chKey) => (d.chanCamp?.[chKey] && d.campaigns.find((c) => c.id === d.chanCamp[chKey])) || null;
 export const saveEarn = async () => { await load(); return save(); };
 export const angleOf = (clip) => (clip.shape === 'qa' ? 'lesson' : ANGLE_OF[clip.type] || 'reaction');
 export function platformOf(url) { return /tiktok/.test(url) ? 'tiktok' : /instagram/.test(url) ? 'reels' : /youtu/.test(url) ? 'shorts' : /twitter|x\.com/.test(url) ? 'x' : null; }
@@ -894,6 +915,30 @@ export async function earnPage(page) {
           noCamp.length ? h('p', { class: 'muted small st-tip' }, `Pick a campaign for ${noCamp.length > 1 ? `these ${noCamp.length} posts` : 'this post'} in Posts below and ${noCamp.length > 1 ? 'they count' : 'it counts'} as submitted.`) : null),
         block('Earned', money(paid, cur), 'approved clips only', pie(perCamp, { size: 132, fmt: (v) => money(v, cur), empty: 'Approved clips show their earnings here' }))));
   }
+  // Your channels → campaigns: a channel dedicated to a campaign registers every Short on it under that campaign
+  function chanCard() {
+    const slot = h('section', { class: 'earn-card cc-map' });
+    import('./channel.js').then(({ channelList }) => channelList()).then((list) => {
+      if (!list.length || !d.campaigns.length) { slot.remove(); return; }
+      const row = (a) => {
+        const cur = d.chanCamp?.[a.id] || '';
+        const sel = h('select', { class: 'earn-pick', 'aria-label': `Campaign for ${a.title || a.handle}`, onchange: async (e) => {
+          const c = d.campaigns.find((x) => x.id === e.target.value);
+          const n = await setChannelCampaign(a.id, c?.id || null);
+          toast(c ? `${a.title || a.handle} is now for ${c.f.name}${n ? ` · ${n} Short${n > 1 ? 's' : ''} registered` : ''}` : `${a.title || a.handle} isn’t tied to a campaign any more`, 'ok', 4000);
+          draw();
+        } }, h('option', { value: '' }, 'Any campaign (match by hashtags)'), d.campaigns.map((c) => h('option', { value: c.id, selected: c.id === cur }, c.f.name)));
+        const n = cur ? d.posts.filter((p) => p.ytChKey === a.id && p.campaignId === cur).length : 0;
+        return h('div', { class: 'cc-row' },
+          a.thumb ? h('img', { class: 'cc-av', src: a.thumb, alt: '' }) : h('span', { class: 'cc-av' }, icon('youtube', 14)),
+          h('div', { class: 'grow' }, h('div', { class: 'cc-t ellipsis' }, a.title || a.handle || 'Your channel'), h('div', { class: 'muted small' }, cur ? `${n} Short${n === 1 ? '' : 's'} registered here` : 'Shorts are matched by the campaign’s hashtags')),
+          sel);
+      };
+      slot.replaceChildren(h('div', { class: 'row between' }, h('div', {}, h('h3', {}, 'Channels'), h('span', { class: 'muted small' }, 'Dedicate a channel to a campaign — every Short on it is registered under that campaign and counts as submitted'))),
+        h('div', { class: 'cc-list' }, list.map(row)));
+    }).catch(() => slot.remove());
+    return slot;
+  }
   function statsView() {
     if (!syncing && Date.now() - (d.ytSync?.at || 0) > 10 * 60e3 && !d.ytSync?.autoTried) { d.ytSync = { ...(d.ytSync || {}), autoTried: true }; setTimeout(() => runSync(true), 0); }
     const zar = +d.profile.zar || null, cur = zar ? 'R' : '$', fx = zar || 1, $ = (v) => money(v * fx, cur);
@@ -917,7 +962,7 @@ export async function earnPage(page) {
       Object.entries(STATUS).map(([k, l]) => h('option', { value: k, selected: statusOf(p) === k || (k === 'none' && ['private', 'nocamp'].includes(statusOf(p))) }, l)));
     const list = [...ps].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.synced || 0) - (a.synced || 0));
     const postRow = (p) => { const c = camp(p), cl = clipOf.get(p.clipId); return [
-      h('div', { class: 'earn-yt-t' }, h('a', { href: p.url, target: '_blank', class: 'earn-link' }, p.ytTitle || (cl && seoTitle(cl)) || p.hook || PLAT[p.platform] || 'Post'), h('div', { class: 'muted small' }, [p.date, PLAT[p.platform], cl ? 'clipd clip' : null, p.matchedBy === 'tags' ? 'matched by hashtags' : null].filter(Boolean).join(' · '))),
+      h('div', { class: 'earn-yt-t' }, h('a', { href: p.url, target: '_blank', class: 'earn-link' }, p.ytTitle || (cl && seoTitle(cl)) || p.hook || PLAT[p.platform] || 'Post'), h('div', { class: 'muted small' }, [p.date, PLAT[p.platform], cl ? 'clipd clip' : null, p.matchedBy === 'tags' ? 'matched by hashtags' : p.matchedBy === 'channel' ? 'dedicated channel' : null].filter(Boolean).join(' · '))),
       pick(p), fmtN(p.views || 0), stSel(p), !c ? '—' : statusOf(p) === 'rejected' ? h('span', { class: 'st-bad' }, $(0)) : statusOf(p) === 'approved' ? h('strong', {}, $(earned(p, c))) : h('span', { class: 'muted', title: 'Estimate — counted once approved' }, `~${$(earned(p, c))}`),
       c && ['none', 'private'].includes(statusOf(p)) ? h('button', { class: 'btn xs ghost', title: `Copies the link and opens the campaign on ${siteOf(c)}`, onclick: async () => { await submitOnCR(c, p.url); Object.assign(p, { noSubmit: false, awaitPublic: false, crOpened: true, submittedAt: Date.now(), submitted: today() }); await save(); draw(); } }, 'Submit') : ''];
     };
@@ -931,6 +976,7 @@ export async function earnPage(page) {
       h('div', { class: 'row between wrap gap-s' }, h('div', { class: 'muted small' }, syncing ? 'Checking your YouTube channel…' : `${st} · views straight from YouTube`),
         h('button', { class: 'btn sm ghost', disabled: syncing, onclick: () => runSync(false) }, icon('youtube', 14), syncing ? 'Checking…' : 'Sync with YouTube')),
       statsPies(),
+      chanCard(),
       (() => { const slot = h('div', { class: 'learn-slot' }); import('./learnui.js').then(({ learnCard }) => learnCard(d.posts, { onSync: () => runSync(false) })).then((c) => slot.replaceChildren(c)).catch(() => {}); return slot; })(),
       card('Campaigns', 'Posted, approved and earned per campaign', rows.length ? h('div', { class: 'earn-scroll' }, campTbl) : h('div', { class: 'muted small earn-empty-row' }, 'Join a campaign and post clips to it — each one shows up here.')),
       card('Posts', 'Set each post’s status as Whop / Content Rewards shows it — earnings count approved posts',

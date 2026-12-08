@@ -93,13 +93,13 @@ export async function channelUploads() {
   const out = [];
   for (const acct of await channels()) {
     try {
-      if (!acct.oauth) { const r = await yt().public(acct.handle); if (r.ok) out.push(...r.data.videos.map((v) => ({ ...v, channel: r.data.channel.title }))); continue; }
+      if (!acct.oauth) { const r = await yt().public(acct.handle); if (r.ok) out.push(...r.data.videos.map((v) => ({ ...v, channel: r.data.channel.title, chKey: acct.id }))); continue; }
       const A = (u) => api(u, acct.ch);
       const ch = (await A(DATA + 'channels?part=snippet,contentDetails&mine=true')).items?.[0], uploads = ch?.contentDetails?.relatedPlaylists?.uploads;
       if (!uploads) continue;
       const ids = [];
       for (let page = '', n = 0; n < 2; n++) { const r = await A(`${DATA}playlistItems?part=contentDetails&maxResults=50&playlistId=${uploads}${page ? `&pageToken=${page}` : ''}`); ids.push(...r.items.map((i) => i.contentDetails.videoId)); if (!(page = r.nextPageToken)) break; }
-      for (let i = 0; i < ids.length; i += 50) out.push(...(await A(`${DATA}videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(',')}`)).items.map((v) => ({ id: v.id, title: v.snippet.title, desc: v.snippet.description || '', tags: v.snippet.tags || [], at: v.snippet.publishedAt, dur: isoSec(v.contentDetails.duration), views: +v.statistics.viewCount || 0, channel: ch.snippet.title })));
+      for (let i = 0; i < ids.length; i += 50) out.push(...(await A(`${DATA}videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(',')}`)).items.map((v) => ({ id: v.id, title: v.snippet.title, desc: v.snippet.description || '', tags: v.snippet.tags || [], at: v.snippet.publishedAt, dur: isoSec(v.contentDetails.duration), views: +v.statistics.viewCount || 0, channel: ch.snippet.title, chKey: acct.id })));
     } catch { /* one channel failing leaves the others */ }
   }
   const seen = new Set(); return out.filter((v) => v.id && !seen.has(v.id) && seen.add(v.id));

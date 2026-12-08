@@ -71,13 +71,15 @@ export async function quickPost(project, clip, btn) {
   if (!chans.length) { toast('Add your channel on the Channel page first — clipd watches it to catch your Short', 'info', 7000); return openPost(project, clip); }
   let camp = d.campaigns.find((c) => c.chosen) || (d.campaigns.length === 1 ? d.campaigns[0] : null);
   let chan = chans.find((c) => c.id === localStorage.getItem('clipd.postChan')) || chans[0];
+  const dedicated = (c) => d.campaigns.find((x) => x.id === d.chanCamp?.[c.id]) || null;
+  camp = dedicated(chan) || camp;
   if (chans.length === 1 && camp) return postTo(project, clip, btn, chan, camp);
 
   const rows = h('div', { class: 'pc-list', role: 'radiogroup', 'aria-label': 'Channel' }, chans.map((c) => h('button', {
     class: `pc-row${c === chan ? ' on' : ''}`, role: 'radio', 'aria-checked': String(c === chan),
-    onclick: (e) => { chan = c; rows.querySelectorAll('.pc-row').forEach((r) => { const on = r === e.currentTarget; r.classList.toggle('on', on); r.setAttribute('aria-checked', String(on)); }); },
+    onclick: (e) => { chan = c; const dc = dedicated(c); if (dc) { camp = dc; pick.value = dc.id; } rows.querySelectorAll('.pc-row').forEach((r) => { const on = r === e.currentTarget; r.classList.toggle('on', on); r.setAttribute('aria-checked', String(on)); }); },
   }, c.thumb ? h('img', { src: c.thumb, alt: '' }) : h('span', { class: 'pc-dot' }, icon('youtube', 14)),
-  h('span', { class: 'grow' }, h('span', { class: 'pc-t ellipsis' }, c.title), h('span', { class: 'muted small ellipsis' }, c.sub || '')),
+  h('span', { class: 'grow' }, h('span', { class: 'pc-t ellipsis' }, c.title), h('span', { class: 'muted small ellipsis' }, dedicated(c) ? `${c.sub} · for ${dedicated(c).f.name}` : c.sub || '')),
   h('span', { class: 'pc-check' }, icon('check', 14)))));
   const pick = h('select', { onchange: (e) => { camp = d.campaigns.find((c) => c.id === e.target.value) || null; } },
     [...d.campaigns].sort((a, b) => (b.chosen ? 1 : 0) - (a.chosen ? 1 : 0)).map((c) => h('option', { value: c.id, selected: c === camp }, c.f.name)));
