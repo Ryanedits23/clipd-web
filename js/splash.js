@@ -6,7 +6,12 @@ export function startSplash() {
   const el = document.getElementById('splash');
   if (!el) return { step() {}, finish: async () => {} };
   const fill = el.querySelector('.sp-fill'), head = el.querySelector('.sp-head'), status = el.querySelector('.sp-status');
-  const clips = [...el.querySelectorAll('.sp-clips i')];
+  const clips = [...el.querySelectorAll('.sp-clips i')].map((c) => ({ c, t: +c.style.getPropertyValue('--t'), on: false }));
+  const track = el.querySelector('.sp-track');
+  let w = track.offsetWidth;
+  const onResize = () => { w = track.offsetWidth; };
+  addEventListener('resize', onResize);
+  const moveHead = (x) => { head.style.transform = `translate3d(${x * w}px,0,0)`; };
   const t0 = performance.now(), minMs = reduced() ? 350 : phone() ? 700 : 2600;
   let target = 0.08, shown = 0, raf;
   const tick = () => {
@@ -14,8 +19,8 @@ export function startSplash() {
     target = Math.min(0.97, target + 0.0006);
     shown += (target - shown) * 0.07;
     fill.style.transform = `scaleX(${shown})`;
-    head.style.left = `${shown * 100}%`;
-    clips.forEach((c) => c.classList.toggle('cut', shown >= +c.style.getPropertyValue('--t')));
+    moveHead(shown);
+    for (const k of clips) if (!k.on && shown >= k.t) { k.on = true; k.c.classList.add('cut'); }
     raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
@@ -32,11 +37,11 @@ export function startSplash() {
       target = 1; say('Ready');
       await new Promise((r) => setTimeout(r, reduced() || phone() ? 0 : 420));
       cancelAnimationFrame(raf);
-      fill.style.transform = 'scaleX(1)'; head.style.left = '100%';
-      clips.forEach((c) => c.classList.add('cut'));
+      fill.style.transform = 'scaleX(1)'; moveHead(1); removeEventListener('resize', onResize);
+      clips.forEach((k) => k.c.classList.add('cut'));
       document.body.classList.add('revealing');
       el.classList.add('out');
-      await new Promise((r) => setTimeout(r, reduced() ? 200 : phone() ? 320 : 900));
+      await new Promise((r) => setTimeout(r, reduced() ? 200 : phone() ? 320 : 760));
       el.remove();
       document.body.classList.remove('revealing');
     },
