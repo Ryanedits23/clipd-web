@@ -54,6 +54,26 @@ export async function uploadToYouTube(project, clip, { camp = null, privacy = 'p
   return { url, id: r.id, privacy: studio ? 'studio' : r.privacy || privacy, post, file: f };
 }
 
+// The Post button on a clip card: one click uploads to your channel with everything filled in and opens YouTube Studio.
+// You press Publish there; clipd then copies the link and opens the campaign. Falls back to the full Post window when
+// it can't (phone, channel not connected, or no campaign picked).
+export async function quickPost(project, clip, btn) {
+  if (btn?.classList.contains('loading')) return;
+  const yt = window.native?.yt;
+  const st = yt ? await yt.status().catch(() => ({})) : {};
+  const d = await earnData();
+  const camp = d.campaigns.find((c) => c.chosen) || (d.campaigns.length === 1 ? d.campaigns[0] : null);
+  if (!st.connected || !st.canUpload || !camp) return openPost(project, clip);
+  const label = btn?.lastChild, was = label?.textContent;
+  const say = (t) => { if (label?.nodeType === 3) label.textContent = t; };
+  btn?.classList.add('loading');
+  try {
+    await uploadToYouTube(project, clip, { camp, privacy: 'studio', onP: (p) => say(`${Math.round(p * 100)}%`), onStage: () => say('Uploading') });
+    toast(`Opened YouTube Studio — press Publish there. clipd then copies the link and opens ${camp.f.name}`, 'ok', 8000);
+  } catch (e) { toast(e.quota ? 'YouTube’s daily upload limit is used up — it resets at midnight Pacific time' : e.message, 'error', 7000); }
+  btn?.classList.remove('loading'); say(was);
+}
+
 export async function openPost(project, clip) {
   const d = await earnData();
   const yt = window.native?.yt;
