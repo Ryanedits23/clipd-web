@@ -1,6 +1,6 @@
 // Orchestrates analysis with real, per-stage progress.
 import * as AN from './analysis.js';
-import { buildEdit, buildRanking, VARIATIONS, variationClip, CAPTION_PRESETS } from './autoedit.js';
+import { buildEdit, buildRanking, VARIATIONS, variationClip, CAPTION_PRESETS, financeHook } from './autoedit.js';
 export const MIX_STYLES = ['stream', 'streamBox', 'bigWord', 'streamDuo', 'storyWord'];
 import { put, get, del, saveProject, blobURL } from './store.js';
 import { mp4Audio16k } from './mp4audio.js';
@@ -209,7 +209,9 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
   done('score', moments.length ? `Top estimate ${moments[0].scores.total}/100` : 'No strong moments found');
 
   // 6-7. Edits + music
-  const clips = moments.map((m) => ({ id: uid(), title: m.title, category: m.category, type: m.type, start: m.start, end: m.end, peak: m.peak, story: m.story, scores: m.scores, reasons: m.reasons, shape: m.shape, question: m.question, hookAt: m.hookAt, payoffAt: m.payoffAt, dupKey: m.dupKey, ...(m.llm ? { llm: { hook: m.llm.hook, ai: true } } : {}), createdAt: Date.now() }));
+  const clips = moments.map((m) => ({ id: uid(), title: m.title, category: m.category, type: m.type, start: m.start, end: m.end, peak: m.peak, story: m.story, scores: m.scores, reasons: m.reasons, shape: m.shape, question: m.question, hookAt: m.hookAt, payoffAt: m.payoffAt, dupKey: m.dupKey, ...(m.genre === 'finance' ? { genre: 'finance' } : {}), ...(m.llm ? { llm: { hook: m.llm.hook, ai: true } } : {}), createdAt: Date.now() }));
+  // finance value: the clip's title is its hook — the advice topic in the viewer's terms
+  for (const c of clips) if (c.genre === 'finance') { const t = (/\?\s*\S{0,3}$/.test(c.llm?.hook || '') && c.llm.hook) || financeHook(c, tr, 0); if (t) c.title = t; }
   // Thumbnails are grabbed alongside face tracking (a second video decoder), one per distinct moment
   const peaks = [...new Set(clips.map((c) => c.peak))].sort((a, b) => a - b);
   const thumbsP = peaks.length ? AN.grabThumb(url, peaks, 360).catch((e) => { onLog?.(`Thumbnails skipped: ${e.message}`); return []; }) : Promise.resolve([]);

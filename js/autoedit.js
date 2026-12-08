@@ -129,7 +129,55 @@ export function clipTopic(clip, tr) {
   const t = best && show.get(best);
   return t && t.length <= 22 ? t : null;
 }
+// ---------- Finance value: hook titles built from the clip's own advice ----------
+// The money topic it covers (most specific phrase wins), any amount it names, and what kind of advice it is.
+const FIN_TOPICS = [
+  'emergency fund', 'credit card debt', 'credit score', 'credit cards?', 'student loans?', 'car loans?', 'personal loans?', 'mortgages?', 'index funds?', 'etfs?', 'compound interest', 'interest rates?',
+  'dividends?', 'real estate', 'rental propert(y|ies)', 'side hustles?', 'passive income', 'net worth', 'retirement', 'pensions?', '401k', 'roth ira', 'tfsa', 'taxes', 'tax', 'inflation', 'crypto', 'bitcoin',
+  'stocks?', 'savings account', 'savings', 'budget(ing)?', 'debt', 'loans?', 'interest', 'salary', 'income', 'investing', 'investments?', 'portfolio', 'cash ?flow', 'wealth', 'money',
+];
+const FIN_RX = new RegExp(`\\b(${FIN_TOPICS.join('|')})\\b`, 'gi');
+const AMOUNT_RX = /\b(?:earn|make|making|earning|on|with|have|got)\s+((?:under|over|less than|more than|about|around)\s+)?((?:R|\$|£|€)\s?\d[\d,.]*\s?(?:k|m|million|thousand)?|\d[\d,.]*\s?(?:k|thousand|million)|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|hundred)[\w-]*\s+(?:thousand|million|grand))\b(\s+(?:a|per)\s+(?:year|month))?/i;
+const F_HOOKS = {
+  mistake: ['Are you making this {t} mistake?', 'The {t} mistake costing you money?', 'Why is this {t} mistake so common?'],
+  never: ['What should you never do with your {t}?', 'The {t} move you should avoid?', 'Why is this {t} move a trap?'],
+  plan: ['What’s the smartest {t} plan?', 'How do you get your {t} right, step by step?', 'What’s the right order to sort out your {t}?'],
+  cost: ['How much {is} {tp} really costing you?', 'What {do} {tp} actually cost you?', '{Is} {tp} quietly making you poorer?'],
+  plain: ['What nobody tells you about {tp}?', 'How {do} {tp} really work?', 'What’s the one {t} rule to follow?', 'What do most people get wrong about {tp}?'],
+};
+const F_EMOJI = ['💰', '📈', '🧠'];
+export function financeHook(clip, tr, k = 0) {
+  const ws = (tr?.words || []).filter((w) => w.t0 >= clip.start - 0.05 && w.t1 <= clip.end + 0.05);
+  const text = ws.length ? ws.map((w) => w.w).join(' ') : (tr?.segments || []).filter((g) => g.t1 > clip.start && g.t0 < clip.end).map((g) => g.text).join(' ');
+  if (!text) return null;
+  const count = new Map();
+  for (const m of text.matchAll(FIN_RX)) { const t = m[1].toLowerCase(); count.set(t, (count.get(t) || 0) + 1); }
+  // the most specific topic said, then the most repeated
+  let topic = null, bs = -1;
+  for (const [t, n] of count) { const sc = n + (FIN_TOPICS.findIndex((x) => new RegExp(`^(${x})$`, 'i').test(t)) < 25 ? 1.5 : 0) + t.split(' ').length * 0.5 - (/^(money|wealth|income)$/.test(t) ? 1.5 : 0); if (sc > bs) { bs = sc; topic = t; } }
+  if (!topic) return null;
+  const amt = text.match(AMOUNT_RX);
+  const kind = /\bmistakes?\b/i.test(text) ? 'mistake' : /\b(never|don'?t ever|stop|avoid)\b/i.test(text) ? 'never'
+    : /\b(interest|costs? you|fees?|losing|lose)\b/i.test(text) && /\d|percent|thousand/i.test(text) ? 'cost'
+    : /\b(first|then|step|after that|next)\b/i.test(text) ? 'plan' : 'plain';
+  let hsh = 0; for (const ch of String(clip.hookOf || clip.id || '')) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
+  // this clip's kind of advice first (rotated so clips differ), then the general lines; an amount it names leads
+  const own = F_HOOKS[kind], rot = own.map((_, i) => own[(i + hsh) % own.length]);
+  const list = [...(amt ? [`${/^(make|making)/i.test(amt[0]) ? 'Making' : 'Earning'} ${(amt[1] || '').toLowerCase()}${amt[2]}${amt[3] || ''}? Here’s what to do`] : []), ...rot, ...(kind === 'plain' ? [] : F_HOOKS.plain)];
+  // countable topics read as plurals in a sentence (“about loans”), and as a singular before a noun (“loan mistake”)
+  const one = topic === 'taxes' ? 'tax' : topic.replace(/ies$/, 'y').replace(/(?<!s)s$/, ''), countable = /\b(loan|card|stock|mortgage|dividend|etf|fund|pension|investment|property|hustle|share)$/.test(one);
+  const tp = countable ? one.replace(/y$/, 'ie') + 's' : topic, pl = countable;
+  const line = list[k % list.length].replace('{tp}', tp).replace(/your \{t\}/, `your ${topic === 'taxes' ? 'taxes' : countable ? one : topic}`).replace('{t}', countable || topic === 'taxes' ? one : topic).replace('{is}', pl ? 'are' : 'is').replace('{Is}', pl ? 'Are' : 'Is').replace('{do}', pl ? 'do' : 'does')
+    .replace(/\b(etfs?|tfsa|ira|401k)\b/gi, (w) => w.toUpperCase().replace(/S$/, 's')).replace(/\broth\b/i, 'Roth')
+    .replace(/^./, (c) => c.toUpperCase()).replace(/\s+/g, ' ').trim();
+  return k % 2 ? `${line} ${F_EMOJI[(hsh + k) % F_EMOJI.length]}` : line;
+}
+
 export function payoffHook(clip, tr, k = clip.hookIdx || 0) {
+  if (clip.genre === 'finance' && !(clip.shape === 'qa' && clip.question)) {
+    if (!k && /\?\s*\S{0,3}$/.test(clip.llm?.hook || '')) return clip.llm.hook;
+    const f = financeHook(clip, tr, k); if (f) return f;
+  }
   if (clip.shape === 'qa' && clip.question) {
     if (!k && /\?\s*\S{0,3}$/.test(clip.llm?.hook || '')) return clip.llm.hook;
     const q = questionHook(clip.question);
