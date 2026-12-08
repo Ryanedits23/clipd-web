@@ -24,7 +24,11 @@ jobs:
           xcodebuild -version
       - name: Install Capacitor
         working-directory: mobile
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm ci --no-audit --no-fund
+          # Point every plugin at the local Capacitor package (same as on the dev machine)
+          npx cap update ios
+          grep -n "package(" node_modules/@capacitor/app/Package.swift
       - name: Build
         working-directory: mobile/ios/App
         run: |
