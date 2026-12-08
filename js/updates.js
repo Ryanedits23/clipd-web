@@ -25,11 +25,14 @@ export async function checkForUpdates({ quiet = true } = {}) {
 export function startUpdateChecks() {
   if (!U() || timer) return;
   const check = () => { last = Date.now(); checkForUpdates(); };
-  setTimeout(check, 5000);
-  timer = setInterval(check, 30 * 60e3);
-  // also check when you come back to clipd (at most every 10 minutes)
-  window.addEventListener('focus', () => { if (Date.now() - last > 10 * 60e3) check(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 10 * 60e3) check(); }); // phones: back in the app
+  // A release shows up within ~2 minutes while clipd is open, and straight away when you open it or switch back to it.
+  // (Each check reads one small sheet, so this costs next to nothing.)
+  setTimeout(check, 3000);
+  timer = setInterval(() => { if (!document.hidden) check(); }, 2 * 60e3);
+  const back = () => { if (Date.now() - last > 30e3) check(); };
+  window.addEventListener('focus', back);
+  window.addEventListener('online', back);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) back(); }); // phones: back in the app
 }
 
 const sizeOf = (b) => (!b ? 'small' : b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `about ${Math.round(b / 1048576)} MB`);
