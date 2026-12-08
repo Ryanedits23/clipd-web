@@ -1,0 +1,49 @@
+# Builds an unsigned clipd.ipa on a GitHub Mac. Sideloadly / SideStore sign it with your own Apple ID when installing.
+# The result (and the build log) is pushed to the ios-out branch.
+name: iPhone app (.ipa)
+on:
+  push:
+    branches: [ios-build]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pick the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        working-directory: mobile/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -80
+      - name: Package
+        run: |
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name "App.app" -type d | head -1)
+          mkdir -p "$RUNNER_TEMP/pkg/Payload" && cp -R "$APP" "$RUNNER_TEMP/pkg/Payload/"
+          cd "$RUNNER_TEMP/pkg" && zip -qry clipd.ipa Payload && ls -la clipd.ipa
+      - name: Publish to ios-out
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
+          git init -q && git checkout -q -b ios-out
+          [ -f "$RUNNER_TEMP/pkg/clipd.ipa" ] && cp "$RUNNER_TEMP/pkg/clipd.ipa" . || true
+          tail -300 "$RUNNER_TEMP/build.log" > build-log.txt 2>/dev/null || echo "no build log" > build-log.txt
+          echo "${{ job.status }} $(date -u)" > status.txt
+          git add -A && git -c user.name="github-actions" -c user.email="actions@users.noreply.github.com" commit -qm "iPhone build ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-out

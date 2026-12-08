@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0A0A0B" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; connect-src 'self' blob: https:; font-src 'self' data:; worker-src 'self' blob:" />
+  <title>clipd</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="mobile.css" />
+</head>
+<body>
+  <div id="splash" role="status" aria-live="polite" aria-label="Loading clipd">
+    <div class="sp-aurora"><i></i><i></i><i></i></div>
+    <div class="sp-grid"></div>
+    <div class="sp-orbit"><b style="--a:0deg;--r:150px;--s:5px;--d:9s"></b><b style="--a:60deg;--r:170px;--s:3px;--d:12s"></b><b style="--a:130deg;--r:140px;--s:4px;--d:10s"></b><b style="--a:200deg;--r:185px;--s:3px;--d:14s"></b><b style="--a:250deg;--r:160px;--s:6px;--d:11s"></b><b style="--a:310deg;--r:175px;--s:3px;--d:13s"></b><b style="--a:30deg;--r:205px;--s:2px;--d:16s"></b><b style="--a:165deg;--r:215px;--s:2px;--d:18s"></b><b style="--a:285deg;--r:200px;--s:2px;--d:15s"></b></div>
+    <div class="sp-center">
+      <div class="sp-logo">
+        <span class="sp-burst"></span><span class="sp-burst b2"></span>
+        <svg viewBox="0 0 64 64" width="132" height="132" aria-hidden="true">
+          <g class="sp-c c1"><rect x="10" y="12" width="26" height="40" rx="6" transform="rotate(-14 23 32)" fill="#3A2E7A"/></g>
+          <g class="sp-c c2"><rect x="19" y="10" width="26" height="42" rx="6" transform="rotate(-4 32 31)" fill="#6E4BFF"/></g>
+          <g class="sp-c c3"><rect x="28" y="10" width="26" height="44" rx="6" transform="rotate(8 41 32)" fill="#B79CFF"/><g transform="rotate(8 41 32)"><path class="sp-play" d="M37.5 25.5v13.5l11-6.4z" fill="#0A0A0B"/></g></g>
+        </svg>
+      </div>
+      <div class="sp-word"><span style="--i:0">c</span><span style="--i:1">l</span><span style="--i:2">i</span><span style="--i:3">p</span><span style="--i:4">d</span></div>
+      <div class="sp-tag">Find the moments worth sharing</div>
+      <div class="sp-track">
+        <div class="sp-clips"><i style="--x:6%;--w:13%;--t:.18"></i><i style="--x:27%;--w:9%;--t:.34"></i><i style="--x:44%;--w:16%;--t:.52"></i><i style="--x:68%;--w:11%;--t:.7"></i><i style="--x:85%;--w:10%;--t:.88"></i></div>
+        <div class="sp-fill"></div><div class="sp-head"></div>
+      </div>
+      <div class="sp-status">Starting up</div>
+    </div>
+  </div>
+  <header id="titlebar" class="titlebar"></header>
+  <main id="view"></main>
+  <div id="toasts" aria-live="polite"></div>
+  <script src="js/ytpublic.js"></script>
+  <script src="js/native-mobile.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

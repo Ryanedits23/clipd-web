@@ -1,0 +1,12 @@
+{
+  "appId": "app.clipd.mobile",
+  "appName": "clipd",
+  "webDir": "www",
+  "backgroundColor": "#0A0A0B",
+  "android": { "allowMixedContent": false, "captureInput": true, "webContentsDebuggingEnabled": false },
+  "ios": { "contentInset": "never", "backgroundColor": "#0A0A0B", "limitsNavigationsToAppBoundDomains": false },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false },
+    "LocalNotifications": { "iconColor": "#8B6CFF" }
+  }
+}

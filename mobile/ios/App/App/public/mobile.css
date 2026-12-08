@@ -1,0 +1,144 @@
+/* clipd on phones: loaded after styles.css in the mobile build only.
+   Top bar: logo + actions. Navigation moves to a bottom tab bar. Safe areas for notches and home indicators. */
+:root {
+  --tb: calc(52px + env(safe-area-inset-top));
+  --tabbar: calc(60px + env(safe-area-inset-bottom));
+}
+html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+body { user-select: none; -webkit-user-select: none; }
+input, textarea, [contenteditable], .modal-body, .cc-why, p { user-select: text; -webkit-user-select: text; }
+
+/* ---- top bar ---- */
+.titlebar { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(10, 10, 11, .97); } /* a filter here would trap the fixed tab bar inside the top bar */
+.titlebar { grid-template-columns: 1fr auto; padding: env(safe-area-inset-top) 12px 0 16px; -webkit-app-region: none; }
+.tb-right { gap: 2px; }
+.tb-right .icon-btn { width: 40px; height: 40px; }
+.qpill { margin-right: 2px; }
+
+/* ---- bottom tab bar ---- */
+.titlebar .nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+  height: var(--tabbar); padding: 6px 6px env(safe-area-inset-bottom);
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 0;
+  border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  background: rgba(10, 10, 11, .86); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
+}
+.titlebar .nav-btn {
+  flex-direction: column; justify-content: center; gap: 3px; padding: 4px 0; min-height: 48px;
+  font-size: 10.5px; font-weight: 550; letter-spacing: .01em; border-radius: 12px; background: none; box-shadow: none;
+  transition: color .18s ease, transform .15s ease;
+}
+.titlebar .nav-btn svg { width: 22px; height: 22px; }
+.titlebar .nav-btn.on { color: var(--accent-2, #B79CFF); background: none; box-shadow: none; }
+.titlebar .nav-btn:active { transform: scale(.94); }
+
+#view { inset: var(--tb) 0 var(--tabbar) 0; }
+.page { padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+#toasts { bottom: calc(var(--tabbar) + 12px); width: calc(100% - 32px); }
+#toasts > * { max-width: 100%; }
+
+/* ---- touch targets ---- */
+.btn { min-height: 40px; }
+.btn.sm { min-height: 36px; }
+.icon-btn { width: 40px; height: 40px; }
+input, select, textarea { font-size: 16px !important; } /* stops iOS zooming into fields */
+
+/* ---- sheets: modals rise from the bottom ---- */
+.modal-wrap { place-items: end stretch; padding: env(safe-area-inset-top) 0 0; } /* sheet sits on the bottom edge, over the tab bar */
+.modal, .modal.wide, .modal.wide.xl, .modal.earn-wide {
+  width: 100%; max-width: none; max-height: calc(92vh - env(safe-area-inset-top));
+  border-radius: 20px 20px 0 0; border-bottom: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  transform: translateY(24px);
+}
+.modal-foot { flex-wrap: wrap; }
+.modal-foot .btn { flex: 1 1 auto; }
+
+/* ---- narrow-screen layout fixes ---- */
+.row.gap-s, .row.gap, .earn-row { flex-wrap: wrap; }
+.pack-drop { flex-wrap: wrap; }
+.pack-drop .grow { flex: 1 1 calc(100% - 40px); }
+.pack-drop button:nth-of-type(2) { display: none; } /* folder import isn't available on phones */
+.earn-hero-row input, .earn-hero input { min-width: 0; width: 100%; }
+.earn-hero-row { flex-direction: column; align-items: stretch; }
+
+/* ---- clips page ---- */
+.export-all { flex-wrap: wrap; }
+.export-all > .grow { flex: 1 1 100%; }
+.export-all > .btn { flex: 1 1 auto; }
+.sort-sel { height: auto; min-height: 40px; }
+.sort-sel select { height: auto; padding: 9px 6px 9px 0; line-height: 1.25; }
+
+/* ---- editor: one scrolling column — preview, timeline, then tools and inspector ---- */
+.editor { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+.ed-top { flex: none; height: auto; min-height: 52px; padding: 6px 8px; gap: 6px; }
+.ed-top > .row:first-child { flex: 1 1 0; min-width: 0; }
+.ed-top > .row:first-child .crumbs { flex: 1; min-width: 0; }
+.ed-top .save-state { display: none; }
+.ed-top > .row:last-child { gap: 2px; flex-wrap: nowrap; }
+.ed-top > .row:last-child .btn.ghost { font-size: 0; gap: 0; padding: 0 10px; } /* icons only */
+.ed-top > .row:last-child .btn.primary { padding: 0 12px; }
+.ed-top .crumbs > .muted, .ed-top .crumbs .sep { display: none; }
+.title-input { width: 100% !important; min-width: 0; }
+.ed-body { display: contents; }
+.ed-body .resizer { display: none; }
+.ed-stage { order: 1; flex: none; height: min(52vh, 520px); }
+.stage-wrap { padding: 10px; }
+.ed-timeline { order: 2; flex: none; height: 250px; }
+.ed-left { order: 3; flex: none; flex-direction: column; border: 0; border-top: 1px solid var(--line); overflow: visible; }
+.ed-right { order: 4; flex: none; border: 0; border-top: 1px solid var(--line); overflow: visible; padding-bottom: 24px; }
+.ltabs { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; position: sticky; top: 0; z-index: 4; background: var(--bg); scrollbar-width: none; }
+.ltabs::-webkit-scrollbar { display: none; }
+.ltab { flex: 1 0 64px; }
+.lpanel { overflow: visible; }
+/* title gets its own line so it's readable; actions sit under it, right-aligned */
+.ed-top { flex-wrap: wrap; row-gap: 4px; }
+.ed-top > .row:first-child { flex: 1 1 100%; }
+.ed-top > .row:last-child { margin-left: auto; }
+/* transport: one tidy line — time, play, safe zones + aspect */
+.transport { grid-template-columns: auto 1fr auto; padding: 0 10px; gap: 6px; height: 52px; }
+.transport .row { flex-wrap: nowrap !important; gap: 4px; }
+.transport > :first-child { font-size: 12px; white-space: nowrap; }
+.transport > :nth-child(2) { justify-self: center; }
+.transport > :nth-child(2) .icon-btn { display: none; } /* ±1s: tap or drag the timeline instead */
+.transport .chip { padding: 0 9px; }
+/* timeline tools fit on one line */
+.tl-tools { gap: 4px; padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
+.tl-tools::-webkit-scrollbar { display: none; }
+.tl-tools > * { flex-wrap: nowrap !important; flex-shrink: 0; }
+.tl-tools .icon-btn { width: 36px; height: 36px; }
+.tl-tools input[type=range] { width: 72px; }
+
+/* ---- home ---- */
+.hero-input { min-width: 0; }
+
+/* ---- smoothness: phone GPUs choke on live blur, huge blurred glows and long staggered fades ---- */
+*, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.titlebar .nav { background: #0E0E10; }
+.modal-wrap.in { background: rgba(0, 0, 0, .7); }
+.toast { background: #242428; }
+.badge, .card-del { background: rgba(0, 0, 0, .78); }
+.ambient i { animation: none; filter: none; opacity: 1; background: radial-gradient(closest-side, rgba(139, 108, 255, .16), transparent); }
+.ambient i:nth-child(2), .ambient i:nth-child(3) { display: none; }
+.rise { animation-duration: 260ms; animation-delay: 0ms !important; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.clip-card, .mini-clip, .proj-card, .gate-who { animation-duration: 220ms !important; animation-delay: 0ms !important; }
+.spot::before { display: none; }
+.clip-card:hover, .gate-who:hover { transform: none; box-shadow: none; }
+.page { contain: layout paint; }
+.hscroll, .clip-grid, .pf-list { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+#splash.out .sp-center { filter: none; transition-duration: 280ms; }
+.sp-aurora { filter: blur(40px); }
+.sp-word span, .sp-status { filter: none !important; }
+
+/* ---- sign-in on phones ---- */
+.gate { padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); }
+.gate-who { width: calc(50% - 6px); }
+
+@media (prefers-reduced-motion: reduce) { .titlebar .nav-btn { transition: none; } }
+.sa-dock { right: 10px; left: 10px; width: auto; bottom: calc(var(--tabbar) + 10px); }
+
+/* update: compact title-bar button and a sheet that fits */
+.upd-btn { height: 32px; padding: 0 12px; margin-right: 4px; font-size: 13px; }
+.upd-btn span { max-width: 22vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd .row.end { flex-wrap: nowrap; }
+.upd .row.end .btn { flex: 1 1 0; }
