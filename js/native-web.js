@@ -23,7 +23,7 @@
   let dlNs;
   const downloads = () => (dlNs ??= (window.claude?.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null)));
   const relay = (url) => `/api/relay?url=${encodeURIComponent(url)}`;
-  const NO_RELAY = 'This page can’t be read from the web version';
+  const NO_RELAY = 'The web version can’t open other sites — copy the campaign text and paste it instead';
   async function http({ url, method = 'GET', headers = {}, body, bodyType }) {
     if (ON_CLAUDE) throw new Error(OFFLINE);
     const u = new URL(url);
@@ -154,10 +154,29 @@
     try { if (Notification.permission === 'default') await Notification.requestPermission(); if (Notification.permission === 'granted') new Notification(title, { body: body || '', icon: 'icons/icon-192.png' }); } catch { /* a convenience */ }
   }
 
+  // ---- updates: a new deploy is picked up by checking version.json; installing is a reload ----
+  const [CUR, BUILD] = (document.querySelector('meta[name="clipd-build"]')?.content || '0.0.0|').split('|');
+  let live = null;
+  const update = ON_CLAUDE || !BUILD ? undefined : {
+    async check() {
+      try {
+        const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!r.ok) return { ok: true, available: false, current: CUR };
+        live = await r.json();
+        return { ok: true, available: !!live.build && live.build !== BUILD, full: false, version: live.version || CUR, notes: String(live.notes || '').split('|').map((x) => x.trim()).filter(Boolean).join('\n'), size: 0, current: CUR };
+      } catch (e) { return { ok: false, error: /fetch|network|load/i.test(String(e?.message)) ? 'You’re offline' : String(e?.message || e), current: CUR }; }
+    },
+    async download() { try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* reload still fetches the new files */ } return { ok: true }; },
+    async install() { setTimeout(() => location.reload(), 300); return { ok: true }; },
+    onProgress: () => () => {},
+  };
+
   window.native = {
     platform: 'web',
     web: true,
     mobile: phone(),
+    canReadPages: RELAY_ON && !ON_CLAUDE,
+    ...(update ? { update } : {}),
     fetch: netFetch,
     yt: {
       // Google sign-in for your channel's private stats and uploads is on the desktop app; public stats work here

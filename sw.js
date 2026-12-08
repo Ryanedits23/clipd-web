@@ -1,6 +1,6 @@
 // clipd web: works offline once opened. App files: network first, cache as fallback.
 // Big files that never change between versions (models, wasm, fonts) are served from the cache first.
-const CACHE = 'clipd-1.8.0-f7a18a0d06';
+const CACHE = 'clipd-1.8.1-bd456809a2';
 const STATIC = /\/(vendor|fonts|icons)\//;
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'index.html', 'styles.css', 'mobile.css', 'web.css']))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
@@ -14,7 +14,7 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 })()));
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/') || e.request.headers.has('range')) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname.endsWith('/version.json') || e.request.headers.has('range')) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     if (STATIC.test(u.pathname)) {
@@ -22,7 +22,8 @@ self.addEventListener('fetch', (e) => {
       if (hit) return hit;
     }
     try {
-      const r = await fetch(e.request);
+      // always ask the server (it answers 304 when nothing changed), so a new version shows on the next open
+      const r = await fetch(e.request.mode === 'navigate' ? new Request(u.href, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(e.request, { cache: 'no-cache' }));
       if (r.ok && r.type === 'basic') c.put(e.request, r.clone());
       return r;
     } catch {

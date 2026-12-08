@@ -26,9 +26,18 @@ async function load() {
   data.profile ||= { platforms: ['tiktok'], hours: 3, followers: {}, payout: '', killRate: 50, zar: null };
   data.profile.fee ??= 10;
   data.campaigns ||= []; data.posts ||= []; data.hours ||= {};
+  markSubmitted();
   return data;
 }
-const save = () => put('kv', KEY, data);
+// Every post on a campaign counts as submitted from the moment it's posted (unless you set it back to "Not submitted").
+// crOpened is separate: whether you've opened the campaign to submit it, which keeps the 30-minute alert honest.
+function markSubmitted() {
+  for (const p of data?.posts || []) {
+    if (p.crOpened === undefined && p.submittedAt) p.crOpened = true; // submitted through the alert in older versions
+    if (p.campaignId && !p.submitted && !p.review && !p.noSubmit && !p.awaitPublic) p.submitted = p.date || today(); // not while still private in Studio
+  }
+}
+const save = () => { markSubmitted(); return put('kv', KEY, data); };
 
 /* ---------------- parsing pasted campaign text ---------------- */
 const num = (s) => { if (s == null) return null; s = String(s).replace(/[,\s$]/g, '').toLowerCase(); const v = parseFloat(s); if (!isFinite(v)) return null; return v * (s.endsWith('k') ? 1e3 : s.endsWith('m') ? 1e6 : 1); };
@@ -639,8 +648,11 @@ export async function earnPage(page) {
   }
   // Recommended for you: every live campaign on Content Rewards and its Whop hub, read from the public pages,
   // ranked by fit with your interests plus the usual score (pay, budget left, competition, your platforms, South Africa)
-  let recBusy = false;
+  let recBusy = false, recTried = false, intsOpen = false;
+  // the web version on a plain host can't read other sites: no live list there
+  const canRead = window.native?.canReadPages !== false;
   async function loadRecs(force) {
+    if (!canRead) return;
     if (recBusy || (!force && Date.now() - (d.recs?.at || 0) < 6 * 3600e3)) return;
     recBusy = true; if (tab === 'home') draw();
     try {
@@ -652,7 +664,7 @@ export async function earnPage(page) {
       await Promise.all([work(), work(), work(), work()]);
       d.recs = { at: Date.now(), list: out.map((r) => ({ id: r.id, url: r.url, f: r.f })) };
       await save();
-    } catch (e) { d.recs = { ...(d.recs || {}), error: e.message, at: d.recs?.at || 0 }; }
+    } catch (e) { d.recs = { ...(d.recs || {}), error: e.message, at: d.recs?.at || 0, failedAt: Date.now() }; }
     recBusy = false; if (tab === 'home' && wrap.isConnected) draw();
   }
   function ranked() {
@@ -668,10 +680,12 @@ export async function earnPage(page) {
   }
   function recCard() {
     const ints = d.profile.interests || [];
+    if (!canRead) return card('Recommended for you', 'Live campaign recommendations need the clipd app on Android or a computer. Here: tap Open Content Rewards, open a campaign, copy its details and paste them under “No link? Paste the campaign text”.');
     if (!ints.length) return card('Recommended for you', 'Pick what you like clipping — clipd checks every live campaign and recommends the best fits', interestPicker(() => { draw(); loadRecs(false); }));
-    if (!d.recs?.list && !recBusy) setTimeout(() => loadRecs(false), 0);
+    // one automatic try per visit; after a failure only Refresh tries again (no retry loop)
+    if (canRead && !d.recs?.list && !recBusy && !recTried) { recTried = true; setTimeout(() => loadRecs(false), 0); }
     const all = ranked(), fits = all.filter((r) => r.fit.hits.length), top = fits.length ? fits.slice(0, 6) : all.slice(0, 3), names = ints.map((k) => INTERESTS[k]?.[0]).filter(Boolean);
-    const edit = h('details', { class: 'earn-alt' }, h('summary', { class: 'muted small' }, `Your interests: ${names.join(', ')} · change`), interestPicker(() => draw()));
+    const edit = h('details', { class: 'earn-alt', open: intsOpen, ontoggle: (e) => { intsOpen = e.currentTarget.open; } }, h('summary', { class: 'muted small' }, `Your interests: ${names.join(', ') || 'none'} · change`), interestPicker(() => draw()));
     const tileR = (r) => {
       const f = r.f, [vw, vc] = verdict(r.s), have = () => d.campaigns.some((c) => c.crId === r.id);
       const add = h('button', { class: 'btn xs primary', onclick: async (e) => { e.stopPropagation(); if (have()) return; upsertCR(d, { id: r.id, url: r.url, raw: '', f: r.f }); await save(); toast(`${f.name} added`, 'ok'); draw(); } }, icon('plus', 13), 'Add');
@@ -691,7 +705,7 @@ export async function earnPage(page) {
     const when = d.recs?.at ? `Checked ${new Date(d.recs.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${d.recs.list?.length || 0} live campaigns` : '';
     return h('section', { class: 'earn-card earn-hero-card' },
       h('div', { class: 'earn-card-h' }, h('h3', {}, 'Recommended for you'), h('span', { class: 'muted small' }, recBusy ? 'Checking every live campaign on Content Rewards and Whop…' : when),
-        h('button', { class: 'btn xs ghost', style: { marginLeft: 'auto' }, disabled: recBusy, onclick: () => loadRecs(true) }, recBusy ? 'Checking…' : 'Refresh')),
+        h('button', { class: 'btn xs ghost', style: { marginLeft: 'auto' }, disabled: recBusy, onclick: () => { recTried = true; loadRecs(true); } }, recBusy ? 'Checking…' : 'Refresh')),
       edit,
       d.recs?.error && !top.length ? h('div', { class: 'note warn' }, icon('info', 16), h('span', {}, d.recs.error)) : null,
       top.length ? h('div', { class: 'earn-tiles' }, top.map(tileR))
@@ -722,7 +736,7 @@ export async function earnPage(page) {
       statsPies(),
       recCard(),
       h('div', { class: 'earn-hero' }, h('div', { class: 'earn-hero-row' }, link, go1), alt,
-        h('div', { class: 'row gap-s' }, h('button', { class: 'btn xs ghost', onclick: browse }, icon('search', 13), 'Browse live campaigns'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR(null) }, icon('external', 13), 'Open Content Rewards'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR({ url: `${WHOP}/contentrewards/` }) }, icon('external', 13), 'Open Whop'))),
+        h('div', { class: 'row gap-s' }, canRead ? h('button', { class: 'btn xs ghost', onclick: browse }, icon('search', 13), 'Browse live campaigns') : null, h('button', { class: 'btn xs ghost', onclick: () => submitOnCR(null) }, icon('external', 13), 'Open Content Rewards'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR({ url: `${WHOP}/contentrewards/` }) }, icon('external', 13), 'Open Whop'))),
       list.length ? h('div', { class: 'earn-mini' }, [['Joined', `${list.filter((x) => x.c.joined).length} of ${list.length}`], ['Budget left', money(list.reduce((a, x) => a + (leftOf(x.c.f) || 0), 0))], ['Earned (est.)', money(usd)]].map(([k, v]) => h('div', {}, h('span', { class: 'muted small' }, k), h('strong', {}, v)))) : null,
       list.length ? h('div', { class: 'earn-tiles' }, list.map(tile))
         : h('div', { class: 'empty' }, icon('bolt', 26), h('h3', {}, 'No campaigns yet'), h('p', { class: 'muted' }, 'Paste a campaign link above to see everything about it.')));
@@ -872,7 +886,7 @@ export async function earnPage(page) {
       else { p.campaignId = e.target.value || null; p.matchedBy = 'you'; }
       await save(); draw();
     } }, h('option', { value: '' }, 'Choose campaign…'), d.campaigns.map((c) => h('option', { value: c.id, selected: c.id === p.campaignId }, c.f.name)), h('option', { value: '__ignore' }, 'Not a campaign clip — remove'));
-    const stSel = (p) => h('select', { class: `earn-pick st-sel st-${statusOf(p)}`, 'aria-label': 'Status on Whop / Content Rewards', disabled: !camp(p), onchange: async (e) => { const v = e.target.value; p.review = v === 'none' ? null : v; p.submitted = v === 'none' ? null : p.submitted || today(); p.reviewed = ['approved', 'rejected'].includes(v) ? today() : null; await save(); draw(); } },
+    const stSel = (p) => h('select', { class: `earn-pick st-sel st-${statusOf(p)}`, 'aria-label': 'Status on Whop / Content Rewards', disabled: !camp(p), onchange: async (e) => { const v = e.target.value; p.review = v === 'none' ? null : v; p.noSubmit = v === 'none'; p.submitted = v === 'none' ? null : p.submitted || today(); p.reviewed = ['approved', 'rejected'].includes(v) ? today() : null; await save(); draw(); } },
       Object.entries(STATUS).map(([k, l]) => h('option', { value: k, selected: statusOf(p) === k }, l)));
     const list = [...ps].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.synced || 0) - (a.synced || 0));
     const postRow = (p) => { const c = camp(p), cl = clipOf.get(p.clipId); return [

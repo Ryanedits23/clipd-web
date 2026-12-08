@@ -43,7 +43,7 @@ function openUpdate() {
   const later = h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Later');
   const go = h('button', { class: 'btn primary', onclick: run }, info.full ? (window.native.mobile ? 'Get the new app' : 'Download installer') : 'Update now');
   const m = modal(`clipd ${info.version} is ready`, h('div', { class: 'stack upd' },
-    h('p', { class: 'muted' }, `You have ${info.current}.${info.full ? (window.native.mobile ? (info.page ? ' This version needs the new app download once — your projects and settings stay.' : (window.native.platform === 'ios' ? ' This version needs the new app — update it the way you installed it (TestFlight or Xcode).' : ' This version needs the new app — install the latest clipd APK once; your projects and settings stay.')) : ' This version needs the full installer once.') : ` The update is ${sizeOf(info.size)}. clipd ${window.native.mobile ? 'reloads' : 'restarts'} by itself — your projects and settings stay as they are.`}`),
+    h('p', { class: 'muted' }, `You have ${info.current}.${info.full ? (window.native.mobile ? (info.page ? ' This version needs the new app download once — your projects and settings stay.' : (window.native.platform === 'ios' ? ' This version needs the new app — update it the way you installed it (TestFlight or Xcode).' : ' This version needs the new app — install the latest clipd APK once; your projects and settings stay.')) : ' This version needs the full installer once.') : ` The update is ${sizeOf(info.size)}. clipd ${window.native.mobile || window.native.web ? 'reloads' : 'restarts'} by itself — your projects and settings stay as they are.`}`),
     notes, document.querySelector('.qpill:not([hidden])') ? h('p', { class: 'muted small' }, 'Videos that are processing carry on from their last saved step when clipd reopens.') : null, bar, status, h('div', { class: 'row gap-s end' }, later, go)), [], { onClose: () => { open = false; } });
   async function run() {
     if (info.full) { if (info.page) window.native.openExternal(info.page); return m.close(); }
@@ -51,7 +51,7 @@ function openUpdate() {
     const off = U().onProgress((p) => { bar.firstChild.style.transform = `scaleX(${p})`; go.textContent = p < 1 ? `Downloading… ${Math.round(p * 100)}%` : 'Installing…'; });
     const d = await U().download(); off();
     if (!d.ok) { status.textContent = d.error; go.classList.remove('loading'); go.textContent = 'Try again'; later.disabled = false; return; }
-    go.textContent = window.native.mobile ? 'Reloading…' : 'Restarting…'; status.textContent = window.native.mobile ? 'Installing — clipd reloads in a moment.' : 'Installing — clipd will reopen in a few seconds.';
+    go.textContent = window.native.mobile || window.native.web ? 'Reloading…' : 'Restarting…'; status.textContent = window.native.mobile || window.native.web ? 'Installing — clipd reloads in a moment.' : 'Installing — clipd will reopen in a few seconds.';
     const r = await U().install();
     if (!r.ok) { status.textContent = r.error; go.classList.remove('loading'); go.textContent = 'Update now'; later.disabled = false; }
   }

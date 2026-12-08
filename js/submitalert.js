@@ -32,7 +32,7 @@ function chime(urgent = false) {
   } catch { /* no audio */ }
 }
 
-const open = (p) => p.alert && !p.submitted && !p.review && !p.alertDone && (!p.liveAt || Date.now() - p.liveAt < KEEP_MS);
+const open = (p) => p.alert && !p.crOpened && !p.review && !p.alertDone && (!p.liveAt || Date.now() - p.liveAt < KEEP_MS);
 
 // A post went up: live → countdown now; not public yet → wait for "It's public"
 export async function startWindow(p, { live, title, campName, studio } = {}) {
@@ -72,14 +72,14 @@ function card(p, d) {
 // copy the link, open the campaign, and count it as submitted straight away (shows as "In review" in Earn › Stats); Undo if you didn't finish
 async function submitPost(p, c) {
   await submitOnCR(c, p.url);
-  p.submitted = true; p.submittedAt = Date.now(); p.okUntil = Date.now() + 12e3; await saveEarn();
+  p.crOpened = true; p.noSubmit = false; p.submitted ||= true; p.submittedAt = Date.now(); p.okUntil = Date.now() + 12e3; await saveEarn();
   await draw(); setTimeout(draw, 12.5e3);
 }
 // shown for a few seconds after submitting, across redraws
 function okCard(p, d) {
   const c = d.campaigns.find((x) => x.id === p.campaignId);
-  return h('div', { class: 'sa-card ok', 'data-post': p.id }, h('div', { class: 'sa-top' }, h('span', { class: 'sa-ok' }, icon('check', 15)), h('div', { class: 'grow' }, h('div', { class: 'sa-name ellipsis' }, 'Submitted · link copied'), h('div', { class: 'muted small ellipsis' }, `Paste it on ${c?.f.name || 'the campaign'}, press Submit`)),
-    h('button', { class: 'btn sm ghost', onclick: async () => { p.submitted = false; p.submittedAt = null; p.okUntil = 0; await saveEarn(); draw(); } }, 'Undo')));
+  return h('div', { class: 'sa-card ok', 'data-post': p.id }, h('div', { class: 'sa-top' }, h('span', { class: 'sa-ok' }, icon('check', 15)), h('div', { class: 'grow' }, h('div', { class: 'sa-name ellipsis' }, 'Link copied · campaign opened'), h('div', { class: 'muted small ellipsis' }, `Paste it on ${c?.f.name || 'the campaign'}, press Submit`)),
+    h('button', { class: 'btn sm ghost', onclick: async () => { p.crOpened = false; p.okUntil = 0; await saveEarn(); draw(); } }, 'Undo')));
 }
 
 // Uploads waiting in YouTube Studio: check every 20 s whether you've published. Once public, clipd starts the
@@ -127,7 +127,7 @@ async function draw() {
   const d = await earnData();
   const cards = d.posts.filter(open).sort((a, b) => (a.liveAt || 9e15) - (b.liveAt || 9e15));
   const pend = (d.pending || []).filter((x) => Date.now() - x.at < 6 * 36e5);
-  const oks = d.posts.filter((p) => p.submitted && p.okUntil > Date.now());
+  const oks = d.posts.filter((p) => p.crOpened && p.okUntil > Date.now());
   list.replaceChildren(...oks.map((p) => okCard(p, d)), ...pend.map((x) => pendingCard(x, d)), ...cards.map((p) => card(p, d)));
   cards.push(...pend, ...oks);
   drawQueue();
@@ -189,7 +189,7 @@ export async function watchChannel(force = false) {
     if (!force && Date.now() - (d.ytSync?.at || 0) < (d.pending?.length ? 25e3 : 150e3)) return;
     const r = await syncYouTube(d);
     for (const p of r.fresh) {
-      if (p.alert || p.submitted || p.review) continue;
+      if (p.alert || p.crOpened || p.review) continue;
       const at = p.publishedAt || Date.now();
       if (Date.now() - at > WINDOW_MS) continue; // already past its window when found
       const c = d.campaigns.find((x) => x.id === p.campaignId);
