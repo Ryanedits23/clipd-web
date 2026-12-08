@@ -227,6 +227,91 @@ export async function whopImport(link) {
   return { whop: { url, raw, f } };
 }
 
+/* ---------------- channel setup ---------------- */
+// Per-platform setup, built from the campaign's own rules plus each platform's published rules.
+const PLAT_RX = { tiktok: /tik ?tok/i, reels: /instagram|\breels?\b|\big\b/i, shorts: /youtube|\bshorts?\b|\byt\b/i, x: /twitter|\bx\.com\b|\bon x\b|\bx \(/i };
+const PLAT_RULES = {
+  shorts: {
+    account: [
+      ['name', 'Channel name and handle are your own', 'No “Real” or “Official”, and nothing that looks or sounds like the creator’s channel — YouTube treats that as impersonation.'],
+      ['phone', 'Phone number verified', 'YouTube Studio › Settings › Channel › Feature eligibility. One phone number can verify at most 2 channels — only use a number that’s yours.'],
+    ],
+    post: [['label', 'Paid promotion turned on', 'Video details › Paid promotion. YouTube then shows a disclosure label at the start of the Short.']],
+    never: 'If YouTube terminates one of your channels you can’t create or use another one.',
+  },
+  tiktok: {
+    account: [['public', 'Account is public', 'Content Rewards reads views from public accounts only.']],
+    post: [['label', 'Content disclosure turned on', 'Post settings › Content disclosure. Undisclosed paid posts can be pulled from For You.']],
+    never: 'Only post footage you made or have the right to share.',
+  },
+  reels: {
+    account: [['biz', 'Switched to a Business account', 'Settings › Account type and tools. Content Rewards only connects Instagram Business accounts.']],
+    post: [['label', 'Paid partnership label added', 'Anyone paid in any form for a post must add it.']],
+    never: null,
+  },
+  x: {
+    account: [['public', 'Account is public', 'Content Rewards reads views from the post itself.']],
+    post: [['label', 'Paid post disclosed', 'X requires paid content to be disclosed.']],
+    never: 'Don’t work around X’s phone-number limits on making accounts.',
+  },
+};
+export function channelSetup(c, prof, save) {
+  const f = c.f, onCR = !(c.whopUrl && !c.crId), site = onCR ? 'Content Rewards' : 'Whop';
+  const plats = (f.platforms.length ? f.platforms : Object.keys(PLAT)).filter((p) => PLAT_RULES[p]);
+  let cur = plats.includes('shorts') ? 'shorts' : plats[0];
+  const lines = [...new Set([...(f.rules || []), ...(c.rulesFound || []), ...String(c.extra || '').split('\n')].map((x) => x.trim()).filter(Boolean))];
+  const need = requiredBits(f).join(' ') || '#ad';
+  const box = h('section', { class: 'earn-card earn-setup' });
+  const items = (p) => {
+    const r = PLAT_RULES[p], pay = (f.payout || []).find((x) => x.platform === p) || (f.rate != null ? { rate: f.rate, min: f.minPay, max: f.maxPay } : null);
+    const mine = lines.filter((x) => PLAT_RX[p].test(x));
+    const have = prof.followers?.[p];
+    const acct = [
+      ...r.account,
+      ['followers', f.minFollowers ? `${fmtN(f.minFollowers)}+ followers` : 'No follower minimum stated', f.minFollowers ? (have != null ? `You have ${fmtN(have)} — ${have >= f.minFollowers ? 'you qualify' : 'below the minimum'}.` : 'Add your count in Earn › Settings to check.') : 'Content Rewards sets none of its own — the campaign can still ask you to apply.', 'campaign'],
+      ['country', f.countries.length ? 'Country allowed' : 'Country not stated', f.countries.length ? f.countries.join(' ') : 'Check South Africa is allowed before you post.', 'campaign'],
+      ...(f.apply ? [['apply', 'Applied and approved', 'This campaign makes you apply first.', 'campaign']] : []),
+      ['connect', `Connected in ${site}`, onCR ? 'Settings › Connected accounts — sign in on the platform and approve. Only connected, verified accounts can submit.' : 'Follow the campaign page’s steps to link the account.'],
+    ];
+    const post = [
+      ...r.post,
+      ['caption', 'Caption includes the required text', need, 'campaign'],
+      ['length', f.minLen || f.maxLen ? `Clip is ${f.minLen ?? '?'}–${f.maxLen ?? '?'} seconds` : 'Length not stated', f.minLen || f.maxLen ? 'From the campaign rules.' : 'clipd makes 20–50s clips — check the campaign page.', 'campaign'],
+      ['source', 'Only the campaign’s footage', f.source ? 'Use the source content the campaign links to.' : 'Use only footage the campaign gives or allows.', 'campaign'],
+      ...mine.map((x, i) => [`rule${i}`, x, `Campaign rule for ${PLAT[p]}`, 'campaign']),
+      ...(onCR ? [['submit', 'Submit the link within 30 minutes', 'Content Rewards refuses posts older than that.']] : []),
+    ];
+    return { acct, post, pay, never: r.never };
+  };
+  const draw = () => {
+    c.setup ||= {};
+    const done = (p) => { const { acct, post } = items(p); const all = [...acct, ...post]; return [all.filter(([k]) => c.setup[`${p}:${k}`]).length, all.length]; };
+    const { acct, post, pay, never } = items(cur);
+    const row = ([k, t, sub, tag]) => {
+      const id = `${cur}:${k}`, on = !!c.setup[id];
+      return h('button', { class: `earn-chk${on ? ' on' : ''}`, role: 'checkbox', 'aria-checked': String(on), onclick: async () => { c.setup[id] = !on; if (!c.setup[id]) delete c.setup[id]; draw(); await save(); } },
+        h('span', { class: 'earn-chk-box' }, on ? icon('check', 13) : null),
+        h('span', { class: 'earn-chk-t' }, h('span', {}, t, tag ? h('span', { class: 'earn-tag' }, 'Campaign') : null), sub ? h('span', { class: 'muted small' }, sub) : null));
+    };
+    const [n, of] = done(cur);
+    box.replaceChildren(...[
+      h('div', { class: 'earn-card-h' }, h('h3', {}, 'Set up your channel'), h('span', { class: 'muted small' }, `${n} of ${of} done`)),
+      plats.length > 1 ? h('div', { class: 'seg' }, plats.map((p) => { const [a, b] = done(p); return h('button', { class: p === cur ? 'on' : '', onclick: () => { cur = p; draw(); } }, `${PLAT[p]}${a ? ` · ${a}/${b}` : ''}`); })) : null,
+      !f.platforms.length ? h('div', { class: 'note' }, icon('info', 16), h('span', {}, 'The campaign doesn’t say which platforms count — check the campaign page.')) : null,
+      pay ? h('div', { class: 'muted small' }, `${PLAT[cur]} pays ${money(pay.rate)} per 1K views${pay.min != null ? ` · min ${money(pay.min)}` : ''}${pay.max != null ? ` · max ${money(pay.max)}` : ''}${pay.min != null || pay.max != null ? ' per clip' : ''}`) : null,
+      h('div', { class: 'earn-chk-h muted small' }, 'Account'), ...acct.map(row),
+      h('div', { class: 'earn-chk-h muted small' }, 'Every post'), ...post.map(row),
+      h('div', { class: 'earn-chk-h muted small' }, 'Never'),
+      h('ul', { class: 'earn-never' },
+        h('li', {}, 'Buy or bot views, likes or followers — Content Rewards bans permanently.'),
+        h('li', {}, 'Run look-alike accounts — related accounts can be judged and banned together.'),
+        never ? h('li', {}, never) : null),
+      h('div', { class: 'muted small' }, 'Platform rules from TikTok, Instagram, YouTube and X help pages; campaign rules from this campaign. Rules change — check the campaign page.')].filter(Boolean));
+  };
+  draw();
+  return box;
+}
+
 /* ---------------- scoring ---------------- */
 async function sourceQuality(c) {
   const p = c.projectId && state.projects.find((x) => x.id === c.projectId && x.status === 'ready');
@@ -618,6 +703,7 @@ export async function earnPage(page) {
         h('div', { class: 'field' }, h('label', {}, 'Rules from the campaign (after joining)'), extra),
         h('div', { class: 'row gap-s' }, h('button', { class: 'btn sm ghost', onclick: async () => { c.extra = extra.value; recompute(c); await persist(); toast('Rules added', 'ok'); } }, 'Save rules'),
           h('button', { class: 'btn sm ghost', onclick: () => editCampaign(c) }, 'Edit details'))),
+      channelSetup(c, d.profile, save),
       c.joined ? h('section', { class: 'earn-card earn-leave' },
         h('div', { class: 'earn-leave-b' },
           h('div', {}, h('h3', {}, 'Leave this campaign'), h('div', { class: 'muted small' }, c.whopUrl && !c.crId

@@ -929,3 +929,14 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .earn-kv thead { display: none; } .earn-kv td:first-child { color: #8E8E93; width: 150px; }
 .btn.danger { color: #ff8a80; }
 @media (max-width: 700px) { .earn-hero-row { flex-direction: column; } }
+
+.earn-setup .seg { align-self: flex-start; }
+.earn-chk-h { margin-top: 6px; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.earn-chk { display: flex; gap: 10px; align-items: flex-start; width: calc(100% + 20px); margin: 0 -10px; text-align: left; padding: 9px 10px; border-radius: 10px; transition: background var(--t); }
+.earn-chk:hover { background: #1C1C1F; } .earn-chk:focus-visible { outline: 2px solid #8B6CFF; outline-offset: 1px; }
+.earn-chk-box { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 6px; border: 1.5px solid #3A3A3F; display: grid; place-items: center; color: #0A0A0B; transition: background var(--t), border-color var(--t); }
+.earn-chk.on .earn-chk-box { background: #8B6CFF; border-color: #8B6CFF; }
+.earn-chk-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13.5px; color: #F5F5F7; overflow-wrap: anywhere; }
+.earn-chk.on .earn-chk-t > span:first-child { color: #8E8E93; text-decoration: line-through; text-decoration-color: #3A3A3F; }
+.earn-chk-t .earn-tag { margin-left: 6px; vertical-align: 1px; }
+.earn-never { margin: 0; padding-left: 18px; color: #8E8E93; font-size: 12.5px; line-height: 1.6; }
