@@ -518,11 +518,13 @@ const MONEY = /^(\$[\d.,]+[kmb]?|[\d.,]+\$|[\d.,]+(k|m|b)|\d[\d,]*(\.\d+)?%?|mon
 const KEYWORD = /^(never|always|everything|nothing|success|successful|dream|dreams|work|hard|win|winning|lose|fail(ure)?|discipline|focus|mindset|goal|goals|life|future|america|farmers?|family|believe|respect|freedom|truth|secret|why|out|best|worst|only|first|greatest|power|grind|change|risk|happy|love|hate|time|people|world)$/i;
 const ACCENTS = ['#FFE14D', '#3DE0FF', '#C27BFF', '#3CFF6B'];
 const bareW = (w) => w.replace(/[^\p{L}\p{N}$.,%']/gu, '').replace(/[.,]+$/, '');
+// Finance value captions: amounts, percentages and money words stand out in green
+const MONEY_V = /^(R\s?\d[\d.,]*[kmb]?|\$[\d.,]+[kmb]?|[\d.,]+(k|m|b|%)|\d[\d,]*(\.\d+)?|percent|money|cash|dollars?|rand|thousand|million|billion|debt|interest|tax(es)?|savings?|save|invest(ing|ment|ments)?|funds?|etfs?|stocks?|shares?|loans?|budget|income|salary|profit|wealth|rich|broke|credit|mortgage|retirement|pension|dividends?|returns?|compound(ing)?|expenses?|fees?)$/i;
 const kwColor = (w, i) => (MONEY.test(bareW(w.w)) ? '#3CFF6B' : w.em || KEYWORD.test(bareW(w.w)) ? ACCENTS[i % ACCENTS.length] : null);
 
 const backOut = (x) => { const c = 2.2; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 
-function drawCaptions(ctx, edit, src, cw, ch) {
+export function drawCaptions(ctx, edit, src, cw, ch) {
   const cap = edit.captions, s = cap.style, scale = cw / 1080;
   const item = cap.items.find((i) => src >= i.s0 - 0.02 && src <= i.s1 + 0.15);
   if (!item) return;
@@ -593,6 +595,7 @@ function drawCaptions(ctx, edit, src, cw, ch) {
       let col = (w.em || hot) ? sHi : sColor;
       const wi = ii * 3 + item.words.indexOf(item.words.find((x) => x.s0 === w.s0) || w);
       if (s.keywords && !item.tag) col = kwColor(w, wi) || sColor;
+      if (s.money && !item.tag && !hot && MONEY_V.test(bareW(w.w))) col = '#3CFF6B';
       if (s.rotate && !item.tag && !spk) col = s.rotate[Math.abs(wi) % s.rotate.length];
       if (s.anim === 'karaoke') col = spoken ? (spk || s.highlight) : (s.dim || 'rgba(255,255,255,.45)');
       const t = tx(w), cx = x + w.ww / 2, x0 = x;

@@ -648,7 +648,7 @@ async function applyCaptionStyle(p, k) {
   const an = await loadAnalysis(p.id);
   p.captionPreset = k;
   for (const c of p.clips) {
-    const key = k === 'auto' ? (FORMATS[p.editFormat]?.caption || TYPE_CAPTIONS[c.type] || 'stream') : k, st = { ...CAPTION_PRESETS[key], ...(c.type === 'compilation' ? { size: 46 } : {}) };
+    const key = k === 'auto' ? ((c.genre === 'finance' && p.editFormat !== 'finance' ? 'financeValue' : null) || FORMATS[p.editFormat]?.caption || TYPE_CAPTIONS[c.type] || 'stream') : k, st = { ...CAPTION_PRESETS[key], ...(c.type === 'compilation' ? { size: 46 } : {}) };
     const e = c.edit;
     e.captions.preset = key; e.captions.style = { ...st };
     if (an?.tr) { e.captions.enabled = true; e.captions.items = captionItems(an.tr, e, st, an.D); }

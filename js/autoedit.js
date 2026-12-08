@@ -45,6 +45,8 @@ export const CAPTION_PRESETS = {
   ranking: { label: 'Clean cyan', font: 'Montserrat', size: 62, weight: 700, color: '#FFFFFF', highlight: '#2EE6D6', outline: 0, shadow: 18, bg: 'none', anim: 'fade', mode: 'chunk', upper: false, hotColor: false },
   // Motivation / finance: small heavy uppercase lines with a soft glow; money in green, key words in colour
   financeBold: { label: 'Finance glow', font: 'Montserrat', size: 62, weight: 900, color: '#FFFFFF', highlight: '#3CFF6B', outline: 0, shadow: 22, bg: 'none', anim: 'blur', mode: 'chunk', maxWords: 4, upper: true, hotColor: false, keywords: true },
+  // Finance value: easy-to-read advice — short bold lines, the word being said on a green pill, money and numbers in green
+  financeValue: { label: 'Finance value', font: 'Montserrat', size: 70, weight: 800, color: '#FFFFFF', highlight: '#FFFFFF', wordBox: '#12A150', outline: 0, shadow: 16, bg: 'none', anim: 'pop', mode: 'chunk', maxWords: 3, upper: false, money: true },
   // Story headline: one italic word at a time, colours rotate, thick black outline
   storyWord: { label: 'Story word', font: 'Montserrat', size: 64, weight: 900, italic: true, color: '#FFFFFF', highlight: '#FFF000', outline: 10, shadow: 10, bg: 'none', anim: 'pop', mode: 'word', upper: false, hotColor: false, rotate: ['#FFF000', '#39E64B', '#FFFFFF', '#3DE0FF'], tags: true },
   names: { label: 'Name tags', font: 'Montserrat', size: 44, weight: 700, color: '#FFFFFF', highlight: '#FFFFFF', outline: 6, shadow: 6, bg: 'none', anim: 'fade', mode: 'line', upper: false, hotColor: false, nameTag: true, labelColor: '#FFE500' },
@@ -400,7 +402,7 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
     if (b - a > 1 && a > clip.start + 2 && segments.reduce((t, s) => t + segDur(s), 0) + (b - a) <= CLIP_MAX) segments.unshift({ id: uid(), src0: a, src1: b, speed: 1, teaser: true });
   }
   const chosen = project.captionPreset && project.captionPreset !== 'auto' ? presetKey(project.captionPreset) : null;
-  const capPreset = chosen || F.caption || TYPE_CAPTIONS[clip.type] || 'stream';
+  const capPreset = chosen || (clip.genre === 'finance' && fmt !== 'finance' ? 'financeValue' : null) || F.caption || TYPE_CAPTIONS[clip.type] || 'stream';
   const multi = (tr?.speakers || 0) > 1 && project.speakerColors !== false;
   const people = (clip.people || []).slice(0, 2).sort((a, b) => a.x - b.x);
   const split = fmt === 'split' && people.length === 2 && aspect === '9:16';
