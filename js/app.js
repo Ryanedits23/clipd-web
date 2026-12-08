@@ -1250,6 +1250,7 @@ function installGlobalDrop() {
   for (const p of state.projects) if (p.fileName && p.title && !/\s/.test(p.title) && /[_-]/.test(p.title)) { const t = titleFromFile(p.fileName); if (t !== p.title) { p.title = t; await saveProject(p); } }
   document.body.classList.add('booted');
   sp.step(0.92, 'Almost ready');
+  await sp.settled(); // draw the first page only after the intro has played, so it never stutters
   if (resume.length) {
     runQueue(); startUpdateChecks();
     await go('analysis', { id: resume[0].id }, { replace: true });
