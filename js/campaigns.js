@@ -497,26 +497,28 @@ export async function syncYouTube(d) {
   const from = Math.min(...d.campaigns.map((c) => c.createdAt || Date.now()), Date.now()) - 14 * 864e5;
   const clips = state.projects.flatMap((p) => p.clips || []), byTitle = new Map(clips.map((c) => [norm(seoTitle(c)), c]));
   d.ytIgnore ||= [];
-  let added = 0, matched = 0;
+  let added = 0, matched = 0; const fresh = [];
   for (const v of vids) {
     if (d.ytIgnore.includes(v.id)) continue;
     let p = d.posts.find((x) => x.ytId === v.id || ytIdOf(x.url) === v.id);
     if (!p) {
       if (new Date(v.at).getTime() < from) continue;
       p = { id: uid(), url: `https://www.youtube.com/shorts/${v.id}`, platform: 'shorts', date: String(v.at).slice(0, 10), hour: new Date(v.at).getHours(), views: 0, angle: '', hook: '', auto: true };
-      d.posts.push(p); added++;
+      d.posts.push(p); added++; fresh.push(p);
     }
     Object.assign(p, { ytId: v.id, ytTitle: v.title, ytChannel: v.channel, views: v.views, synced: Date.now(), platform: 'shorts' });
     p.date ||= String(v.at).slice(0, 10);
+    if (!p.publishedAt && v.at) p.publishedAt = new Date(v.at).getTime();
     if (!p.campaignId) { const c = matchCampaign(v, d.campaigns); if (c) { p.campaignId = c.id; p.matchedBy = 'tags'; matched++; } }
     if (!p.clipId) { const c = byTitle.get(norm(v.title)); if (c) p.clipId = c.id; }
   }
   d.ytSync = { at: Date.now(), found: vids.length, added, matched };
-  return d.ytSync;
+  return { ...d.ytSync, fresh: fresh.filter((p) => p.campaignId) };
 }
 
 /* ---------------- shared with the Post window ---------------- */
 export const earnData = () => load();
+export const saveEarn = async () => { await load(); return save(); };
 export const angleOf = (clip) => (clip.shape === 'qa' ? 'lesson' : ANGLE_OF[clip.type] || 'reaction');
 export function platformOf(url) { return /tiktok/.test(url) ? 'tiktok' : /instagram/.test(url) ? 'reels' : /youtu/.test(url) ? 'shorts' : /twitter|x\.com/.test(url) ? 'x' : null; }
 export async function savePost({ campaignId, url, hook, angle, clipId }) {
@@ -528,7 +530,7 @@ export async function savePost({ campaignId, url, hook, angle, clipId }) {
 }
 // Content Rewards opens in its own clipd window; you sign in and press Submit yourself
 export async function submitOnCR(c, link) {
-  if (link) { try { await navigator.clipboard.writeText(link); } catch { /* clipboard blocked: the link is still on screen */ } }
+  if (link) { try { if (window.native?.copyText) await window.native.copyText(link); else await navigator.clipboard.writeText(link); } catch { /* clipboard blocked: the link is still on screen */ } }
   const url = c?.url || `${CR}/c/discover`;
   if (window.native?.openContentRewards) await window.native.openContentRewards(url); else window.open(url, '_blank');
   toast(link ? 'Post link copied — on the campaign page, press Submit and paste it' : `Opening ${isWhop(url) ? 'Whop' : 'Content Rewards'}`, 'ok', 6000);
@@ -829,7 +831,7 @@ export async function earnPage(page) {
     const paid = approved.reduce((a, p) => a + earned(p, camp(p)), 0) * fx;
     const block = (title, head, sub, chart) => h('section', { class: 'st-pie' }, h('div', { class: 'st-pie-h' }, h('span', { class: 'muted small' }, title), h('strong', {}, head), sub ? h('span', { class: 'muted small' }, sub) : null), chart);
     return h('div', { class: 'earn-card st-pies' },
-      h('div', { class: 'row between' }, h('h3', {}, 'Your stats'), h('span', { class: 'muted small' }, 'Status as Whop / Content Rewards shows it')),
+      h('div', { class: 'row between' }, h('h3', {}, 'Your stats'), h('span', { class: 'muted small' }, (() => { const t = new Date().toISOString().slice(0, 10), cp = ps.filter((p) => p.campaignId), td = cp.filter((p) => p.date === t), sub = (x) => x.filter((p) => statusOf(p) !== 'none').length; return `Campaign posts today: ${td.length} posted · ${sub(td)} submitted · All time: ${cp.length} posted · ${sub(cp)} submitted`; })())),
       h('div', { class: 'st-pie-grid' },
         block('Clips', `${made} made`, `${ps.length} posted`, pie([
           { label: 'Posted', value: ps.length, color: '#8B6CFF' },

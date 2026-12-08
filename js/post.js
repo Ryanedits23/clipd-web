@@ -7,6 +7,7 @@ import { loadAnalysis } from './pipeline.js';
 import { seoTitle } from './seo.js';
 import { clipFolder } from './exportui.js';
 import { earnData, requiredBits, savePost, submitOnCR, angleOf, platformOf, PLAT } from './campaigns.js';
+import { startWindow } from './submitalert.js';
 
 const KIT = {
   tiktok: { label: 'TikTok', url: 'https://www.tiktok.com/tiktokstudio/upload' },
@@ -16,6 +17,43 @@ const KIT = {
 const clean = (t) => String(t || '').replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').trim();
 const fileSafe = (t) => clean(t).replace(/[<>:/\\|?*\x00-\x1f#]+/g, '').replace(/\s+/g, ' ').slice(0, 64).replace(/[. ]+$/, '') || 'clip';
 
+// Render a clip once into its video's clips folder (high quality); every platform uses the same file
+export async function renderClipFile(project, clip, onP) {
+  if (!window.native?.writeClip) throw new Error('Posting needs the desktop app');
+  const an = await loadAnalysis(project.id), url = await blobURL(project.mediaKey), edit = structuredClone(clip.edit);
+  const track = edit.music && state.music.find((t) => t.id === edit.music.trackId);
+  const musicURL = track ? await blobURL(track.blobKey) : null;
+  const { blob, ext } = await exportEdit({ url, D: an?.D, edit, musicURL, includeMusic: !!track, quality: 'high', onP });
+  const file = await window.native.writeClip(clipFolder(project), `${fileSafe(seoTitle(clip))}.${ext}`, new Uint8Array(await blob.arrayBuffer()));
+  clip.exportedAt = Date.now(); await saveProject(project);
+  return file;
+}
+export const postCaption = (clip, camp) => {
+  if (!camp) return [seoTitle(clip), clip.seo?.description, (clip.seo?.picked || []).join(' ')].filter(Boolean).join('\n\n');
+  return `${clean(seoTitle(clip))} ${requiredBits(camp.f).join(' ')}`.replace(/\s+/g, ' ').trim();
+};
+// Upload to YouTube, log the post in Earn and start its submit window (the countdown starts once the video is public)
+export async function uploadToYouTube(project, clip, { camp = null, privacy = 'public', title, caption, file, onP, onStage } = {}) {
+  const yt = window.native?.yt;
+  if (!yt) throw new Error('YouTube upload needs the desktop app');
+  const f = file || await renderClipFile(project, clip, onP);
+  onStage?.('upload');
+  const text = caption ?? postCaption(clip, camp);
+  const tags = (text.match(/#[\p{L}\p{N}_]+/gu) || []).slice(0, 15);
+  const desc = /#shorts/i.test(text) ? text : `${text}\n#Shorts`;
+  // 'studio': upload private with everything filled in, then you press Publish in YouTube Studio
+  const studio = privacy === 'studio';
+  const r = await yt.upload({ file: f, title: (title || clean(seoTitle(clip))).slice(0, 100), description: desc, tags, privacy: studio ? 'private' : privacy });
+  if (!r.ok) throw Object.assign(new Error(r.error), { quota: /upload limit/i.test(r.error || '') });
+  const url = `https://youtube.com/shorts/${r.id}`;
+  const post = await savePost({ campaignId: camp?.id, url, hook: clean(clip.edit?.title?.text || clip.llm?.hook || clip.title), angle: angleOf(clip), clipId: clip.id });
+  Object.assign(post, { ytId: r.id, ytTitle: (title || clean(seoTitle(clip))).slice(0, 100), fromClipd: true, viaStudio: studio });
+  const live = !studio && (r.privacy || privacy) === 'public';
+  if (camp) await startWindow(post, { live, title: post.ytTitle, campName: camp.f.name, studio });
+  if (studio) window.native?.openExternal?.(`https://studio.youtube.com/video/${r.id}/edit`);
+  return { url, id: r.id, privacy: studio ? 'studio' : r.privacy || privacy, post, file: f };
+}
+
 export async function openPost(project, clip) {
   const d = await earnData();
   const yt = window.native?.yt;
@@ -24,11 +62,7 @@ export async function openPost(project, clip) {
   const hook = clean(clip.edit?.title?.text || clip.llm?.hook || clip.title);
   let camp = camps.find((c) => c.chosen) || null, file = null, rendering = null;
 
-  const captionFor = () => {
-    const tags = (clip.seo?.picked || []).join(' ');
-    if (!camp) return [seoTitle(clip), clip.seo?.description, tags].filter(Boolean).join('\n\n');
-    return `${clean(seoTitle(clip))} ${requiredBits(camp.f).join(' ')}`.replace(/\s+/g, ' ').trim();
-  };
+  const captionFor = () => postCaption(clip, camp);
   const title = h('input', { type: 'text', maxlength: 100, value: clean(seoTitle(clip)).slice(0, 100) });
   const caption = h('textarea', { rows: 4 }); caption.value = captionFor();
   const rules = h('div', { class: 'muted small' });
@@ -50,18 +84,9 @@ export async function openPost(project, clip) {
   async function render() {
     if (file) return file;
     if (rendering) return rendering;
-    rendering = (async () => {
-      if (!window.native?.writeClip) throw new Error('Posting needs the desktop app');
-      const an = await loadAnalysis(project.id), url = await blobURL(project.mediaKey), edit = structuredClone(clip.edit);
-      const track = edit.music && state.music.find((t) => t.id === edit.music.trackId);
-      const musicURL = track ? await blobURL(track.blobKey) : null;
-      bar.classList.add('run');
-      const { blob, ext } = await exportEdit({ url, D: an?.D, edit, musicURL, includeMusic: !!track, quality: 'high', onP: (p) => { bar.firstChild.style.width = `${Math.round(p * 100)}%`; status.textContent = `Rendering ${Math.round(p * 100)}%`; } });
-      file = await window.native.writeClip(clipFolder(project), `${fileSafe(seoTitle(clip))}.${ext}`, new Uint8Array(await blob.arrayBuffer()));
-      status.textContent = 'Clip saved in your clips folder';
-      clip.exportedAt = Date.now(); await saveProject(project);
-      return file;
-    })();
+    bar.classList.add('run');
+    rendering = renderClipFile(project, clip, (p) => { bar.firstChild.style.width = `${Math.round(p * 100)}%`; status.textContent = `Rendering ${Math.round(p * 100)}%`; })
+      .then((f) => { file = f; status.textContent = 'Clip saved in your clips folder'; return f; });
     try { return await rendering; } catch (e) { rendering = null; bar.classList.remove('run'); status.textContent = ''; throw e; }
   }
 
@@ -69,8 +94,8 @@ export async function openPost(project, clip) {
   const setLink = (u) => { link.value = u; };
 
   // YouTube: uploaded by clipd through your own connected channel
-  let privacy = 'public';
-  const seg = h('div', { class: 'seg' }, [['public', 'Public'], ['unlisted', 'Unlisted'], ['private', 'Private']].map(([v, l]) =>
+  let privacy = 'studio';
+  const seg = h('div', { class: 'seg' }, [['studio', 'Publish in Studio'], ['public', 'Public'], ['unlisted', 'Unlisted'], ['private', 'Private']].map(([v, l]) =>
     h('button', { class: v === privacy ? 'on' : '', onclick: (e) => { privacy = v; seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); } }, l)));
   const ytOut = h('div', { class: 'muted small' });
   const ytBtn = h('button', { class: 'btn primary sm', onclick: async () => {
@@ -79,18 +104,23 @@ export async function openPost(project, clip) {
     try {
       const f = await render();
       status.textContent = 'Uploading to YouTube…';
-      const tags = (caption.value.match(/#[\p{L}\p{N}_]+/gu) || []).slice(0, 15);
-      const desc = /#shorts/i.test(caption.value) ? caption.value : `${caption.value}\n#Shorts`;
-      const r = await yt.upload({ file: f, title: title.value || clean(seoTitle(clip)), description: desc, tags, privacy });
-      if (!r.ok) throw new Error(r.error);
+      const r = await uploadToYouTube(project, clip, { camp, privacy, title: title.value, caption: caption.value, file: f });
       const u = `https://youtube.com/shorts/${r.id}`;
       setLink(u); status.textContent = 'Uploaded';
+      if (r.privacy === 'studio') {
+        ytOut.replaceChildren(h('div', { class: 'note' }, icon('info', 16), h('span', {},
+          'Uploaded with title, description and tags filled in. Press Publish in YouTube Studio — clipd then copies the link and opens the campaign page for you. ',
+          h('a', { href: '#', onclick: (e) => { e.preventDefault(); window.native.openExternal?.(`https://studio.youtube.com/video/${r.id}/edit`); } }, 'Reopen Studio'), '.')));
+        toast(camp ? 'Opened YouTube Studio — press Publish there and clipd takes it from here' : 'Opened YouTube Studio — press Publish there', 'ok', 7000);
+        ytBtn.classList.remove('loading'); return;
+      }
       ytOut.replaceChildren(h('span', {}, 'Live at '), h('a', { href: u, onclick: (e) => { e.preventDefault(); window.native.openExternal?.(u); } }, u));
       if (privacy !== 'private' && r.privacy === 'private') {
+        if (camp) toast('Make it public in YouTube Studio, then press “It’s public” on the submit alert to start your 30 minutes', 'info', 8000);
         ytOut.append(h('div', { class: 'note warn' }, icon('info', 16), h('span', {},
           'YouTube made this upload private: Google locks uploads from apps it hasn’t audited. Make it public in YouTube Studio — ',
           h('a', { href: '#', onclick: (e) => { e.preventDefault(); window.native.openExternal?.(`https://studio.youtube.com/video/${r.id}/edit`); } }, 'open it'), '.')));
-      } else toast('Posted to YouTube', 'ok');
+      } else toast(camp ? 'Posted to YouTube — your 30-minute submit window has started' : 'Posted to YouTube', 'ok');
     } catch (e) { status.textContent = ''; toast(e.message, 'error', 6000); }
     ytBtn.classList.remove('loading');
   } }, icon('upload', 14), 'Upload to YouTube');

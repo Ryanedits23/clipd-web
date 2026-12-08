@@ -135,3 +135,4 @@ input, select, textarea { font-size: 16px !important; } /* stops iOS zooming int
 .gate-who { width: calc(50% - 6px); }
 
 @media (prefers-reduced-motion: reduce) { .titlebar .nav-btn { transition: none; } }
+.sa-dock { right: 10px; left: 10px; width: auto; bottom: calc(var(--tabbar) + 10px); }

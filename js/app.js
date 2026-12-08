@@ -18,6 +18,9 @@ import { earnPage } from './campaigns.js';
 import { openPost } from './post.js';
 import { updateButton, checkForUpdates, startUpdateChecks } from './updates.js';
 import { gate, makePin, checkPin, unlock, signOut } from './gate.js';
+import { installSubmitAlerts, startChannelWatch } from './submitalert.js';
+import { startQueue, queueAdd, queueState } from './postqueue.js';
+import { earnData } from './campaigns.js';
 
 const view = $('#view');
 let current = null, cleanup = null;
@@ -726,6 +729,39 @@ async function applyFormat(p, fmt) {
   await saveProject(p);
   return p.clips.length;
 }
+// Post many clips to YouTube: the best version of each moment, one upload at a time, each with its own 30-minute submit alert
+async function postAllModal(p) {
+  const st = await window.native.yt.status().catch(() => ({}));
+  if (!st.connected || !st.canUpload) return modal('Post to YouTube', h('p', { class: 'muted' }, st.connected ? 'Reconnect your channel on the Channel page to allow uploads — clipd only asked to read stats before.' : 'Connect your YouTube channel on the Channel page first. Uploading needs the advanced sign-in there.'), [{ label: 'Close' }, { label: 'Open Channel', primary: true, onClick: () => go('channel') }]);
+  const d = await earnData();
+  const camps = [...d.campaigns].sort((a, b) => (b.chosen ? 1 : 0) - (a.chosen ? 1 : 0));
+  const queued = new Set(queueState().items.filter((x) => x.state === 'waiting' || x.state === 'uploading' || x.state === 'done').map((x) => x.clipId));
+  // best version of each moment: variations share hookOf
+  const best = new Map();
+  for (const c of p.clips) { const k = c.hookOf || c.id, b = best.get(k); if (!b || (c.scores?.total || 0) > (b.scores?.total || 0)) best.set(k, c); }
+  const picked = new Set([...best.values()].filter((c) => !queued.has(c.id)).map((c) => c.id));
+  const count = h('strong', {});
+  const sync = () => { count.textContent = `${picked.size} clip${picked.size === 1 ? '' : 's'}`; addBtn.disabled = !picked.size; };
+  const rows = [...p.clips].sort((a, b) => (b.scores?.total || 0) - (a.scores?.total || 0)).map((c) => {
+    const cb = h('input', { type: 'checkbox', checked: picked.has(c.id), disabled: queued.has(c.id), onchange: (e) => { e.target.checked ? picked.add(c.id) : picked.delete(c.id); sync(); } });
+    return h('label', { class: 'pq-row' }, cb, h('img', { src: c.thumb, alt: '' }), h('div', { class: 'grow' }, h('div', { class: 'ellipsis' }, c.title), h('div', { class: 'muted small' }, [c.hookLabel || 'Original', `${Math.round(c.end - c.start)}s`, queued.has(c.id) ? 'already queued' : null].filter(Boolean).join(' · '))), h('span', { class: 'score-pill' }, c.scores?.total ?? '—'));
+  });
+  const camp = h('select', {}, h('option', { value: '' }, 'No campaign'), camps.map((c) => h('option', { value: c.id, selected: c.chosen }, c.f.name)));
+  const gap = h('select', {}, [[10, 'Every 10 minutes'], [20, 'Every 20 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour']].map(([v, l]) => h('option', { value: v, selected: v === (queueState().gapMin || 20) }, l)));
+  const priv = h('select', {}, [['studio', 'Publish in Studio'], ['public', 'Public'], ['unlisted', 'Unlisted'], ['private', 'Private']].map(([v, l]) => h('option', { value: v }, l)));
+  const addBtn = h('button', { class: 'btn primary', onclick: async () => {
+    const entries = p.clips.filter((c) => picked.has(c.id)).map((clip) => ({ project: p, clip }));
+    const n = await queueAdd(entries, { gapMin: +gap.value, campaignId: camp.value || null, privacy: priv.value });
+    m.close(); toast(`${n} clip${n === 1 ? '' : 's'} queued — clipd uploads them while it’s open and alerts you to submit each one`, 'ok', 6000);
+  } }, icon('upload', 15), 'Queue uploads');
+  const m = modal('Post to YouTube', h('div', { class: 'stack' },
+    h('p', { class: 'muted small' }, 'The best version of each moment is picked, so you don’t post near-duplicates. Each upload starts a 30-minute alert to submit it to the campaign.'),
+    h('div', { class: 'pq-opts' }, h('div', { class: 'field' }, h('label', {}, 'Campaign'), camp), h('div', { class: 'field' }, h('label', {}, 'Spacing'), gap), h('div', { class: 'field' }, h('label', {}, 'Visibility'), priv)),
+    h('div', { class: 'pq-list' }, rows),
+    h('div', { class: 'row between wrap gap-s' }, h('span', { class: 'muted small' }, 'About 6 uploads a day fit your Google app’s quota — the rest wait for the next day.'), h('div', { class: 'row gap-s' }, count, addBtn))));
+  m.el.querySelector('.modal').classList.add('wide');
+  sync();
+}
 function exportBar(p) {
   if (!p.clips.length) return null;
   const bar = h('div', { class: 'progress' }, h('i'));
@@ -734,6 +770,7 @@ function exportBar(p) {
   const folder = h('div', { class: 'row gap-s wrap' }, h('button', { class: 'link-btn folder', title: 'Open this video’s clips folder', onclick: () => window.native?.openClips(clipFolder(p)) }, icon('folder', 14), folderLabel(p)),
     state.settings.categoryFolders !== false ? h('button', { class: 'link-btn folder', title: 'All clips from every video, sorted into Funny, Hype, Insights, Stories…', onclick: () => window.native?.openClips([CATEGORY_ROOT]) }, icon('grid', 14), 'By category') : null);
   const btn = h('button', { class: 'btn primary', 'data-magnetic': '', onclick: () => { exportAll(p); bind(); } }, icon('export', 16), p.exportedAt ? 'Save all again' : 'Save all clips');
+  const postBtn = window.native?.yt ? h('button', { class: 'btn ghost', onclick: () => postAllModal(p) }, icon('youtube', 16), 'Post to YouTube') : null;
   const capBtn = h('button', { class: 'btn ghost', onclick: () => {
     let pick = !p.captionPreset || p.captionPreset === 'auto' ? 'auto' : presetKey(p.captionPreset);
     modal('Caption style for all clips', h('div', { class: 'stack' }, h('div', { class: 'muted small' }, 'Applies to every clip in this video. You can still change single clips in the editor.'), h('div', { class: 'cap-modal' }, captionPicker({ value: pick, auto: true, onPick: (k) => (pick = k) }))),
@@ -764,7 +801,7 @@ function exportBar(p) {
     });
   };
   if (exportJob(p.id)) bind();
-  const el = h('div', { class: 'export-all rise', style: { '--d': '40ms' } }, h('div', { class: 'grow stack', style: { gap: '8px' } }, label, bar, window.native && !window.native.mobile && !window.native.web ? folder : null), fmtBtn, capBtn, btn);
+  const el = h('div', { class: 'export-all rise', style: { '--d': '40ms' } }, h('div', { class: 'grow stack', style: { gap: '8px' } }, label, bar, window.native && !window.native.mobile && !window.native.web ? folder : null), fmtBtn, capBtn, postBtn, btn);
   return el;
 }
 function seoRow(p, c) {
@@ -1226,4 +1263,5 @@ function installGlobalDrop() {
     startUpdateChecks();
   }
   await sp.finish();
+  installSubmitAlerts(); startQueue(); startChannelWatch();
 })();
