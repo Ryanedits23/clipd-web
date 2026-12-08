@@ -732,7 +732,6 @@ export async function earnPage(page) {
     });
     const joined = list.filter((c) => c.joined).length, views = per.reduce((a, x) => a + x.views, 0), usd = per.reduce((a, x) => a + x.usd, 0);
     const budget = list.reduce((a, c) => a + (c.f.budget || 0), 0), leftAll = per.reduce((a, x) => a + (x.left || 0), 0);
-    const rates = list.map((c) => c.f.rate).filter((v) => v != null);
     const byPlat = {}; for (const p of d.posts) if (p.platform) byPlat[p.platform] = (byPlat[p.platform] || 0) + (p.views || 0);
     const byDay = {}; for (const x of per) for (const p of x.ps) byDay[p.date] = (byDay[p.date] || 0) + earned(p, x.c);
     const days = Object.keys(byDay).sort().slice(-14);
@@ -741,7 +740,8 @@ export async function earnPage(page) {
     return h('div', { class: 'earn-stack' },
       h('div', { class: 'yt-kpis six' },
         kpi('Campaigns joined', String(joined || list.length)), kpi('Budget across them', $(budget)), kpi('Budget left', $(leftAll)),
-        kpi('Earned (est.)', $(usd)), kpi('Views', fmtN(views)), kpi('Best pay / 1k', rates.length ? $(Math.max(...rates)) : '—')),
+        kpi('Earned (est.)', $(usd)), kpi('Views', fmtN(views)), kpi('Clips uploaded', String(d.posts.length))),
+      uploads(per, color, short),
       h('div', { class: 'earn-grid' },
         card('Budget left', 'Share of the money still to be paid out', pie(per.map((x) => ({ label: short(x.c), value: x.left || 0, color: color.get(x.c.id) })), { fmt: $, empty: 'No budgets known' })),
         card('Earnings by campaign', 'Estimated, after the creator fee', pie(per.map((x) => ({ label: short(x.c), value: x.usd, color: color.get(x.c.id) })), { fmt: $, empty })),
@@ -761,6 +761,28 @@ export async function earnPage(page) {
             x.c.f.leftPct != null ? `${x.c.f.leftPct}%` : '—', x.c.f.clippers != null ? fmtN(x.c.f.clippers) : '—',
             x.c.f.platforms.map((p) => PLAT[p]).join(', ') || CHECK, String(x.ps.length), fmtN(x.views), $(x.usd)]))),
         list.some((c) => c.fromShot && !c.crId) ? h('div', { class: 'muted small' }, 'Campaigns added from your screenshots show the numbers on those cards. clipd matches them to Content Rewards by name and keeps them up to date when it finds them; paste a campaign’s link in Campaigns to link one directly.') : null));
+  }
+  // Every clip you've uploaded, per campaign and platform: logged by the Post window and Daily review
+  function uploads(per, color, short) {
+    const ps = d.posts;
+    if (!ps.length) return card('Clips uploaded', null, h('div', { class: 'muted small' }, 'Nothing logged yet. Clips you post from clipd’s Post window, and links you paste in Daily review, are counted here per campaign.'));
+    const P = Object.keys(PLAT), clipOf = new Map(state.projects.flatMap((p) => (p.clips || []).map((c) => [c.id, c])));
+    const byDay = {}; for (const p of ps) if (p.date) byDay[p.date] = (byDay[p.date] || 0) + 1;
+    const days = Object.keys(byDay).sort().slice(-14), wk = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+    const unassigned = ps.filter((p) => !d.campaigns.some((c) => c.id === p.campaignId)).length;
+    const rows = per.filter((x) => x.ps.length).sort((a, b) => b.ps.length - a.ps.length);
+    const last = (arr) => arr.map((p) => p.date).filter(Boolean).sort().at(-1) || '—';
+    return h('div', { class: 'earn-stack' },
+      h('div', { class: 'earn-grid two' },
+        card('Clips uploaded per campaign', `${ps.length} in total · ${ps.filter((p) => (p.date || '') >= wk).length} in the last 7 days`, bars(rows.map((x) => ({ label: short(x.c), value: x.ps.length, color: color.get(x.c.id) })).concat(unassigned ? [{ label: 'No campaign', value: unassigned, color: OTHER }] : []), { fmt: (v) => String(Math.round(v)) })),
+        card('Clips uploaded per day', 'Last 14 days with uploads', bars(days.map((k) => ({ label: k.slice(5), value: byDay[k], color: SERIES[0] })), { fmt: (v) => String(Math.round(v)) }))),
+      card('Where your clips went', 'Each campaign you’ve uploaded to — counts by platform, views and pay',
+        h('div', { class: 'earn-scroll' }, tbl(['Campaign', 'Clips', ...P.map((k) => PLAT[k].replace('Instagram ', '').replace('YouTube ', '')), 'Views', 'Avg views / clip', 'Earned (est.)', 'Last upload'],
+          rows.map((x) => [h('button', { class: 'earn-link', onclick: () => go('detail', x.c.id) }, x.c.f.name), String(x.ps.length), ...P.map((k) => String(x.ps.filter((p) => p.platform === k).length || '—')),
+            fmtN(x.views), fmtN(x.views / x.ps.length), money(x.usd * (+d.profile.zar || 1), +d.profile.zar ? 'R' : '$'), last(x.ps)])))),
+      card('Recent uploads', null, h('div', { class: 'earn-scroll' }, tbl(['Date', 'Clip', 'Campaign', 'Platform', 'Views'],
+        [...ps].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 12).map((p) => [p.date || '—', clipOf.get(p.clipId)?.seo?.title || clipOf.get(p.clipId)?.title || p.hook || '—',
+          d.campaigns.find((c) => c.id === p.campaignId)?.f.name || 'No campaign', p.url ? h('a', { href: p.url, target: '_blank', class: 'earn-link' }, PLAT[p.platform] || 'Post') : (PLAT[p.platform] || '—'), fmtN(p.views || 0)])))));
   }
   function editCampaign(c) {
     const f = c.f, ready = state.projects.filter((p) => p.status === 'ready');
