@@ -6,8 +6,8 @@ import { exportEdit } from './render.js';
 import { loadAnalysis } from './pipeline.js';
 import { seoTitle } from './seo.js';
 import { clipFolder } from './exportui.js';
-import { earnData, requiredBits, savePost, submitOnCR, angleOf, platformOf, PLAT } from './campaigns.js';
-import { startWindow } from './submitalert.js';
+import { earnData, saveEarn, requiredBits, savePost, submitOnCR, angleOf, platformOf, PLAT } from './campaigns.js';
+import { startWindow, refreshAlerts } from './submitalert.js';
 
 const KIT = {
   tiktok: { label: 'TikTok', url: 'https://www.tiktok.com/tiktokstudio/upload' },
@@ -54,22 +54,66 @@ export async function uploadToYouTube(project, clip, { camp = null, privacy = 'p
   return { url, id: r.id, privacy: studio ? 'studio' : r.privacy || privacy, post, file: f };
 }
 
-// The Post button on a clip card: one click uploads to your channel with everything filled in and opens YouTube Studio.
-// You press Publish there; clipd then copies the link and opens the campaign. Falls back to the full Post window when
-// it can't (phone, channel not connected, or no campaign picked).
+// The Post button on a clip card. Pick the channel (any you added on the Channel page) and the campaign, then:
+// · your signed-in Google channel (desktop): uploads with everything filled in and opens YouTube Studio; you press Publish
+// · any other channel, and on the phone: saves the clip, copies the caption and hands it to YouTube (share sheet on the
+//   phone, the upload page on desktop); you post it as that channel
+// Either way clipd spots the Short when it's live, copies its link and opens the campaign; you press Submit.
 export async function quickPost(project, clip, btn) {
   if (btn?.classList.contains('loading')) return;
   const yt = window.native?.yt;
   const st = yt ? await yt.status().catch(() => ({})) : {};
   const d = await earnData();
-  const camp = d.campaigns.find((c) => c.chosen) || (d.campaigns.length === 1 ? d.campaigns[0] : null);
-  if (!st.connected || !st.canUpload || !camp) return openPost(project, clip);
+  if (!d.campaigns.length) return openPost(project, clip);
+  const { channelList } = await import('./channel.js');
+  const chans = (await channelList().catch(() => [])).filter((a) => !a.oauth || (st.connected && st.canUpload))
+    .map((a) => ({ id: a.id, oauth: !!a.oauth, cid: a.cid, title: a.oauth ? 'Your Google channel' : a.title || a.handle, sub: a.oauth ? 'Uploads for you · you press Publish' : a.handle, thumb: a.thumb }));
+  if (!chans.length) { toast('Add your channel on the Channel page first — clipd watches it to catch your Short', 'info', 7000); return openPost(project, clip); }
+  let camp = d.campaigns.find((c) => c.chosen) || (d.campaigns.length === 1 ? d.campaigns[0] : null);
+  let chan = chans.find((c) => c.id === localStorage.getItem('clipd.postChan')) || chans[0];
+  if (chans.length === 1 && camp) return postTo(project, clip, btn, chan, camp);
+
+  const rows = h('div', { class: 'pc-list', role: 'radiogroup', 'aria-label': 'Channel' }, chans.map((c) => h('button', {
+    class: `pc-row${c === chan ? ' on' : ''}`, role: 'radio', 'aria-checked': String(c === chan),
+    onclick: (e) => { chan = c; rows.querySelectorAll('.pc-row').forEach((r) => { const on = r === e.currentTarget; r.classList.toggle('on', on); r.setAttribute('aria-checked', String(on)); }); },
+  }, c.thumb ? h('img', { src: c.thumb, alt: '' }) : h('span', { class: 'pc-dot' }, icon('youtube', 14)),
+  h('span', { class: 'grow' }, h('span', { class: 'pc-t ellipsis' }, c.title), h('span', { class: 'muted small ellipsis' }, c.sub || '')),
+  h('span', { class: 'pc-check' }, icon('check', 14)))));
+  const pick = h('select', { onchange: (e) => { camp = d.campaigns.find((c) => c.id === e.target.value) || null; } },
+    [...d.campaigns].sort((a, b) => (b.chosen ? 1 : 0) - (a.chosen ? 1 : 0)).map((c) => h('option', { value: c.id, selected: c === camp }, c.f.name)));
+  camp ||= d.campaigns.find((c) => c.id === pick.value);
+  modal('Post to YouTube', h('div', { class: 'stack' },
+    h('div', { class: 'field' }, h('label', {}, 'Channel'), rows),
+    h('div', { class: 'field' }, h('label', {}, 'Campaign'), pick),
+    h('div', { class: 'muted small' }, 'clipd catches the Short when it’s live on that channel, copies the link and opens the campaign — you press Submit.')),
+  [{ label: 'More options', onClick: () => openPost(project, clip) }, { label: 'Post', primary: true, onClick: () => { postTo(project, clip, btn, chan, camp); } }]);
+}
+
+async function postTo(project, clip, btn, chan, camp) {
+  localStorage.setItem('clipd.postChan', chan.id);
   const label = btn?.lastChild, was = label?.textContent;
   const say = (t) => { if (label?.nodeType === 3) label.textContent = t; };
   btn?.classList.add('loading');
   try {
-    await uploadToYouTube(project, clip, { camp, privacy: 'studio', onP: (p) => say(`${Math.round(p * 100)}%`), onStage: () => say('Uploading') });
-    toast(`Opened YouTube Studio — press Publish there. clipd then copies the link and opens ${camp.f.name}`, 'ok', 8000);
+    if (chan.oauth) {
+      await uploadToYouTube(project, clip, { camp, privacy: 'studio', onP: (p) => say(`${Math.round(p * 100)}%`), onStage: () => say('Uploading') });
+      toast(`Opened YouTube Studio — press Publish there. clipd then copies the link and opens ${camp.f.name}`, 'ok', 8000);
+    } else {
+      const f = await renderClipFile(project, clip, (p) => say(`${Math.round(p * 100)}%`));
+      const cap = postCaption(clip, camp);
+      try { if (window.native?.copyText) await window.native.copyText(cap); else await navigator.clipboard.writeText(cap); } catch { /* caption is also passed to the share sheet */ }
+      const d = await earnData();
+      (d.pending ||= []).push({ id: `${clip.id}-${Date.now()}`, at: Date.now(), channel: chan.title, campaignId: camp.id, clipId: clip.id, title: clean(seoTitle(clip)) });
+      await saveEarn(); refreshAlerts();
+      if (window.native?.shareClip) {
+        toast(`Caption copied — choose YouTube, switch to ${chan.title}, paste the caption and upload`, 'ok', 9000);
+        await window.native.shareClip(f, cap);
+      } else {
+        await window.native.showClip?.(f);
+        window.native?.openExternal?.(chan.cid ? `https://studio.youtube.com/channel/${chan.cid}/videos/upload?d=ud` : 'https://www.youtube.com/upload');
+        toast(`Caption copied — drag the highlighted clip into YouTube as ${chan.title}, paste the caption and publish`, 'ok', 9000);
+      }
+    }
   } catch (e) { toast(e.quota ? 'YouTube’s daily upload limit is used up — it resets at midnight Pacific time' : e.message, 'error', 7000); }
   btn?.classList.remove('loading'); say(was);
 }

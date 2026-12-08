@@ -65,19 +65,21 @@ function card(p, d) {
     h('div', { class: 'sa-bar' }, h('i', { style: { transform: `scaleX(${missed ? 0 : left / WINDOW_MS})` }, 'data-live': p.liveAt })),
     missed ? h('div', { class: 'muted small' }, 'The 30 minutes are up. You can still try submitting, or close this.') : null,
     h('div', { class: 'sa-btns' },
-      h('button', { class: 'btn sm primary grow', onclick: () => submitPost(p, c, el) }, icon('external', 13), 'Submit now')));
+      h('button', { class: 'btn sm primary grow', onclick: () => submitPost(p, c) }, icon('external', 13), 'Submit now')));
   return el;
 }
 
 // copy the link, open the campaign, and count it as submitted straight away (shows as "In review" in Earn › Stats); Undo if you didn't finish
-async function submitPost(p, c, el) {
+async function submitPost(p, c) {
   await submitOnCR(c, p.url);
-  p.submitted = true; p.submittedAt = Date.now(); await saveEarn();
-  if (!el) { await draw(); el = list?.querySelector(`[data-post="${p.id}"]`); }
-  const ok = h('div', { class: 'sa-card ok', 'data-post': p.id }, h('div', { class: 'sa-top' }, h('span', { class: 'sa-ok' }, icon('check', 15)), h('div', { class: 'grow' }, h('div', { class: 'sa-name ellipsis' }, 'Submitted · link copied'), h('div', { class: 'muted small ellipsis' }, `Paste it on ${c?.f.name || 'the campaign'}, press Submit`)),
-    h('button', { class: 'btn sm ghost', onclick: async () => { p.submitted = false; p.submittedAt = null; await saveEarn(); clearTimeout(hide); draw(); } }, 'Undo')));
-  if (el) el.replaceWith(ok); else { list?.prepend(ok); dock?.classList.add('on'); }
-  const hide = setTimeout(draw, 12000);
+  p.submitted = true; p.submittedAt = Date.now(); p.okUntil = Date.now() + 12e3; await saveEarn();
+  await draw(); setTimeout(draw, 12.5e3);
+}
+// shown for a few seconds after submitting, across redraws
+function okCard(p, d) {
+  const c = d.campaigns.find((x) => x.id === p.campaignId);
+  return h('div', { class: 'sa-card ok', 'data-post': p.id }, h('div', { class: 'sa-top' }, h('span', { class: 'sa-ok' }, icon('check', 15)), h('div', { class: 'grow' }, h('div', { class: 'sa-name ellipsis' }, 'Submitted · link copied'), h('div', { class: 'muted small ellipsis' }, `Paste it on ${c?.f.name || 'the campaign'}, press Submit`)),
+    h('button', { class: 'btn sm ghost', onclick: async () => { p.submitted = false; p.submittedAt = null; p.okUntil = 0; await saveEarn(); draw(); } }, 'Undo')));
 }
 
 // Uploads waiting in YouTube Studio: check every 20 s whether you've published. Once public, clipd starts the
@@ -105,11 +107,24 @@ async function pollStudio() {
   } catch { /* offline: next round */ } finally { polling = false; }
 }
 
+// posted through the share sheet / YouTube upload page: waiting for the Short to show up on that channel
+function pendingCard(x, d) {
+  const c = d.campaigns.find((k) => k.id === x.campaignId);
+  return h('div', { class: 'sa-card wait' },
+    h('div', { class: 'sa-top' }, h('div', { class: 'grow' }, h('div', { class: 'sa-name ellipsis' }, x.title || 'Your clip'), h('div', { class: 'muted small ellipsis' }, `${x.channel || 'Your channel'} · ${c?.f.name || 'Campaign'}`)),
+      h('button', { class: 'icon-btn sa-x', title: 'Stop waiting', 'aria-label': 'Stop waiting', onclick: async () => { d.pending = d.pending.filter((k) => k !== x); await saveEarn(); draw(); } }, icon('x', 14))),
+    h('div', { class: 'muted small' }, `Post it on YouTube as ${x.channel || 'your channel'}. When it shows up, clipd copies the link and opens the campaign for you.`),
+    h('div', { class: 'sa-btns' }, h('button', { class: 'btn sm ghost', onclick: async (e) => { const b = e.currentTarget; b.classList.add('loading'); await watchChannel(true); b.classList.remove('loading'); } }, 'Check now')));
+}
+
 async function draw() {
   if (!dock) return;
   const d = await earnData();
   const cards = d.posts.filter(open).sort((a, b) => (a.liveAt || 9e15) - (b.liveAt || 9e15));
-  list.replaceChildren(...cards.map((p) => card(p, d)));
+  const pend = (d.pending || []).filter((x) => Date.now() - x.at < 6 * 36e5);
+  const oks = d.posts.filter((p) => p.submitted && p.okUntil > Date.now());
+  list.replaceChildren(...oks.map((p) => okCard(p, d)), ...pend.map((x) => pendingCard(x, d)), ...cards.map((p) => card(p, d)));
+  cards.push(...pend, ...oks);
   drawQueue();
   dock.classList.toggle('on', cards.length > 0 || !qbox.hidden);
 }
@@ -166,7 +181,7 @@ export async function watchChannel(force = false) {
     const chans = await get('kv', 'yt_channels').catch(() => null);
     const signedIn = chans?.length ? true : !!(await window.native?.yt?.status?.().catch(() => null))?.connected;
     if (!d.campaigns.length || !signedIn) return;
-    if (!force && Date.now() - (d.ytSync?.at || 0) < 150e3) return;
+    if (!force && Date.now() - (d.ytSync?.at || 0) < (d.pending?.length ? 25e3 : 150e3)) return;
     const r = await syncYouTube(d);
     for (const p of r.fresh) {
       if (p.alert || p.submitted || p.review) continue;
@@ -175,8 +190,14 @@ export async function watchChannel(force = false) {
       const c = d.campaigns.find((x) => x.id === p.campaignId);
       await startWindow(p, { live: true, title: p.ytTitle, campName: c?.f.name });
       p.liveAt = at;
+      if (p.autoSubmit) { p.autoSubmit = false; await saveEarn(); notify('Your Short is up — link copied', `${p.ytTitle || 'Your clip'}${c ? ` · press Submit on ${c.f.name}` : ''}`); await submitPost(p, c); }
     }
     await saveEarn(); draw();
   } catch { /* offline or no channel: try again next round */ } finally { checking = false; }
 }
-export function startChannelWatch() { if (watching) return; watching = setInterval(() => watchChannel(), 180e3); setTimeout(() => watchChannel(), 8000); }
+export function startChannelWatch() {
+  if (watching) return;
+  watching = setInterval(() => watchChannel(), 20e3); setTimeout(() => watchChannel(), 8000);
+  // back from the YouTube app: look straight away
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && (await earnData()).pending?.length) watchChannel(true); });
+}

@@ -20,6 +20,8 @@ async function channels() {
   if ((await yt().status()).connected && !list.some((a) => a.id === 'google')) list = [{ id: 'google', oauth: true }, ...list];
   return list;
 }
+// every channel you added on the Channel page (for the Post button's channel picker)
+export const channelList = () => channels();
 async function saveList(list) { await put('kv', LIST, list.filter((a) => !a.oauth)); }
 const isShort = (v) => v.short ?? v.dur <= 60;
 const day = (d) => d.toISOString().slice(0, 10);

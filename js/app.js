@@ -912,7 +912,7 @@ function clipCard(p, c, i, url) {
         c.manual || c.type === 'compilation' ? null : h('button', { class: 'icon-btn sm', title: 'Remix — one more version in another style', 'aria-label': 'Remix', onclick: (e) => remix(p, c, e.currentTarget) }, icon('layers', 15)),
         h('button', { class: 'icon-btn sm', title: 'Skip — remove this clip', 'aria-label': 'Skip clip', onclick: () => skipClip(p, c) }, icon('x', 15))),
       c.manual ? null : h('details', {}, h('summary', {}, 'Why this moment'), why),
-      h('div', { class: 'cc-actions' }, h('button', { class: 'btn primary sm', onclick: () => go('editor', { id: p.id, clip: c.id }) }, icon('edit', 15), 'Edit'), h('button', { class: 'btn ghost sm', onclick: () => { notePref(c, 'a'); openExport(p, c); } }, icon('export', 15), 'Export'), h('button', { class: 'btn ghost sm', title: 'Upload to your channel and open YouTube Studio (Shift-click for more options)', onclick: (e) => { notePref(c, 'a'); if (e.shiftKey) openPost(p, c); else quickPost(p, c, e.currentTarget); } }, icon('upload', 15), 'Post'))));
+      h('div', { class: 'cc-actions' }, h('button', { class: 'btn primary sm', onclick: () => go('editor', { id: p.id, clip: c.id }) }, icon('edit', 15), 'Edit'), h('button', { class: 'btn ghost sm', onclick: () => { notePref(c, 'a'); openExport(p, c); } }, icon('export', 15), 'Export'), h('button', { class: 'btn ghost sm', title: 'Post to one of your channels (Shift-click for more options)', onclick: (e) => { notePref(c, 'a'); if (e.shiftKey) openPost(p, c); else quickPost(p, c, e.currentTarget); } }, icon('upload', 15), 'Post'))));
 }
 
 /* ---------------- Edit from scratch ---------------- */

@@ -44,10 +44,10 @@ input, textarea, [contenteditable], .modal-body, .cc-why, p { user-select: text;
 input, select, textarea { font-size: 16px !important; } /* stops iOS zooming into fields */
 
 /* ---- sheets: modals rise from the bottom ---- */
-.modal-wrap { place-items: end stretch; }
+.modal-wrap { place-items: end stretch; padding: env(safe-area-inset-top) 0 0; } /* sheet sits on the bottom edge, over the tab bar */
 .modal, .modal.wide, .modal.wide.xl, .modal.earn-wide {
   width: 100%; max-width: none; max-height: calc(92vh - env(safe-area-inset-top));
-  border-radius: 20px 20px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 20px 20px 0 0; border-bottom: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom));
   transform: translateY(24px);
 }
 .modal-foot { flex-wrap: wrap; }
@@ -136,3 +136,9 @@ input, select, textarea { font-size: 16px !important; } /* stops iOS zooming int
 
 @media (prefers-reduced-motion: reduce) { .titlebar .nav-btn { transition: none; } }
 .sa-dock { right: 10px; left: 10px; width: auto; bottom: calc(var(--tabbar) + 10px); }
+
+/* update: compact title-bar button and a sheet that fits */
+.upd-btn { height: 32px; padding: 0 12px; margin-right: 4px; font-size: 13px; }
+.upd-btn span { max-width: 22vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd .row.end { flex-wrap: nowrap; }
+.upd .row.end .btn { flex: 1 1 0; }

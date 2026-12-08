@@ -512,6 +512,15 @@ export async function syncYouTube(d) {
     if (!p.campaignId) { const c = matchCampaign(v, d.campaigns); if (c) { p.campaignId = c.id; p.matchedBy = 'tags'; matched++; } }
     if (!p.clipId) { const c = byTitle.get(norm(v.title)); if (c) p.clipId = c.id; }
   }
+  // Shorts you posted through clipd's Post button on a channel clipd can't upload to: the first new Short on that
+  // channel after you pressed Post is that clip — it gets the campaign and is submitted for you
+  d.pending = (d.pending || []).filter((x) => Date.now() - x.at < 6 * 36e5);
+  for (const p of [...fresh].sort((a, b) => (a.publishedAt || 0) - (b.publishedAt || 0))) {
+    const i = d.pending.findIndex((x) => (!x.channel || !p.ytChannel || norm(x.channel) === norm(p.ytChannel)) && (p.publishedAt || Date.now()) >= x.at - 5 * 60e3);
+    if (i < 0) continue;
+    const [x] = d.pending.splice(i, 1);
+    Object.assign(p, { campaignId: x.campaignId, clipId: x.clipId || p.clipId, matchedBy: 'clipd', autoSubmit: true });
+  }
   d.ytSync = { at: Date.now(), found: vids.length, added, matched };
   return { ...d.ytSync, fresh: fresh.filter((p) => p.campaignId) };
 }
