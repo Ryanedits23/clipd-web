@@ -21,6 +21,7 @@ import { FR, grabThumb, CLIP_MIN, CLIP_MAX } from './analysis.js';
 import { runCommand } from './assistant.js';
 import { openExport } from './exportui.js';
 import { BUILTIN, autoSfx } from './sfx.js';
+import { viralPlan } from './viralui.js';
 
 export async function openEditor(root, project, clipId, nav) {
   const an = (await loadAnalysis(project.id)) || {};
@@ -378,6 +379,7 @@ export async function openEditor(root, project, clipId, nav) {
       c = [h('div', { class: 'panel-title' }, icon('sparkle', 15), 'Why this clip'),
         h('div', { class: 'insp-score' }, ring(s.total, 64, 5), h('div', {}, h('div', { class: 'strong' }, 'Viral potential'), h('div', { class: 'muted small' }, 'Estimate — not a guarantee'))),
         scoreBars(s), h('ul', { class: 'reasons' }, clip.reasons.map((r) => h('li', {}, r))),
+        viralPlan(clip, { onTitle: (t) => change('title bar', () => { const ed = E(), hk = ed.overlays.find((o) => o.type === 'hook'); if (hk) hk.text = t; else ed.overlays.push({ id: uid(), type: 'hook', kind: 'title', text: t, t0: 0, t1: 1e6 }); }) }),
         h('div', { class: 'muted small' }, `Source ${fmtTime(e.segments[0].src0)} – ${fmtTime(e.segments.at(-1).src1)} · ${e.segments.length} cuts · ${STYLES[e.style]?.label || e.style}`)];
     } else if (sel.type === 'seg') {
       const i = e.segments.indexOf(item);

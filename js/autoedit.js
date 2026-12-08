@@ -176,6 +176,9 @@ export function financeHook(clip, tr, k = 0) {
 }
 
 export function payoffHook(clip, tr, k = clip.hookIdx || 0) {
+  // the viral finder's title-bar options: version 1 uses the best, versions 2 and 3 the others
+  const vt = clip.llm?.viral?.titles;
+  if (vt?.length) return vt[k % vt.length];
   if (clip.genre === 'finance' && !(clip.shape === 'qa' && clip.question)) {
     if (!k && /\?\s*\S{0,3}$/.test(clip.llm?.hook || '')) return clip.llm.hook;
     const f = financeHook(clip, tr, k); if (f) return f;
@@ -385,8 +388,15 @@ export function captionItems(tr, edit, style, D) {
     }
     items.sort((a, b) => a.s0 - b.s0);
   }
+  // the viral finder's key words (names, brands, numbers, years): emphasised, alternating yellow / green / cyan
+  const hl = (edit.highlight || []).flatMap((x) => String(x).toLowerCase().split(/\s+/)).map((x) => bare(x)).filter((x) => x.length > 1 || /\d/.test(x));
+  if (hl.length) {
+    let n = 0;
+    for (const it of items) if (!it.tag) for (const w of it.words) if (hl.includes(bare(w.w).toLowerCase())) { w.em = true; w.hc = HL_COLORS[n++ % HL_COLORS.length]; }
+  }
   return items;
 }
+const HL_COLORS = ['#FFE500', '#3CFF6B', '#3DE0FF'];
 
 export function buildEdit({ clip, project, A, D, V, tr, style }) {
   const su = project.setup || {};
@@ -397,7 +407,10 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   const aspect = project.settingsAspect || '9:16';
   const segments = segmentsFor(clip, D, style, tr);
   // Hook test "payoff first": the best 2 seconds play up front as a teaser, then the story starts from the top
-  if (clip.hookVariant === 'cold' && clip.peak != null) {
+  // the viral finder's cold open: its strongest later line plays first, then the story starts from the top
+  const co = clip.llm?.viral?.coldOpen;
+  if (co && clip.hookVariant !== 'cold' && co.end - co.start >= 1 && segments.reduce((t, s) => t + segDur(s), 0) + (co.end - co.start) <= CLIP_MAX) segments.unshift({ id: uid(), src0: co.start, src1: co.end, speed: 1, teaser: true });
+  else if (clip.hookVariant === 'cold' && clip.peak != null) {
     const a = Math.max(clip.start, clip.peak - 0.7), b = Math.min(clip.end, a + 2.2);
     if (b - a > 1 && a > clip.start + 2 && segments.reduce((t, s) => t + segDur(s), 0) + (b - a) <= CLIP_MAX) segments.unshift({ id: uid(), src0: a, src1: b, speed: 1, teaser: true });
   }
@@ -410,6 +423,7 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
     pid: project.id,
     style, aspect, format: fmt,
     segments,
+    ...(clip.llm?.viral?.highlight?.length ? { highlight: clip.llm.viral.highlight } : {}),
     reframe: { mode: 'auto', x: 0.5, y: 0.5, zoom: 1, track: framingFor(clip, V, project.width, project.height, aspect), layout: split ? 'split' : 'single', ...(split ? { splitA: people[0].x, splitB: people[1].x, splitY: (people[0].y + people[1].y) / 2 } : {}) },
     zooms: [],
     adjust: { brightness: 100, contrast: 100, saturation: 100 },
@@ -474,7 +488,7 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   }
   // Hook test "text hook": a big question card over the first seconds
   if (clip.hookVariant === 'text') edit.overlays.push({ id: uid(), type: 'hook', text: clip.hookText || hookLine(clip, tr), t0: 0, t1: 2.6 });
-  else if (!edit.overlays.some((o) => o.type === 'headline') && fmt !== 'ranking') edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: 3.2, kind: 'title' });
+  else if (!edit.overlays.some((o) => o.type === 'headline') && fmt !== 'ranking') edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: clip.llm?.viral?.titles?.length ? 1e6 : 3.2, kind: 'title' });
   edit.progress = !F.simple && su.progress !== false;
   edit.sfx = su.sfx === false || F.simple ? [] : autoSfx(edit, { style, force: su.sfx === true });
   return edit;

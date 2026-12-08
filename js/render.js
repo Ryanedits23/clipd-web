@@ -592,7 +592,7 @@ export function drawCaptions(ctx, edit, src, cw, ch) {
     for (const w of ln) {
       const active = src >= w.s0 && src <= w.s1 + 0.05, spoken = src >= w.s0;
       const hot = s.mode !== 'line' && active && s.hotColor !== false;
-      let col = (w.em || hot) ? sHi : sColor;
+      let col = (w.em || hot) ? (w.hc && !hot ? w.hc : sHi) : sColor;
       const wi = ii * 3 + item.words.indexOf(item.words.find((x) => x.s0 === w.s0) || w);
       if (s.keywords && !item.tag) col = kwColor(w, wi) || sColor;
       if (s.money && !item.tag && !hot && MONEY_V.test(bareW(w.w))) col = '#3CFF6B';

@@ -195,6 +195,11 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
   if (tr && settings.claudeKey) set('detect', 0.3, 'Claude is reading the conversation for the best moments');
   const llm = await llmP;
   check();
+  if (llm.report) {
+    project.aiReport = { ...llm.report, at: Date.now() };
+    onLog?.(`Viral finder: ${llm.report.videoType || 'video'}${llm.report.clippability ? `, ${llm.report.clippability} clippability` : ''} · ${llm.length} clip${llm.length === 1 ? '' : 's'} at 45+/70`);
+    for (const w of llm.report.warnings || []) onLog?.(`Note: ${w}`);
+  }
   // the picture is in now: settle the kind of video with motion and cuts included
   const genre = forced || AN.detectGenre({ A, D, V, tr, duration: meta.duration });
   project.genre = genre;
@@ -209,7 +214,7 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
   done('score', moments.length ? `Top estimate ${moments[0].scores.total}/100` : 'No strong moments found');
 
   // 6-7. Edits + music
-  const clips = moments.map((m) => ({ id: uid(), title: m.title, category: m.category, type: m.type, start: m.start, end: m.end, peak: m.peak, story: m.story, scores: m.scores, reasons: m.reasons, shape: m.shape, question: m.question, hookAt: m.hookAt, payoffAt: m.payoffAt, dupKey: m.dupKey, ...(m.genre === 'finance' ? { genre: 'finance' } : {}), ...(m.llm ? { llm: { hook: m.llm.hook, ai: true } } : {}), createdAt: Date.now() }));
+  const clips = moments.map((m) => ({ id: uid(), title: m.title, category: m.category, type: m.type, start: m.start, end: m.end, peak: m.peak, story: m.story, scores: m.scores, reasons: m.reasons, shape: m.shape, question: m.question, hookAt: m.hookAt, payoffAt: m.payoffAt, dupKey: m.dupKey, ...(m.genre === 'finance' ? { genre: 'finance' } : {}), ...(m.llm ? { llm: { hook: m.llm.hook, ai: true, ...(m.llm.viral ? { viral: m.llm.viral } : {}) } } : {}), createdAt: Date.now() }));
   // finance value: the clip's title is its hook — the advice topic in the viewer's terms
   for (const c of clips) if (c.genre === 'finance') { const t = (/\?\s*\S{0,3}$/.test(c.llm?.hook || '') && c.llm.hook) || financeHook(c, tr, 0); if (t) c.title = t; }
   // Thumbnails are grabbed alongside face tracking (a second video decoder), one per distinct moment

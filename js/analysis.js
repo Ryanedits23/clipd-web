@@ -1,6 +1,7 @@
 /* global AudioEncoder, AudioData */
 // Real media analysis: audio features, laughter likelihood, silence, scene cuts,
 // motion/face tracking, optional transcription and optional LLM humour understanding.
+import { VIRAL_SYSTEM, parseViral } from './viralprompt.js';
 import { netFetch } from './store.js';
 import { idle, clamp, fmtTime } from './ui.js';
 import { openVideo, closeVideo, seek, sampleFrames } from './frames.js';
@@ -1180,6 +1181,9 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
   const wins = cands.flatMap((c) => bestWindow(c, S, D, bd, duration, lenFor(c.type, L)).map((w) => ({ ...c, ...w, shape: 'emotion' })));
   wins.push(...qaMoments(tr, S, duration, L === LENGTHS.auto ? { min: 10, max: 60, lo: 15, hi: 40 } : L));
   if (G.id === 'finance') wins.push(...adviceMoments(tr, duration, L === LENGTHS.auto ? { min: 12, max: 75, lo: 20, hi: 50 } : L));
+  // Claude answered with the viral brief: its clips (each 45+/70) are the whole list — never padded with weaker on-device picks
+  const aiOnly = !!llmMoments.report?.ok;
+  if (aiOnly) wins.length = 0;
   for (const m of llmMoments) {
     // timestamps are checked against the real video: nothing outside it, nothing invented
     if (!(m.start >= 0 && m.start < duration)) continue;
@@ -1201,14 +1205,14 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
     let bi = -1, bv = -Infinity;
     scored.forEach((c, i) => {
       if (c.used || (strict && !fits(c))) return;
-      const v = c.scores.total - 4 * (seen[c.type] || 0) + (c.llm ? 3 : 0) + (c.advice ? 6 : 0) + (G.id === 'finance' ? 0.4 * ((c.scores.value ?? 50) - 50) : 0) + (c.shape === 'qa' ? (c.complete ? 6 : 1) : 0) + 25 * ((gT[c.type] || 1) - 1) + prefBoost(prefs, c.type) + perfBoost(PERF, c);
+      const v = aiOnly ? (c.llm?.viral?.scores.total ?? 0) : c.scores.total - 4 * (seen[c.type] || 0) + (c.llm ? 3 : 0) + (c.advice ? 6 : 0) + (G.id === 'finance' ? 0.4 * ((c.scores.value ?? 50) - 50) : 0) + (c.shape === 'qa' ? (c.complete ? 6 : 1) : 0) + 25 * ((gT[c.type] || 1) - 1) + prefBoost(prefs, c.type) + perfBoost(PERF, c);
       if (v > bv) { bv = v; bi = i; }
     });
     if (bi < 0) break;
     const c = scored[bi]; c.used = true;
     const overlap = out.some((o) => { const i = Math.max(0, Math.min(o.end, c.end) - Math.max(o.start, c.start)); return i / Math.min(o.end - o.start, c.end - c.start) > 0.3; });
     const Lc = c.shape === 'qa' || c.llm || c.advice ? L : lenFor(c.type, L);
-    if (overlap || c.scores.total < 25 || c.end - c.start < Lc.min - 0.01 || c.end - c.start > (L === LENGTHS.auto ? 90 : Lc.max) + 0.01) continue;
+    if (overlap || (!aiOnly && c.scores.total < 25) || c.end - c.start < Lc.min - 0.01 || c.end - c.start > (L === LENGTHS.auto ? 90 : Lc.max) + 0.01) continue;
     // the same conversation found twice (different start, same words): keep the stronger one
     const words = clipWords(tr, c);
     if (words.size >= 6 && out.some((o) => jaccard(o.words, words) >= 0.45)) continue;
@@ -1219,7 +1223,7 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
   // A video with 40 great moments gets 40 clips; a flat one gets only its few best (always at least 3 when it has them).
   // Quality over quantity: Auto keeps every clip scoring 60+ (60–69 average, 70+ promising, 80+ strong, 90+ exceptional).
   // A video with no 60+ moment still gets its 3 strongest, marked as below the usual bar.
-  if (auto && out.length > 3) {
+  if (auto && out.length > 3 && !aiOnly) {
     // finance value: a clip also has to actually teach something
     const keep = out.filter((c) => c.scores.total >= 60 && (G.id !== 'finance' || (c.scores.value ?? 50) >= 45));
     out.splice(0, out.length, ...(keep.length >= 3 || (G.id === 'finance' && keep.length) ? keep : out.sort((a, b) => b.scores.total - a.scores.total).slice(0, 3)));
@@ -1234,7 +1238,9 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
     if (m.tidied) reasons.push('Edges tidied: opens on the start of a sentence and ends on a complete one.');
     if (m.shape === 'qa') reasons.unshift(`Opens on a question${m.question ? ` — “${m.question.slice(0, 70)}${m.question.length > 70 ? '…' : ''}”` : ''} — and ends ${m.complete ? 'as the answer finishes' : 'on the last full sentence of the answer'}.`);
     else if (a.score >= 0.7) reasons.push('Opens on a hook and ends right after the payoff.');
-    if (m.scores.total < 60) reasons.push('Below the usual 60 bar — kept because it is one of this video’s strongest moments.');
+    const vr = m.llm?.viral;
+    if (vr) reasons.unshift(`Viral score ${vr.scores.total}/70${vr.trigger ? ` · ${vr.trigger.toLowerCase()}` : ''}${vr.action ? ` · built to get ${vr.action}s` : ''}.`);
+    else if (m.scores.total < 60) reasons.push('Below the usual 60 bar — kept because it is one of this video’s strongest moments.');
     const pb = prefBoost(prefs, m.type);
     if (Math.abs(pb) >= 2) reasons.push(pb > 0 ? `Ranked higher: you usually keep ${TYPES[m.type]?.label.toLowerCase() || m.type} clips.` : `Ranked lower: you often skip ${TYPES[m.type]?.label.toLowerCase() || m.type} clips.`);
     const pr = perfReason(PERF, m); if (pr) reasons.push(pr);
@@ -1285,49 +1291,47 @@ function clipWords(tr, c) {
 const jaccard = (a, b) => { if (!a?.size || !b?.size) return 0; let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n); };
 
 /* ---------------- LLM moment understanding (optional) ---------------- */
-const GENRE_BRIEF = {
-  gaming: 'funny interactions, unexpected deaths, clutch plays, rage reactions, glitches, impressive plays, unexpected encounters, chaos, comedic failures, streamer reactions',
-  podcast: 'surprising revelations, controversial opinions, powerful statements, heated debates, funny conversations, emotional stories, valuable advice, unexpected answers, relatable experiences',
-  entertainment: 'unexpected situations, pranks, funny reactions, awkward moments, dramatic events, transformations, emotional interactions, visually satisfying moments',
-  education: 'counterintuitive advice, valuable insights, common misconceptions, powerful explanations, practical strategies, surprising facts, strong storytelling',
-  finance: 'the most valuable moments: someone giving specific, actionable money advice or genuinely useful information (investing, saving, budgeting, debt, tax, income, business, wealth-building), explained clearly enough to act on — rules of thumb, step-by-step plans, common money mistakes and how to avoid them, numbers and examples, counterintuitive truths. Each clip must contain the complete piece of advice: start where the point is set up, end after the takeaway is fully stated. Skip vague motivation, hype, small talk, sales pitches, course or sponsor plugs, and anything that only makes sense with earlier context. Do not add or change any advice — only select what was said. Score each moment also on "value" (0-100: how useful and actionable the information is to a viewer)',
-};
 // What this creator's own channel shows (learn.js), told to Claude as a preference, never as a rule
 function channelBrief(settings) {
   const P = activePerf(settings?.prefs); if (!P) return '';
   const lines = P.insights.filter((i) => i.tone !== 'idea').map((i) => i.text.replace(/ — .*$/, ''));
   return lines.length ? `On this creator's channel (${P.n} posted clips, real view counts): ${lines.join('; ')}. When two moments are otherwise equal, prefer what has worked for them.\n` : '';
 }
-export async function llmMoments({ tr, D, V, duration, title, settings, focus = '', length = 'auto', genre = null }) {
-  const lines = tr.segments.map((s) => `[${s.t0.toFixed(1)}-${s.t1.toFixed(1)}]${s.speaker ? ` (${s.speaker})` : ''} ${s.text}`);
+export async function llmMoments({ tr, D, V, duration, title, settings, focus = '', length = 'auto', genre = null, campaign = null }) {
+  const fmt = (t) => { const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = (t % 60).toFixed(1).padStart(4, '0'); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${x}`; };
+  const lines = tr.segments.map((s) => `[${fmt(s.t0)}-${fmt(s.t1)}]${s.speaker ? ` (${s.speaker})` : ''} ${s.text}`);
   let transcript = lines.join('\n');
   if (transcript.length > 300000) transcript = transcript.slice(0, 300000);
   const events = [];
-  for (let i = 0; i < D.laugh.length; i += FR) if (D.laugh[i] > 0.45) events.push(`laughter≈${(i / FR).toFixed(0)}s`);
-  (V?.cuts || []).slice(0, 300).forEach((t) => events.push(`cut@${t.toFixed(0)}s`));
-  const prompt = `You are an expert short-form video editor who understands what makes clips perform on TikTok, Reels and Shorts: humour, hooks, storytelling, emotion, insight, controversy and hype.
-Video: "${title}" (${Math.round(duration)}s).
-Acoustic/visual events detected locally: ${events.slice(0, 400).join(', ') || 'none'}.
-Timestamped transcript:
-${transcript}
+  for (let i = 0; i < D.laugh.length; i += FR) if (D.laugh[i] > 0.45) events.push(`laughter ${fmt(i / FR)}`);
+  (V?.cuts || []).slice(0, 300).forEach((t) => events.push(`scene cut ${fmt(t)}`));
+  const L = LENGTHS[length] || LENGTHS.auto;
+  const maxLen = Math.min(60, campaign?.maxLen || 60);
+  const user = `VIDEO
+Title: "${title}"
+Duration: ${fmt(duration)} (${Math.round(duration)}s)
+${genre ? `On-device guess of the content type: ${GENRES[genre]?.label || genre}\n` : ''}What the app gives you: the timestamped transcript below and on-device audio/visual events (laughter, scene cuts). No video frames are attached, so judge visuals from the transcript and events.
+Detected events: ${events.slice(0, 400).join(', ') || 'none'}
 
-${genre ? `This looks like a ${GENRES[genre]?.label || genre} video: prioritise ${GENRE_BRIEF[genre] || 'the most entertaining moments'}.\n` : ''}${channelBrief(settings)}Quality over quantity: only moments a viewer who has never seen this creator would still enjoy. Humour can exist without laughter (sarcasm, irony, awkward silences, unexpected answers, contradictions) and laughter alone does not make a moment funny. Every clip is a small story: hook → build-up → payoff (→ reaction). Never cut before the punchline or the reaction, never drop the context that makes it land, and use the shortest length that keeps all of that (about 8–15s quick jokes, 15–30s reactions, 30–60s stories and conversations, up to 90s only when the context needs it). Start on the strongest natural opening — no greetings, pauses or slow intros — without changing what was meant. Do not invent dialogue or events: every timestamp must come from the transcript.
-Find the BEST standalone moments. Every clip must have one of exactly two shapes:
-1. "qa" — it opens on a question (anyone asks it) and ends right as the answer finishes. The end of the answer is the payoff. Never cut the answer short and never run past it.
-2. "emotion" — it opens on a hook line and ends 1–4 seconds after an emotional payoff: the funny part or punchline, a big reaction, a shocking line, the catch or twist, a hype moment.
-Every clip is edited as question → answer: the hook is ALWAYS a question about what this specific clip is about, and the clip's payoff is the answer to it.
-Each clip must make sense on its own and be ${(LENGTHS[length] || LENGTHS.auto).min}–${(LENGTHS[length] || LENGTHS.auto).max}s.${focus ? ` ONLY pick moments about: ${String(focus).slice(0, 200)}.` : ''} No overlapping clips. Vary the kinds when the video allows.
-Return ONLY JSON: {"moments":[{"start":s,"end":s,"peak":s,"shape":"qa or emotion","question":"for qa: the question as asked","hook":"text shown over the first 3 seconds: ALWAYS a question ending in "?", max 9 words, specific to this clip's subject (names, things, numbers it mentions) and answered by its payoff without giving it away — for qa the question as asked, shortened; for emotion e.g. ‘Why did he quit his dream job?’ — never generic like ‘Wait for the end’","title":"short hooky title (max 8 words)","category":"one of: Joke & punchline, Funny moment, Group laughter, Sarcasm, Awkward moment, Key insight, Quotable insight, Story payoff, Plot twist, Emotional moment, Hot take, Shocking statement, Argument, Big reaction, Hype moment, Crowd reaction, Impressive achievement, Action highlight, Relatable moment, Meme moment","reason":"one sentence on why it works","payoff":0-100,"comedy":0-100,"hook":0-100,"retention":0-100,"emotion":0-100,"share":0-100,"relate":0-100,"context":0-100,"replay":0-100,"entertainment":0-100,"unexpected":0-100,"visual":0-100,"confidence":0-100,"hook_t":s,"payoff_t":s}]} with every moment that is genuinely worth posting — roughly a 60+ out of 100 — and no weak filler (no fixed number, up to 40), sorted best first. "payoff" is how strong the moment's main appeal is (whatever kind it is); "hook_t" is when the opening hook is said and "payoff_t" when the punchline, reveal or reaction lands (both inside the clip); "context" is whether it makes sense to someone who has not seen the video; "confidence" is how sure you are. Before answering, check each clip once more: it makes sense on its own, opens strongly, delivers its payoff, has no dead space, and is not a duplicate of another clip. Scores are honest estimates, not predictions of views.`;
+CLIP SETTINGS
+${length !== 'auto' ? `Length: ${L.min}-${L.max}s (the creator chose this).` : 'Length: default (20-45s, max 60s).'}
+${focus ? `Only pick moments about: ${String(focus).slice(0, 200)}.\n` : ''}${channelBrief(settings)}
+CAMPAIGN RULES
+${campaign?.rules ? String(campaign.rules).slice(0, 4000) : 'None attached.'}
+
+TRANSCRIPT
+${transcript}`;
   const r = await netFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': settings.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: settings.claudeModel || 'claude-opus-5-5', max_tokens: 12000, messages: [{ role: 'user', content: prompt }] }),
+    body: JSON.stringify({ model: settings.claudeModel || 'claude-opus-5-5', max_tokens: 16000, system: VIRAL_SYSTEM, messages: [{ role: 'user', content: user }] }),
   });
   if (!r.ok) throw new Error(`Claude request failed (${r.status}): ${(await r.text()).slice(0, 160)}`);
   const j = await r.json();
   const txt = j.content?.map((c) => c.text || '').join('') || '';
-  const m = txt.match(/\{[\s\S]*\}/);
-  if (!m) return [];
-  const parsed = JSON.parse(m[0]);
-  return (parsed.moments || []).filter((x) => isFinite(x.start) && isFinite(x.end) && x.end > x.start);
+  const { report, moments } = parseViral(txt, duration, { maxLen: length === 'auto' ? maxLen : Math.min(L.max, maxLen), minLen: length === 'auto' ? 8 : L.min });
+  if (!campaign?.rules) report.warnings.push('No campaign rules were attached — check the campaign page before posting.');
+  moments.report = report;
+  return moments;
 }
+

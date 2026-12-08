@@ -177,6 +177,8 @@ export async function seoForClips(clips, { project, tr, settings }, onLog) {
       }
     } catch (e) { onLog?.(`Titles: ${e.message} — using on-device titles`); }
   }
+  // the viral finder already wrote a comment-inviting post caption for this clip: use it as the description
+  for (const c of clips) if (c.llm?.viral?.postCaption && !c.seo.customDesc) c.seo.description = c.llm.viral.postCaption;
   for (const c of clips) if (!c.seo.picked?.length) c.seo.picked = c.seo.tags.slice(0, 3).map((t) => t.tag);
 }
 

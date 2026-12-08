@@ -13,6 +13,7 @@ import { timelineDur, CAPTION_PRESETS, TYPE_CAPTIONS, captionItems, FORMATS, pre
 import { TYPES, LENGTHS, sttProvider, grabThumb } from './analysis.js';
 import { brandPage, loadBrandFonts } from './brand.js';
 import { openSeo } from './seoui.js';
+import { aiReportCard, viralEmpty } from './viralui.js';
 import { channelPage } from './channel.js';
 import { earnPage } from './campaigns.js';
 import { openPost, quickPost } from './post.js';
@@ -663,7 +664,8 @@ async function discovery(page, { id }) {
   const draw = () => {
     const list = [...p.clips].filter((c) => typeKey === 'all' || (c.type || 'funny') === typeKey).sort(SORTS[sortKey][1]);
     grid.replaceChildren(...list.map((c, i) => clipCard(p, c, i, url)));
-    if (!list.length) grid.append(h('div', { class: 'empty' }, icon('smile', 28), h('h3', {}, 'No strong moments found'), h('p', { class: 'muted' }, 'Try another filter, or add a transcript (SRT/VTT) so insights, stories and hot takes can be found from what’s said.')));
+    if (!list.length && viralEmpty(p)) grid.append(viralEmpty(p));
+    else if (!list.length) grid.append(h('div', { class: 'empty' }, icon('smile', 28), h('h3', {}, 'No strong moments found'), h('p', { class: 'muted' }, 'Try another filter, or add a transcript (SRT/VTT) so insights, stories and hot takes can be found from what’s said.')));
   };
   const sorter = h('label', { class: 'sort-sel' }, h('span', { class: 'muted small' }, 'Show'), h('select', { 'aria-label': 'Sort clips', onchange: (e) => { sortKey = e.target.value; draw(); } }, Object.entries(SORTS).map(([k, [l]]) => h('option', { value: k, selected: k === sortKey }, l))));
   const projects = state.projects.filter((x) => x.status === 'ready');
@@ -673,6 +675,7 @@ async function discovery(page, { id }) {
         h('div', { class: 'muted small stats' }, `${p.clips.length} clips`, h('span', {}, '·'), `${fmtTime(p.duration)} source`, h('span', {}, '·'), p.genre ? h('span', { title: `Detected from speech, speakers and motion (${p.genre.confidence}% sure). Moments are chosen and weighted for this kind of video.` }, p.genre.label) : null, p.genre ? h('span', {}, '·') : null, p.transcriptSource ? `Transcript: ${({ api: 'speech-to-text', local: 'on-device', file: 'subtitle file' })[p.transcriptSource]}` : 'Audio & visual analysis (no transcript)')),
       h('div', { class: 'row gap-s' }, h('button', { class: 'btn ghost sm', title: 'Save every clip’s data (timestamps, scores, reasons, captions) as a JSON file', onclick: () => saveClipData(p) }, icon('export', 15), 'Clip data'), h('button', { class: 'btn ghost sm', onclick: () => scratchModal(p, url) }, icon('edit', 15), 'Edit from scratch'), sorter)),
     exportBar(p),
+    aiReportCard(p),
     typeChips(p, (k) => { typeKey = k; draw(); }),
     h('div', { class: 'disclaimer muted small rise', style: { '--d': '60ms' } }, icon('info', 14), 'Viral potential scores are estimates based on detected signals, not guarantees of performance.'),
     grid);
