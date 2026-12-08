@@ -1,6 +1,6 @@
 // Compositor + player: renders an edit (segments, reframing, zooms, captions, overlays, grading)
 // to a canvas and mixes dialogue, music (with ducking) and sound effects through Web Audio.
-import { ASPECTS, tlToSrc, timelineDur, dialogueActiveAt, FONTS, fontStack } from './autoedit.js';
+import { ASPECTS, tlToSrc, timelineDur, FONTS, fontStack } from './autoedit.js';
 
 let fontsReady;
 export const ensureFonts = () => (fontsReady ||= Promise.all(FONTS.flatMap((f) => [`400 40px "${f}"`, `900 40px "${f}"`].map((q) => document.fonts.load(q).catch(() => {})))));
@@ -8,6 +8,31 @@ import { blobURL, get, state } from './store.js';
 import { SPEAKER_COLORS } from './speakers.js';
 import { clamp, lerp } from './ui.js';
 import { synthBuffer, isBuiltin } from './sfx.js';
+
+// Linear up to 0.8, then eases into a 0.98 ceiling.
+function softCeiling() {
+  const n = 4096, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 4 - 2, a = Math.abs(x), k = 0.8, top = 0.98;
+    c[i] = Math.sign(x) * (a <= k ? a : k + (top - k) * Math.tanh((a - k) / (top - k)));
+  }
+  return c;
+}
+
+// Gain that brings a song to a steady level (loud passages ≈ -15 dBFS RMS), ignoring silences.
+export function musicNorm(buf) {
+  const n = buf.length, ch = buf.numberOfChannels, sr = buf.sampleRate, win = Math.round(sr * 0.4), rms = [];
+  const data = Array.from({ length: ch }, (_, c) => buf.getChannelData(c));
+  for (let i = 0; i + win <= n; i += win) {
+    let e = 0;
+    for (let j = i; j < i + win; j += 4) { let v = 0; for (let c = 0; c < ch; c++) v += data[c][j]; v /= ch; e += v * v; }
+    const r = Math.sqrt(e / (win / 4)); if (r > 0.003) rms.push(r);
+  }
+  if (!rms.length) return 1;
+  rms.sort((a, b) => a - b);
+  const loud = rms[Math.floor(rms.length * 0.75)];
+  return clamp(0.18 / loud, 0.3, 4);
+}
 
 const PREROLL = 0.35; // seconds the next shot starts playing (muted) before a cut
 const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
@@ -687,15 +712,20 @@ export class Player {
     this.brGain = ac.createGain();
     this.comp = ac.createDynamicsCompressor(); this.comp.threshold.value = -50; this.comp.ratio.value = 1;
     this.makeup = ac.createGain(); this.dGain = ac.createGain(); this.mGain = ac.createGain(); this.mGain.gain.value = 0;
+    this.mNormGain = ac.createGain(); this.mNormGain.gain.value = this.mNorm ?? 1;
+    // safety limiter: catches peaks when dialogue and music add up, so nothing crackles or distorts
+    this.limiter = ac.createDynamicsCompressor(); this.limiter.threshold.value = -2; this.limiter.knee.value = 0; this.limiter.ratio.value = 20; this.limiter.attack.value = 0.002; this.limiter.release.value = 0.12;
     this.sfxGain = ac.createGain(); this.master = ac.createGain();
     this.vids.forEach((v) => ac.createMediaElementSource(v).connect(this.hp));
     this.hp.connect(this.lp).connect(this.box).connect(this.pres).connect(this.comp).connect(this.makeup).connect(this.dGain).connect(this.master);
-    ms.connect(this.mGain).connect(this.master);
+    ms.connect(this.mNormGain).connect(this.mGain).connect(this.master);
     this.sfxGain.connect(this.master); this.brGain.connect(this.master);
     this.brolls.forEach((v) => this.brollAudio(v));
     this.dest = ac.createMediaStreamDestination();
-    this.master.connect(this.dest);
-    if (!this.exportMode) this.master.connect(ac.destination);
+    // after the limiter, a soft ceiling rounds off anything still above full scale instead of hard clipping
+    this.ceil = ac.createWaveShaper(); this.ceil.curve = softCeiling(); this.ceil.oversample = '4x';
+    this.master.connect(this.limiter).connect(this.ceil).connect(this.dest);
+    if (!this.exportMode) this.ceil.connect(ac.destination);
     this.applyAudio();
   }
   applyAudio() {
@@ -705,7 +735,9 @@ export class Player {
     this.lp.frequency.value = a.voice ? 10000 : a.denoise ? 11000 : 20000;
     this.box.gain.value = a.voice ? -4 : 0; this.pres.gain.value = a.voice ? 3 : 0;
     this.comp.threshold.value = a.normalize ? -26 : 0; this.comp.ratio.value = a.normalize ? 4 : 1;
-    this.makeup.gain.value = a.normalize ? 1.6 : 1;
+    // the browser's compressor already adds ~+11 dB of make-up gain at these settings; this trims speech
+    // back to ~-17 dBFS so it never hits the ceiling and the music underneath stays audible
+    this.makeup.gain.value = a.normalize ? 0.55 : 1;
     this.dGain.gain.value = a.dialogue;
     this.sfxGain.gain.value = a.sfx ?? 1;
   }
@@ -715,22 +747,58 @@ export class Player {
     if (this.m.src === url && this.m.readyState >= 1) return;
     // wait for the song's length so the first seek lands on the chosen section
     const ok = new Promise((res) => { const done = () => { this.m.removeEventListener('loadedmetadata', done); this.m.removeEventListener('error', done); res(); }; this.m.addEventListener('loadedmetadata', done); this.m.addEventListener('error', done); setTimeout(done, 4000); });
-    this.m.src = url; await ok;
+    this.m.src = url; this.mBuf = null; this.stopMusicSrc();
+    await Promise.all([ok, this.decodeMusic(url)]);
+  }
+  // Decodes the whole song once: it then plays on the audio clock (no seeking glitches at cuts),
+  // and its loudness is levelled so quiet and loud songs sit at the same place under the voice.
+  async decodeMusic(url) {
+    try {
+      const ab = await (await fetch(url)).arrayBuffer();
+      const dc = this.ac || new OfflineAudioContext(2, 1, 44100);
+      const buf = await dc.decodeAudioData(ab);
+      if (this.musicURL !== url) return;
+      this.mBuf = buf; this.mNorm = musicNorm(buf);
+      if (this.mNormGain) this.mNormGain.gain.value = this.mNorm;
+      this.mReset = true;
+    } catch { this.mBuf = null; this.mNorm = 1; if (this.mNormGain) this.mNormGain.gain.value = 1; }
+  }
+  stopMusicSrc() {
+    const s = this.mSrc; this.mSrc = null;
+    if (!s || !this.ac) return;
+    const t = this.ac.currentTime;
+    try { s._g.gain.cancelScheduledValues(t); s._g.gain.setValueAtTime(s._g.gain.value, t); s._g.gain.linearRampToValueAtTime(0, t + 0.02); s.stop(t + 0.03); } catch { /* already stopped */ }
+  }
+  startMusicSrc(at) {
+    this.stopMusicSrc();
+    const ac = this.ac, s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime;
+    s.buffer = this.mBuf; s.loop = true; s.loopStart = 0; s.loopEnd = this.mBuf.duration;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.02);
+    s.connect(g).connect(this.mNormGain);
+    s.start(t, clamp(at, 0, this.mBuf.duration - 0.01));
+    s._g = g; s._t0 = t; s._off = at; this.mSrc = s;
+  }
+  // music level: duck only while someone is talking, held across the small gaps between words
+  speechNear(src) {
+    const D = this.D; if (!D) return false;
+    const a = Math.max(0, Math.floor((src - 0.12) * 20)), b = Math.floor((src + 0.3) * 20);
+    for (let i = a; i <= b; i++) if (D.active[i] === 1) return true;
+    return false;
   }
   // where in the song we are at timeline time t: a song shorter than the clip loops
-  musicPos(mu, t) { const d = this.m.duration, p = mu.offset + (t - mu.start); return d && isFinite(d) && p >= d ? p % d : p; }
+  musicPos(mu, t) { const d = this.mBuf?.duration ?? this.m.duration, p = mu.offset + (t - mu.start); return d && isFinite(d) && p >= d ? p % d : p; }
   get duration() { return timelineDur(this.getEdit()); }
   async play() {
     await this.initAudio(); await this.ac.resume();
     if (this.t >= this.duration - 0.05) this.t = 0;
-    this.playing = true; this.lastClock = performance.now();
+    this.playing = true; this.lastClock = performance.now(); this.mReset = true;
     this.syncVideo(true); this.scheduleSfx();
     this.tick();
   }
   // Export keeps running when the window is hidden (timers, not animation frames)
   tick() { if (this.exportMode) setTimeout(() => this.loop(performance.now()), 8); else requestAnimationFrame(this.loop); }
   pause() {
-    this.playing = false; this.vids.forEach((v) => v.pause()); this.m.pause(); this.brolls.forEach((v) => v.pause());
+    this.playing = false; this.vids.forEach((v) => v.pause()); this.m.pause(); this.stopMusicSrc(); this.brolls.forEach((v) => v.pause());
     this.sfxPlaying.forEach((s) => { try { s.stop(); } catch { /* already stopped */ } }); this.sfxPlaying = [];
     this.draw();
   }
@@ -740,7 +808,7 @@ export class Player {
     // scrubbing: while the decoder is still finding a frame, keep only the latest target (no seek backlog)
     if (!this.playing && this.v.seeking) { this.pendingSeek = this.t; this.onTime?.(this.t); return; }
     this.pendingSeek = null;
-    const wasPlaying = this.playing;
+    const wasPlaying = this.playing; this.mReset = true;
     if (wasPlaying) { this.sfxPlaying.forEach((s) => { try { s.stop(); } catch { /* noop */ } }); this.sfxPlaying = []; }
     this.syncVideo(true);
     if (wasPlaying) this.scheduleSfx();
@@ -754,7 +822,7 @@ export class Player {
     this.v.playbackRate = m.seg.speed || 1;
     if (this.playing && !m.seg.freeze) this.v.play().catch(() => {}); else this.v.pause();
     this.prepNext();
-    this.syncMusic(true); this.syncBroll(true);
+    this.syncMusic(); this.syncBroll(true);
   }
   // Instant switch to the parked decoder at a jump cut; falls back to seeking if it isn't ready.
   advance(edit, m) {
@@ -769,13 +837,23 @@ export class Player {
       this.nextFor = null; this.prepNext();
     } else this.syncVideo(true);
   }
-  syncMusic(force) {
-    const mu = this.getEdit().music;
-    if (!mu || !this.musicURL) { this.m.pause(); return; }
-    const local = this.t - mu.start;
-    if (local < 0 || this.t >= this.duration) { this.m.pause(); return; }
+  // The song's position is a function of timeline time only, so a jump cut in the video never
+  // touches the music: it is restarted only on play, seek, or if it really drifts.
+  syncMusic() {
+    const mu = this.getEdit().music, reset = this.mReset; this.mReset = false;
+    const on = mu && this.musicURL && this.t - mu.start >= 0 && this.t < this.duration;
+    if (this.mBuf && this.ac) {
+      this.m.pause();
+      if (!on || !this.playing) return this.stopMusicSrc();
+      const want = this.musicPos(mu, this.t), s = this.mSrc, d = this.mBuf.duration;
+      let drift = Infinity;
+      if (s) { const pos = (s._off + (this.ac.currentTime - s._t0)) % d; drift = Math.abs(pos - want); drift = Math.min(drift, d - drift); }
+      if (!s || reset || drift > 0.15) this.startMusicSrc(want);
+      return;
+    }
+    if (!on) { this.m.pause(); return; }
     const want = this.musicPos(mu, this.t);
-    if (force || Math.abs(this.m.currentTime - want) > 0.25) this.m.currentTime = want;
+    if (reset || Math.abs(this.m.currentTime - want) > 0.4) this.m.currentTime = want;
     if (this.playing && this.m.paused) this.m.play().catch(() => {});
   }
   musicGainAt(t, src) {
@@ -786,7 +864,7 @@ export class Player {
     // fade out reaches silence just before the last frame, so the clip ends cleanly with the music
     const fo = Math.min(mu.fadeOut || 2, Math.max(0.3, dur / 3));
     g *= clamp(local / (mu.fadeIn || 0.01), 0, 1) * clamp((dur - 0.15 - t) / fo, 0, 1);
-    if (mu.duck < 1 && dialogueActiveAt(this.D, src)) g *= mu.duck;
+    if (mu.duck < 1 && this.speechNear(src)) g *= mu.duck;
     return g;
   }
   async loadSfx(key) {
@@ -838,8 +916,12 @@ export class Player {
     this.lastClock = now;
     if (this.t >= this.duration) { this.finish(); return; }
     m = this.cur;
-    if (this.ac && m) this.mGain.gain.setTargetAtTime(this.musicGainAt(this.t, m.src), this.ac.currentTime, 0.08);
-    this.syncMusic(false); this.syncBroll(false);
+    if (this.ac && m) {
+      // quick to dip under a voice, slow and smooth to come back up — no pumping between words
+      const g = this.musicGainAt(this.t, m.src), now0 = this.ac.currentTime;
+      if (g !== this.mTarget) { this.mGain.gain.cancelScheduledValues(now0); this.mGain.gain.setTargetAtTime(g, now0, g < (this.mTarget ?? 0) ? 0.06 : 0.3); this.mTarget = g; }
+    }
+    this.syncMusic(); this.syncBroll(false);
     // export: only emit a frame when the picture changed (new video frame, or ~30 fps on freezes/stalls)
     if (this.exportMode) {
       const vt = this.v.currentTime;
@@ -874,7 +956,7 @@ export class Player {
     drawFrame(this.ctx, this.v, edit, this.t, src, this.canvas.width, this.canvas.height, { trans, capture, broll });
     this.drawn = true;
   }
-  destroy() { this.pause(); [...this.vids, ...this.brolls.values()].forEach((v) => { v.removeAttribute('src'); v.load(); }); this.m.removeAttribute('src'); this.ac?.close(); }
+  destroy() { this.pause(); [...this.vids, ...this.brolls.values()].forEach((v) => { v.removeAttribute('src'); v.load(); }); this.stopMusicSrc(); this.m.removeAttribute('src'); this.ac?.close(); }
 }
 
 /* ------------------------------ Export ------------------------------ */
