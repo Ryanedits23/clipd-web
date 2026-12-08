@@ -5,6 +5,9 @@ import { netFetch } from './store.js';
 import { idle, clamp, fmtTime } from './ui.js';
 import { openVideo, closeVideo, seek, sampleFrames } from './frames.js';
 export { diarize } from './speakers.js';
+import { activePerf, weightsWith, perfBoost, perfReason } from './learn.js';
+// what your channel's views taught clipd (learn.js), set for the analysis that's running; null = off or not enough posts
+let PERF = null;
 
 export const FR = 20; // audio feature frames per second
 
@@ -988,7 +991,7 @@ export function scoreClip(c, A, D, V, tr, S) {
     s.value = 100 * clamp(v, 0, 1);
   }
   // viral potential: weighted by the kind of video (see GENRES)
-  const W = GENRES[S.genre]?.w || DEFAULT_W, wsum = Object.values(W).reduce((a, b) => a + b, 0);
+  const W = weightsWith(GENRES[S.genre]?.w || DEFAULT_W, PERF), wsum = Object.values(W).reduce((a, b) => a + b, 0);
   s.total = Object.entries(W).reduce((a, [k, w]) => a + (s[k] ?? 50) * w, 0) / wsum;
   // confidence: how many independent signals agree (and whether the transcript and Claude back it up)
   const agree = [laugh > 0.35, lift > 0.3, cue.humor + cue.shock + cue.hot + cue.emotion + cue.insight > 0, crowd > 0.4, excite > 0.4, stJ > 2, cutPk > 0.4 || moPk > 0.5].filter(Boolean).length;
@@ -1139,7 +1142,7 @@ export function applyExpressions(c, expr, genre) {
   lift('unexpected', 22 * clamp(expr.surprise - 0.2, 0, 0.8));
   lift('entertainment', 12 * clamp(expr.happy - 0.3, 0, 0.7));
   lift('visual', 8 * clamp(strong - 0.3, 0, 0.7));
-  const W = GENRES[genre]?.w || DEFAULT_W, wsum = Object.values(W).reduce((a, b) => a + b, 0);
+  const W = weightsWith(GENRES[genre]?.w || DEFAULT_W, PERF), wsum = Object.values(W).reduce((a, b) => a + b, 0);
   s.total = Math.round(Object.entries(W).reduce((a, [k, w]) => a + (s[k] ?? 50) * w, 0) / wsum);
   const what = expr.surprise >= 0.5 ? 'a surprised face' : expr.happy >= 0.6 ? 'someone laughing or smiling' : expr.anger >= 0.5 ? 'an angry reaction' : expr.fear >= 0.5 ? 'a shocked or upset face' : null;
   if (what) c.reasons = [...(c.reasons || []), `Facial reaction: ${what} on camera.`];
@@ -1155,6 +1158,7 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
   // Auto: no set number — every moment that clears the quality bar (see below)
   const auto = !maxN; maxN = maxN || Infinity;
   const L = LENGTHS[length] || LENGTHS.auto;
+  PERF = activePerf(prefs);
   const G = genre || detectGenre({ A, D, V, tr, duration });
   const S = signalCurves(A, D, V, tr, duration, G.id), B = S.rate; S.genre = G.id;
   const gT = GENRES[G.id]?.types || {};
@@ -1197,7 +1201,7 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
     let bi = -1, bv = -Infinity;
     scored.forEach((c, i) => {
       if (c.used || (strict && !fits(c))) return;
-      const v = c.scores.total - 4 * (seen[c.type] || 0) + (c.llm ? 3 : 0) + (c.advice ? 6 : 0) + (G.id === 'finance' ? 0.4 * ((c.scores.value ?? 50) - 50) : 0) + (c.shape === 'qa' ? (c.complete ? 6 : 1) : 0) + 25 * ((gT[c.type] || 1) - 1) + prefBoost(prefs, c.type);
+      const v = c.scores.total - 4 * (seen[c.type] || 0) + (c.llm ? 3 : 0) + (c.advice ? 6 : 0) + (G.id === 'finance' ? 0.4 * ((c.scores.value ?? 50) - 50) : 0) + (c.shape === 'qa' ? (c.complete ? 6 : 1) : 0) + 25 * ((gT[c.type] || 1) - 1) + prefBoost(prefs, c.type) + perfBoost(PERF, c);
       if (v > bv) { bv = v; bi = i; }
     });
     if (bi < 0) break;
@@ -1233,6 +1237,7 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
     if (m.scores.total < 60) reasons.push('Below the usual 60 bar — kept because it is one of this video’s strongest moments.');
     const pb = prefBoost(prefs, m.type);
     if (Math.abs(pb) >= 2) reasons.push(pb > 0 ? `Ranked higher: you usually keep ${TYPES[m.type]?.label.toLowerCase() || m.type} clips.` : `Ranked lower: you often skip ${TYPES[m.type]?.label.toLowerCase() || m.type} clips.`);
+    const pr = perfReason(PERF, m); if (pr) reasons.push(pr);
     const hookAt = +(m.llm?.hook_t ?? m.start).toFixed(2), payoffAt = +(m.llm?.payoff_t ?? m.peak).toFixed(2);
     const dup = [...(words || [])].sort().slice(0, 4).join('-');
     return { ...m, arc: undefined, story, reasons, category: categorize(m), title: titleFor(m, tr, usedT), hookAt: clamp(hookAt, m.start, m.end), payoffAt: clamp(payoffAt, m.start, m.end), dupKey: dup ? `${m.type}:${dup}` : `${m.type}:${Math.round(m.start)}`, genre: G.id };
@@ -1287,6 +1292,12 @@ const GENRE_BRIEF = {
   education: 'counterintuitive advice, valuable insights, common misconceptions, powerful explanations, practical strategies, surprising facts, strong storytelling',
   finance: 'the most valuable moments: someone giving specific, actionable money advice or genuinely useful information (investing, saving, budgeting, debt, tax, income, business, wealth-building), explained clearly enough to act on — rules of thumb, step-by-step plans, common money mistakes and how to avoid them, numbers and examples, counterintuitive truths. Each clip must contain the complete piece of advice: start where the point is set up, end after the takeaway is fully stated. Skip vague motivation, hype, small talk, sales pitches, course or sponsor plugs, and anything that only makes sense with earlier context. Do not add or change any advice — only select what was said. Score each moment also on "value" (0-100: how useful and actionable the information is to a viewer)',
 };
+// What this creator's own channel shows (learn.js), told to Claude as a preference, never as a rule
+function channelBrief(settings) {
+  const P = activePerf(settings?.prefs); if (!P) return '';
+  const lines = P.insights.filter((i) => i.tone !== 'idea').map((i) => i.text.replace(/ — .*$/, ''));
+  return lines.length ? `On this creator's channel (${P.n} posted clips, real view counts): ${lines.join('; ')}. When two moments are otherwise equal, prefer what has worked for them.\n` : '';
+}
 export async function llmMoments({ tr, D, V, duration, title, settings, focus = '', length = 'auto', genre = null }) {
   const lines = tr.segments.map((s) => `[${s.t0.toFixed(1)}-${s.t1.toFixed(1)}]${s.speaker ? ` (${s.speaker})` : ''} ${s.text}`);
   let transcript = lines.join('\n');
@@ -1300,7 +1311,7 @@ Acoustic/visual events detected locally: ${events.slice(0, 400).join(', ') || 'n
 Timestamped transcript:
 ${transcript}
 
-${genre ? `This looks like a ${GENRES[genre]?.label || genre} video: prioritise ${GENRE_BRIEF[genre] || 'the most entertaining moments'}.\n` : ''}Quality over quantity: only moments a viewer who has never seen this creator would still enjoy. Humour can exist without laughter (sarcasm, irony, awkward silences, unexpected answers, contradictions) and laughter alone does not make a moment funny. Every clip is a small story: hook → build-up → payoff (→ reaction). Never cut before the punchline or the reaction, never drop the context that makes it land, and use the shortest length that keeps all of that (about 8–15s quick jokes, 15–30s reactions, 30–60s stories and conversations, up to 90s only when the context needs it). Start on the strongest natural opening — no greetings, pauses or slow intros — without changing what was meant. Do not invent dialogue or events: every timestamp must come from the transcript.
+${genre ? `This looks like a ${GENRES[genre]?.label || genre} video: prioritise ${GENRE_BRIEF[genre] || 'the most entertaining moments'}.\n` : ''}${channelBrief(settings)}Quality over quantity: only moments a viewer who has never seen this creator would still enjoy. Humour can exist without laughter (sarcasm, irony, awkward silences, unexpected answers, contradictions) and laughter alone does not make a moment funny. Every clip is a small story: hook → build-up → payoff (→ reaction). Never cut before the punchline or the reaction, never drop the context that makes it land, and use the shortest length that keeps all of that (about 8–15s quick jokes, 15–30s reactions, 30–60s stories and conversations, up to 90s only when the context needs it). Start on the strongest natural opening — no greetings, pauses or slow intros — without changing what was meant. Do not invent dialogue or events: every timestamp must come from the transcript.
 Find the BEST standalone moments. Every clip must have one of exactly two shapes:
 1. "qa" — it opens on a question (anyone asks it) and ends right as the answer finishes. The end of the answer is the payoff. Never cut the answer short and never run past it.
 2. "emotion" — it opens on a hook line and ends 1–4 seconds after an emotional payoff: the funny part or punchline, a big reaction, a shocking line, the catch or twist, a hype moment.

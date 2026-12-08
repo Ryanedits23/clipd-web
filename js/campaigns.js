@@ -22,6 +22,7 @@ const cap8 = (s) => { const w = words(s); return w.length <= 8 ? w.join(' ') : w
 /* ---------------- data ---------------- */
 let data = null;
 async function load() {
+  if (data?.campaigns && data.posts) return data; // already loaded: save() keeps it tidy from here
   data ||= (await get('kv', KEY).catch(() => null)) || {};
   data.profile ||= { platforms: ['tiktok'], hours: 3, followers: {}, payout: '', killRate: 50, zar: null };
   data.profile.fee ??= 10;
@@ -930,6 +931,7 @@ export async function earnPage(page) {
       h('div', { class: 'row between wrap gap-s' }, h('div', { class: 'muted small' }, syncing ? 'Checking your YouTube channel…' : `${st} · views straight from YouTube`),
         h('button', { class: 'btn sm ghost', disabled: syncing, onclick: () => runSync(false) }, icon('youtube', 14), syncing ? 'Checking…' : 'Sync with YouTube')),
       statsPies(),
+      (() => { const slot = h('div', { class: 'learn-slot' }); import('./learnui.js').then(({ learnCard }) => learnCard(d.posts, { onSync: () => runSync(false) })).then((c) => slot.replaceChildren(c)).catch(() => {}); return slot; })(),
       card('Campaigns', 'Posted, approved and earned per campaign', rows.length ? h('div', { class: 'earn-scroll' }, campTbl) : h('div', { class: 'muted small earn-empty-row' }, 'Join a campaign and post clips to it — each one shows up here.')),
       card('Posts', 'Set each post’s status as Whop / Content Rewards shows it — earnings count approved posts',
         list.length ? h('div', { class: 'earn-scroll' }, tbl(['Post', 'Campaign', 'Views', 'Status', 'Earned', ''], list.slice(0, 80).map(postRow))) : h('div', { class: 'muted small' }, 'No posts yet. Add your channel on the Channel page and press Sync with YouTube, or paste other posts below.'),

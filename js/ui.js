@@ -150,7 +150,13 @@ export function modal(title, body, actions = [], { onClose } = {}) {
 
 // Pointer-follow spotlight + subtle magnetic effect for elements with [data-magnetic]
 export function installPointerFX() {
-  document.addEventListener('pointermove', (e) => {
+  // at most once per frame: reading sizes on every pointer event caused hover stutter
+  let pending = null;
+  document.addEventListener('pointermove', (ev) => {
+    if (!pending) requestAnimationFrame(() => { const e = pending; pending = null; move(e); });
+    pending = ev;
+  }, { passive: true });
+  function move(e) {
     const card = e.target.closest?.('.spot');
     if (card) {
       const r = card.getBoundingClientRect();
@@ -164,7 +170,7 @@ export function installPointerFX() {
       const dx = (e.clientX - (r.left + r.width / 2)) / r.width, dy = (e.clientY - (r.top + r.height / 2)) / r.height;
       m.style.transform = `translate(${dx * 6}px, ${dy * 5}px)`;
     }
-  });
+  }
   document.addEventListener('pointerout', (e) => {
     const m = e.target.closest?.('[data-magnetic]');
     if (m && !m.contains(e.relatedTarget)) m.style.transform = '';

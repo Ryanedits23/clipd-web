@@ -107,6 +107,6 @@ export async function brandPage(page) {
   page.append(h('div', { class: 'bk-layout' },
     h('div', { class: 'stack bk-side rise' }, h('div', { class: 'disc-head' }, h('div', {}, h('h1', {}, 'Brand kit'), h('div', { class: 'muted' }, 'Set it once. Your fonts work everywhere; your logo goes on the videos you choose.'))), logoCard, vidCard, fontCard),
     h('div', { class: 'bk-preview rise', style: { '--d': '80ms' } }, h('div', { class: 'bk-phone' }, cv, b.logoKey ? spots : null), h('div', { class: 'muted small center' }, 'Preview · 9:16'))));
-  await ensureFonts(); draw();
+  await ensureFonts(); requestAnimationFrame(draw); // page shows first, preview paints on the next frame
   if (b.logoKey) { await brandReady({ ...b, enabled: true }); draw(); }
 }

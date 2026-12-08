@@ -432,12 +432,16 @@ function statsView(d, { refresh, disconnect, oauth }) {
       list.length > 12 ? h('button', { class: 'btn ghost sm yt-more', onclick: () => { st.all = !st.all; draw(); } }, st.all ? 'Show fewer' : `Show all ${list.length}`) : null);
   }
 
+  // what clipd learned from your posted clips' views (made once; draw() re-uses it)
+  const learnSlot = h('div', { class: 'learn-slot' });
+  Promise.all([import('./learnui.js'), import('./campaigns.js')]).then(async ([L, C]) => learnSlot.replaceChildren(await L.learnCard((await C.earnData()).posts, { cls: 'yt-card' }))).catch(() => {});
   function draw() {
     const ideas = insights(d);
     root.replaceChildren(...[
       ...headerAndKpis(), trend(),
       pub ? h('p', { class: 'yt-note' }, icon('info', 14), 'Public stats from your channel page. Watch time, retention, audience and traffic sources need Google sign-in: Add channel → Advanced.') : null,
       d.analyticsError ? h('p', { class: 'yt-note' }, icon('info', 14), `Detailed analytics aren’t available (${d.analyticsError}). Make sure the YouTube Analytics API is enabled in your Google Cloud project.`) : null,
+      learnSlot,
       h('section', { class: 'yt-card' }, h('h3', {}, 'Ways to grow'), h('p', { class: 'muted small' }, 'Worked out from your own videos — patterns to test, not guarantees.'),
         h('ul', { class: 'yt-ideas' }, ...ideas.map((i) => h('li', { class: `tone-${i.tone}` }, h('strong', {}, i.title), h('p', {}, i.body))))),
       audience(), table(),
