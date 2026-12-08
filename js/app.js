@@ -62,22 +62,6 @@ function navBtn(route, ic, label) {
 
 /* ---------------- Home ---------------- */
 async function home(page) {
-  const input = h('input', { class: 'hero-input', placeholder: 'Paste a YouTube link…', spellcheck: 'false', 'aria-label': 'YouTube link', onkeydown: (e) => e.key === 'Enter' && analyse() });
-  const btn = h('button', { class: 'btn primary lg', 'data-magnetic': '', onclick: () => analyse() }, h('span', {}, 'Analyse Video'), icon('chevron', 16));
-  async function analyse() {
-    const v = input.value.trim();
-    if (!v) { input.parentNode.classList.add('shake'); setTimeout(() => input.parentNode.classList.remove('shake'), 500); return input.focus(); }
-    const id = ytId(v);
-    if (!id) return toast('That doesn’t look like a YouTube link', 'error');
-    btn.classList.add('loading');
-    const p = await youtubeProject(v, id);
-    btn.classList.remove('loading');
-    go('analysis', { id: p.id });
-  }
-  // cycling placeholder
-  const hints = ['Paste a YouTube link…', 'youtube.com/watch?v=…', 'youtu.be/…', 'A podcast, stream or vlog'];
-  let hi = 0; const ph = setInterval(() => { if (!document.body.contains(input)) return clearInterval(ph); if (!input.value && document.activeElement !== input) { input.classList.add('ph-out'); setTimeout(() => { hi = (hi + 1) % hints.length; input.placeholder = hints[hi]; input.classList.remove('ph-out'); }, 220); } }, 3200);
-
   const drop = dropZone('Drop video files', 'One or many · MP4, MOV, MKV or WebM · stays on this device', 'video/*,.mkv,.mov', (fs) => startFiles(fs), null, { multiple: true });
   const recentP = state.projects.slice(0, 8);
   const recentC = state.projects.flatMap((p) => (p.clips || []).map((c) => ({ p, c }))).sort((a, b) => b.c.createdAt - a.c.createdAt || b.c.scores.total - a.c.scores.total).slice(0, 10);
@@ -87,9 +71,7 @@ async function home(page) {
     h('section', { class: 'hero rise' },
       h('div', { class: 'eyebrow' }, h('span', { class: 'dot' }), 'Viral clipping studio'),
       h('h1', {}, 'Find the moments ', h('em', {}, 'worth sharing.')),
-      h('p', { class: 'lead' }, 'Paste a link or drop a video. clipd finds the funniest moments, edits them for retention and gets them ready for TikTok, Reels and Shorts.'),
-      h('div', { class: 'hero-bar spot' }, h('span', { class: 'hero-ic' }, icon('youtube', 20)), input, btn),
-      h('div', { class: 'hero-or' }, h('span', {}, 'or')),
+      h('p', { class: 'lead' }, 'Drop a video. clipd finds the funniest moments, edits them for retention and gets them ready for TikTok, Reels and Shorts.'),
       drop, autopilotSwitch(), liveCard()),
     recentP.length ? h('section', { class: 'shelf rise', style: { '--d': '120ms' } }, h('div', { class: 'shelf-head' }, h('h2', {}, 'Recent projects'), h('span', { class: 'muted small' }, `${state.projects.length} total`)),
       h('div', { class: 'hscroll' }, recentP.map((p, i) => projectCard(p, i)))) : null,
@@ -108,7 +90,6 @@ async function home(page) {
     ['wand', 'Edits for retention', 'Removes dead air, keeps comedic pauses, punches in on payoffs and adds captions.'],
     ['music', 'Matches real music', 'Your library is analysed for mood and tempo; online picks come with a platform workflow.'],
   ].map(([ic, t, d], i) => h('div', { class: 'how-card', style: { '--i': i } }, h('span', { class: 'how-ic' }, icon(ic, 20)), h('h3', {}, t), h('p', { class: 'muted' }, d)))));
-  setTimeout(() => input.focus(), 350);
 }
 async function youtubeProject(v, id) {
   const p = { id: uid(), title: 'YouTube video', createdAt: Date.now(), clips: [], status: 'needs-source', source: { type: 'youtube', url: v, ytId: id } };
