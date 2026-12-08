@@ -34,8 +34,29 @@ async function load() {
 function markSubmitted() {
   for (const p of data?.posts || []) {
     if (p.crOpened === undefined && p.submittedAt) p.crOpened = true; // submitted through the alert in older versions
+    // a Studio post that was waiting to go public: it has views, or the 2-day watch is over → it's live
+    if (p.awaitPublic && ((p.views || 0) > 0 || !p.ytId || Date.now() - (p.alertAt || p.submittedAt || 0) > 2 * 864e5)) { p.awaitPublic = false; p.liveAt ||= Date.now(); }
+    if ((p.crOpened || p.submittedAt) && !p.noSubmit) p.submitted ||= p.date || today();
     if (p.campaignId && !p.submitted && !p.review && !p.noSubmit && !p.awaitPublic) p.submitted = p.date || today(); // not while still private in Studio
   }
+  // You can only post to a campaign you're in: a campaign with posts counts as joined,
+  // unless you marked it as left after your last post there.
+  for (const c of data?.campaigns || []) {
+    if (c.joined) continue;
+    const last = Math.max(0, ...(data.posts || []).filter((p) => p.campaignId === c.id).map((p) => p.submittedAt || p.synced || Date.parse(p.date || '') || 1));
+    if (last && last > (c.leftAt || 0)) { c.joined = true; c.chosen = true; }
+  }
+}
+// One answer to "where is this post?" used by every chart, count and table:
+// approved / rejected (you marked it) → pending (submitted, in review) → private (still private in Studio)
+// → none (you set it to Not submitted) → nocamp (no campaign picked yet, so it can't be submitted anywhere)
+export function statusOf(p) {
+  if (p.review === 'approved' || p.review === 'rejected') return p.review;
+  if (!p.campaignId) return 'nocamp';
+  if (p.noSubmit) return 'none';
+  if (p.review === 'pending' || p.submitted || p.crOpened || p.submittedAt) return 'pending';
+  if (p.awaitPublic) return 'private';
+  return 'pending'; // a campaign post counts as submitted from the moment it's posted
 }
 const save = () => { markSubmitted(); return put('kv', KEY, data); };
 
@@ -597,7 +618,7 @@ window.native?.onCRJoined?.(async ({ id, joined, url }) => {
   if (!c && !joined) return;
   if (!c) { try { c = upsertCR(d, await crImport(url)); } catch { return; } } // joined one clipd didn't have yet → add it
   if (c.joined === joined) return;
-  c.joined = joined; if (joined) c.chosen = true;
+  c.joined = joined; if (joined) c.chosen = true; else c.leftAt = Date.now();
   await save(); redraw?.();
   toast(`${joined ? 'Joined' : 'Left'} ${c.f.name}`, joined ? 'ok' : undefined, 3000);
 });
@@ -722,7 +743,10 @@ export async function earnPage(page) {
       return h('button', { class: 'earn-tile', onclick: () => go('detail', c.id) },
         f.banner ? h('img', { class: 'earn-tile-img', src: f.banner, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : null,
         h('div', { class: 'earn-tile-b' },
-          h('div', { class: 'earn-tile-top' }, h('span', { class: 'muted small ellipsis' }, f.org || (c.crId ? 'Content Rewards' : c.whopUrl ? 'Whop' : 'Pasted campaign')), c.joined ? h('span', { class: 'earn-tag good' }, 'Joined') : null),
+          h('div', { class: 'earn-tile-top' }, h('span', { class: 'muted small ellipsis' }, f.org || (c.crId ? 'Content Rewards' : c.whopUrl ? 'Whop' : 'Pasted campaign')), c.joined ? h('span', { class: 'earn-tag good' }, 'Joined')
+            : h('span', { class: 'earn-tag join', role: 'button', tabindex: 0, title: 'Already in this campaign? Mark it joined',
+              onclick: async (e) => { e.stopPropagation(); c.joined = true; c.chosen = true; await save(); draw(); toast(`Joined ${f.name}`, 'ok', 2500); },
+              onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } } }, 'Mark joined')),
           h('div', { class: 'earn-tile-name' }, f.name),
           h('div', { class: 'earn-tile-chips' },
             h('span', { class: 'earn-chip pay' }, f.rate != null ? `${money(f.rate)}/1K` : f.type === 'pool' ? 'Pool' : 'Rate: check'),
@@ -822,7 +846,7 @@ export async function earnPage(page) {
             : 'This one isn’t linked to its Content Rewards page, so find it there, press Leave, then mark it here. What happens to clips you’ve already submitted: check the campaign page.')),
           h('div', { class: 'row gap-s' },
             h('button', { class: 'btn sm danger-ghost', onclick: () => submitOnCR(c) }, icon('external', 14), `Leave on ${siteOf(c)}`),
-            h('button', { class: 'btn sm ghost', onclick: async () => { c.joined = false; await persist(); toast(`Left ${f.name}`, undefined, 2500); } }, 'Mark as left')))) : null,
+            h('button', { class: 'btn sm ghost', onclick: async () => { c.joined = false; c.leftAt = Date.now(); await persist(); toast(`Left ${f.name}`, undefined, 2500); } }, 'Mark as left')))) : null,
       myPosts.length ? card('Your results', null, h('div', { class: 'earn-facts' }, fact('Posts', String(myPosts.length)), fact('Views', fmtN(myViews)), fact('Earned (est.)', money(myUsd)))) : null,
       h('div', { class: 'row gap-s' },
         c.crId ? h('button', { class: 'btn xs ghost', onclick: async (e) => { e.currentTarget.classList.add('loading'); try { upsertCR(d, await crImport(c.url)); await persist(); toast('Up to date', 'ok'); } catch (err) { toast(err.message, 'error'); draw(); } } }, icon('history', 13), `Refresh${c.fetchedAt ? ` · updated ${new Date(c.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`) : null,
@@ -838,8 +862,7 @@ export async function earnPage(page) {
   }
   // Stats = input → process → output: clips made, clips posted, clips approved / not approved, money per campaign.
   // Views come straight from YouTube (Sync); approval is marked per post, since Whop / Content Rewards keep it behind your login.
-  const STATUS = { none: 'Not submitted', pending: 'Pending review', approved: 'Approved', rejected: 'Not approved' };
-  const statusOf = (p) => p.review || (p.submitted ? 'pending' : 'none');
+  const STATUS = { none: 'Not submitted', pending: 'In review', approved: 'Approved', rejected: 'Not approved' };
   // Your stats as pie charts: clips made → posted → approved, and money per campaign
   function statsPies() {
     const zar = +d.profile.zar || null, cur = zar ? 'R' : '$', fx = zar || 1;
@@ -848,13 +871,13 @@ export async function earnPage(page) {
     const posted = new Set(ps.map((p) => p.clipId).filter(Boolean));
     const savedOnly = clips.filter((c) => c.exportedAt && !posted.has(c.id)).length;
     const by = (k) => ps.filter((p) => statusOf(p) === k);
-    const approved = by('approved'), rejected = by('rejected'), pending = by('pending'), notSub = by('none');
+    const approved = by('approved'), rejected = by('rejected'), pending = by('pending'), notSub = by('none'), priv = by('private'), noCamp = by('nocamp');
     const decided = approved.length + rejected.length;
     const perCamp = d.campaigns.map((c, i) => ({ label: c.f.name.replace(/\s*(clipping\s*)?campaign$/i, '').trim() || c.f.name, value: approved.filter((p) => p.campaignId === c.id).reduce((a, p) => a + earned(p, c), 0) * fx, color: SERIES[i % SERIES.length] }));
     const paid = approved.reduce((a, p) => a + earned(p, camp(p)), 0) * fx;
-    const block = (title, head, sub, chart) => h('section', { class: 'st-pie' }, h('div', { class: 'st-pie-h' }, h('span', { class: 'muted small' }, title), h('strong', {}, head), sub ? h('span', { class: 'muted small' }, sub) : null), chart);
+    const block = (title, head, sub, chart, ...more) => h('section', { class: 'st-pie' }, h('div', { class: 'st-pie-h' }, h('span', { class: 'muted small' }, title), h('strong', {}, head), sub ? h('span', { class: 'muted small' }, sub) : null), chart, ...more);
     return h('div', { class: 'earn-card st-pies' },
-      h('div', { class: 'row between' }, h('h3', {}, 'Your stats'), h('span', { class: 'muted small' }, (() => { const t = new Date().toISOString().slice(0, 10), cp = ps.filter((p) => p.campaignId), td = cp.filter((p) => p.date === t), sub = (x) => x.filter((p) => statusOf(p) !== 'none').length; return `Campaign posts today: ${td.length} posted · ${sub(td)} submitted · All time: ${cp.length} posted · ${sub(cp)} submitted`; })())),
+      h('div', { class: 'row between' }, h('h3', {}, 'Your stats'), h('span', { class: 'muted small' }, (() => { const t = new Date().toISOString().slice(0, 10), cp = ps.filter((p) => p.campaignId), td = cp.filter((p) => p.date === t), sub = (x) => x.filter((p) => !['none', 'private', 'nocamp'].includes(statusOf(p))).length; return `Campaign posts today: ${td.length} posted · ${sub(td)} submitted · All time: ${cp.length} posted · ${sub(cp)} submitted`; })())),
       h('div', { class: 'st-pie-grid' },
         block('Clips', `${made} made`, `${ps.length} posted`, pie([
           { label: 'Posted', value: ps.length, color: '#8B6CFF' },
@@ -864,7 +887,10 @@ export async function earnPage(page) {
           { label: 'Approved', value: approved.length, color: '#00a888' },
           { label: 'In review', value: pending.length, color: '#d28e05' },
           { label: 'Not approved', value: rejected.length, color: '#e24d8b' },
-          { label: 'Not submitted', value: notSub.length, color: '#5c5c63' }], { size: 132, empty: 'Post clips to a campaign to see approvals' })),
+          { label: 'Private in Studio', value: priv.length, color: '#338ced' },
+          { label: 'Not submitted', value: notSub.length, color: '#5c5c63' },
+          { label: 'No campaign picked', value: noCamp.length, color: '#3a3a40' }], { size: 132, empty: 'Post clips to a campaign to see approvals' }),
+          noCamp.length ? h('p', { class: 'muted small st-tip' }, `Pick a campaign for ${noCamp.length > 1 ? `these ${noCamp.length} posts` : 'this post'} in Posts below and ${noCamp.length > 1 ? 'they count' : 'it counts'} as submitted.`) : null),
         block('Earned', money(paid, cur), 'approved clips only', pie(perCamp, { size: 132, fmt: (v) => money(v, cur), empty: 'Approved clips show their earnings here' }))));
   }
   function statsView() {
@@ -886,13 +912,13 @@ export async function earnPage(page) {
       else { p.campaignId = e.target.value || null; p.matchedBy = 'you'; }
       await save(); draw();
     } }, h('option', { value: '' }, 'Choose campaign…'), d.campaigns.map((c) => h('option', { value: c.id, selected: c.id === p.campaignId }, c.f.name)), h('option', { value: '__ignore' }, 'Not a campaign clip — remove'));
-    const stSel = (p) => h('select', { class: `earn-pick st-sel st-${statusOf(p)}`, 'aria-label': 'Status on Whop / Content Rewards', disabled: !camp(p), onchange: async (e) => { const v = e.target.value; p.review = v === 'none' ? null : v; p.noSubmit = v === 'none'; p.submitted = v === 'none' ? null : p.submitted || today(); p.reviewed = ['approved', 'rejected'].includes(v) ? today() : null; await save(); draw(); } },
-      Object.entries(STATUS).map(([k, l]) => h('option', { value: k, selected: statusOf(p) === k }, l)));
+    const stSel = (p) => h('select', { class: `earn-pick st-sel st-${statusOf(p)}`, 'aria-label': 'Status on Whop / Content Rewards', disabled: !camp(p), onchange: async (e) => { const v = e.target.value; p.review = v === 'none' ? null : v; p.noSubmit = v === 'none'; p.submitted = v === 'none' ? null : p.submitted || today(); if (v === 'none') { p.crOpened = false; p.submittedAt = null; } else p.awaitPublic = false; p.reviewed = ['approved', 'rejected'].includes(v) ? today() : null; await save(); draw(); } },
+      Object.entries(STATUS).map(([k, l]) => h('option', { value: k, selected: statusOf(p) === k || (k === 'none' && ['private', 'nocamp'].includes(statusOf(p))) }, l)));
     const list = [...ps].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.synced || 0) - (a.synced || 0));
     const postRow = (p) => { const c = camp(p), cl = clipOf.get(p.clipId); return [
       h('div', { class: 'earn-yt-t' }, h('a', { href: p.url, target: '_blank', class: 'earn-link' }, p.ytTitle || (cl && seoTitle(cl)) || p.hook || PLAT[p.platform] || 'Post'), h('div', { class: 'muted small' }, [p.date, PLAT[p.platform], cl ? 'clipd clip' : null, p.matchedBy === 'tags' ? 'matched by hashtags' : null].filter(Boolean).join(' · '))),
       pick(p), fmtN(p.views || 0), stSel(p), !c ? '—' : statusOf(p) === 'rejected' ? h('span', { class: 'st-bad' }, $(0)) : statusOf(p) === 'approved' ? h('strong', {}, $(earned(p, c))) : h('span', { class: 'muted', title: 'Estimate — counted once approved' }, `~${$(earned(p, c))}`),
-      c && statusOf(p) === 'none' ? h('button', { class: 'btn xs ghost', title: `Copies the link and opens the campaign on ${siteOf(c)}`, onclick: () => submitOnCR(c, p.url) }, 'Submit') : ''];
+      c && ['none', 'private'].includes(statusOf(p)) ? h('button', { class: 'btn xs ghost', title: `Copies the link and opens the campaign on ${siteOf(c)}`, onclick: async () => { await submitOnCR(c, p.url); Object.assign(p, { noSubmit: false, awaitPublic: false, crOpened: true, submittedAt: Date.now(), submitted: today() }); await save(); draw(); } }, 'Submit') : ''];
     };
     const st = d.ytSync?.at ? `YouTube checked ${new Date(d.ytSync.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'YouTube not checked yet';
     const paste = h('textarea', { rows: 2, placeholder: 'TikTok / Instagram / X posts: paste a link and its views per line (e.g. https://www.tiktok.com/@you/video/123  12.4k)' });

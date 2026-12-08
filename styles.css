@@ -849,7 +849,7 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .earn-score.good { background: var(--accent-soft); color: var(--accent-2); } .earn-score.bad { color: var(--err); }
 .earn-link { color: var(--text); font-weight: 550; text-align: left; display: inline-flex; gap: 6px; align-items: center; } .earn-link:hover { color: var(--accent-2); }
 .earn-browse td .earn-tag { margin-left: 6px; vertical-align: 1px; }
-.earn-tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--s3); color: var(--text-2); font-weight: 550; } .earn-tag.good { color: var(--ok); } .earn-tag.bad { color: var(--err); }
+.earn-tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--s3); color: var(--text-2); font-weight: 550; } .earn-tag.good { color: var(--ok); } .earn-tag.join { cursor: pointer; color: var(--text-2); transition: color .15s, background .15s; } .earn-tag.join:hover, .earn-tag.join:focus-visible { color: var(--accent, #8B6CFF); background: var(--s2); outline: none; } .earn-tag.bad { color: var(--err); }
 .earn-flags { margin: 0; padding-left: 14px; color: var(--warn); font-size: 12px; min-width: 200px; } .earn-flags li + li { margin-top: 2px; }
 .earn-recs { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; } .earn-recs li { line-height: 1.5; } .earn-recs .btn { margin-left: 8px; vertical-align: middle; }
 .earn-quote { margin: 0; padding-left: 16px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; max-height: 160px; overflow: auto; }
@@ -1074,3 +1074,5 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .pc-row.on .pc-check { background: #8B6CFF; border-color: #8B6CFF; color: #fff; }
 .yt-quick { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 4px 0 18px; }
 .yt-quick[hidden] { display: none; }
+
+.st-tip { margin: 10px 0 0; line-height: 1.45; }
