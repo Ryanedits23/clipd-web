@@ -333,6 +333,33 @@ export function scoreCampaign(c, prof, quality) {
   const skip = (lp != null && lp < 20 && !(r >= 2)) || f.saOK === false || (f.platforms.length && !ok.length) || (f.status && f.status !== 'active');
   return { score: Math.round(clamp(total, 0, 10) * 10) / 10, parts, flags, skip };
 }
+// Interests: what you like clipping. A campaign fits when its name, category, brand or brief is about one of them.
+export const INTERESTS = {
+  finance: ['Finance & trading', /\b(financ\w*|trad(e|er|ers|ing)|forex|fx|stocks?|invest\w*|prop ?firm|funded|futures|options|wealth|money|budget\w*|tjr|fundingpips|alpha futures)\b/i],
+  crypto: ['Crypto', /\b(crypto\w*|bitcoin|btc|eth\w*|solana|memecoin|web3|defi|nft|token|blockchain|airdrop)\b/i],
+  business: ['Business & entrepreneurs', /\b(business\w*|entrepreneur\w*|startup|founder|ceo|sales|marketing|ecom\w*|dropship\w*|agency|side hustle|hustle|saas)\b/i],
+  podcast: ['Podcasts & interviews', /\b(podcast\w*|interview\w*|episodes?|talk ?show)\b/i],
+  streams: ['Streamers & gaming', /\b(stream\w*|twitch|kick|gaming|gamer|games?|esports|fortnite|minecraft|valorant|cod|gta|roblox)\b/i],
+  fitness: ['Fitness & health', /\b(fitness|gym|workout|bodybuild\w*|nutrition|diet|health\w*|wellness|supplement\w*|weight ?loss|protein)\b/i],
+  sports: ['Sports', /\b(sports?|football|soccer|nba|nfl|basketball|boxing|ufc|mma|f1|cricket|rugby|tennis|golf)\b/i],
+  comedy: ['Comedy & entertainment', /\b(comed\w*|comedian|funny|skit\w*|prank\w*|entertain\w*|reaction\w*|meme\w*)\b/i],
+  tech: ['Tech & AI', /\b(tech|technology|ai|artificial intelligence|software|gadget\w*|coding|developer|chatgpt|iphone)\b/i],
+  music: ['Music', /\b(music|song|album|artist|rapper|rap|hip ?hop|singer|producer|beats?|spotify)\b/i],
+  motivation: ['Motivation & self-improvement', /\b(motivat\w*|mindset|self[- ]improvement|discipline|productiv\w*|habits?|stoic\w*|life advice)\b/i],
+  education: ['Education & explainers', /\b(educat\w*|explainer\w*|science|history|courses?|tutorial\w*|studying)\b/i],
+  lifestyle: ['Lifestyle & vlogs', /\b(lifestyle|vlog\w*|travel\w*|luxury|dating|relationship\w*)\b/i],
+  beauty: ['Beauty & fashion', /\b(beauty|makeup|skincare|fashion|clothing|apparel|style|hair)\b/i],
+  food: ['Food', /\b(food|foodie|cooking|recipe\w*|restaurant\w*|chef|mukbang)\b/i],
+  cars: ['Cars', /\b(cars?|automotive|supercar\w*|car racing|motorsport\w*|motorcycle\w*|vehicle\w*)\b/i],
+};
+export function interestFit(f, interests) {
+  if (!interests?.length) return { hits: [], bonus: 0 };
+  const text = [f.name, f.category, f.org, f.contentTypes, (f.desc || '').slice(0, 1500)].filter(Boolean).join(' \n ');
+  const strong = [f.name, f.category, f.org].filter(Boolean).join(' ');
+  const hits = interests.filter((k) => INTERESTS[k]?.[1].test(text)).map((k) => ({ k, strong: INTERESTS[k][1].test(strong) }));
+  // the campaign's name, category or brand decides; a passing word in the brief counts for less
+  return { hits: hits.sort((a, b) => b.strong - a.strong).map((x) => x.k), strong: hits.some((x) => x.strong), bonus: hits.length ? Math.min(3.5, (hits.some((x) => x.strong) ? 3 : 1) + 0.5 * (hits.length - 1)) : 0 };
+}
 function whyLine(s) {
   const best = [...s.parts].sort((a, b) => b.v / b.max - a.v / a.max).slice(0, 2).map((p) => `${p.k.toLowerCase()} (${p.note})`);
   return `Strongest on ${best.join(' and ')}.`;
@@ -599,6 +626,66 @@ export async function earnPage(page) {
       quals.set(c.id, await sourceQuality(c)); await save(); go('detail', c.id);
     } catch (e) { toast(e.message, 'error', 6000); btn?.classList.remove('loading'); }
   }
+  // Recommended for you: every live campaign on Content Rewards and its Whop hub, read from the public pages,
+  // ranked by fit with your interests plus the usual score (pay, budget left, competition, your platforms, South Africa)
+  let recBusy = false;
+  async function loadRecs(force) {
+    if (recBusy || (!force && Date.now() - (d.recs?.at || 0) < 6 * 3600e3)) return;
+    recBusy = true; if (tab === 'home') draw();
+    try {
+      const [cr, wh] = await Promise.allSettled([crDiscover('clipping'), whopDiscover()]);
+      const seen = new Set(), list = [...(cr.value || []), ...(wh.value || [])].filter((x) => x.id && !seen.has(x.id) && seen.add(x.id)).slice(0, 48);
+      if (!list.length) throw new Error(cr.reason?.message || 'Couldn’t reach Content Rewards');
+      const out = []; let i = 0;
+      const work = async () => { while (i < list.length) { const x = list[i++]; try { const got = await crImport(x.url); out.push({ id: got.id, url: got.url, f: got.f }); } catch { /* unreadable page: skipped */ } } };
+      await Promise.all([work(), work(), work(), work()]);
+      d.recs = { at: Date.now(), list: out.map((r) => ({ id: r.id, url: r.url, f: r.f })) };
+      await save();
+    } catch (e) { d.recs = { ...(d.recs || {}), error: e.message, at: d.recs?.at || 0 }; }
+    recBusy = false; if (tab === 'home' && wrap.isConnected) draw();
+  }
+  function ranked() {
+    const ints = d.profile.interests || [];
+    return (d.recs?.list || []).map((r) => { const s = scoreCampaign({ f: r.f }, d.profile, null), fit = interestFit(r.f, ints); return { ...r, s, fit, rank: (s.skip ? -5 : s.score) + fit.bonus - (ints.length && !fit.hits.length ? 2 : 0) }; })
+      .filter((r) => !r.s.skip && !d.campaigns.some((c) => c.crId === r.id)).sort((a, b) => b.rank - a.rank);
+  }
+  function interestPicker(onChange) {
+    const p = d.profile; p.interests ||= [];
+    return h('div', { class: 'earn-ints' }, Object.entries(INTERESTS).map(([k, [l]]) => h('button', { class: `earn-int${p.interests.includes(k) ? ' on' : ''}`, 'aria-pressed': String(p.interests.includes(k)), onclick: async () => {
+      p.interests = p.interests.includes(k) ? p.interests.filter((x) => x !== k) : [...p.interests, k]; await save(); onChange?.();
+    } }, l)));
+  }
+  function recCard() {
+    const ints = d.profile.interests || [];
+    if (!ints.length) return card('Recommended for you', 'Pick what you like clipping — clipd checks every live campaign and recommends the best fits', interestPicker(() => { draw(); loadRecs(false); }));
+    if (!d.recs?.list && !recBusy) setTimeout(() => loadRecs(false), 0);
+    const all = ranked(), fits = all.filter((r) => r.fit.hits.length), top = fits.length ? fits.slice(0, 6) : all.slice(0, 3), names = ints.map((k) => INTERESTS[k]?.[0]).filter(Boolean);
+    const edit = h('details', { class: 'earn-alt' }, h('summary', { class: 'muted small' }, `Your interests: ${names.join(', ')} · change`), interestPicker(() => draw()));
+    const tileR = (r) => {
+      const f = r.f, [vw, vc] = verdict(r.s), have = () => d.campaigns.some((c) => c.crId === r.id);
+      const add = h('button', { class: 'btn xs primary', onclick: async (e) => { e.stopPropagation(); if (have()) return; upsertCR(d, { id: r.id, url: r.url, raw: '', f: r.f }); await save(); toast(`${f.name} added`, 'ok'); draw(); } }, icon('plus', 13), 'Add');
+      return h('div', { class: 'earn-tile earn-rec' },
+        f.banner ? h('img', { class: 'earn-tile-img', src: f.banner, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : null,
+        h('div', { class: 'earn-tile-b' },
+          h('div', { class: 'earn-tile-top' }, h('span', { class: 'muted small ellipsis' }, f.org || 'Content Rewards'), r.fit.hits.length ? h('span', { class: 'earn-tag good' }, INTERESTS[r.fit.hits[0]][0]) : null),
+          h('button', { class: 'earn-tile-name earn-link', onclick: () => submitOnCR({ url: r.url }) }, f.name),
+          h('div', { class: 'earn-tile-chips' },
+            h('span', { class: 'earn-chip pay' }, f.rate != null ? `${money(f.rate)}/1K` : f.type === 'pool' ? 'Pool' : f.type || 'Rate: check'),
+            f.leftPct != null ? h('span', { class: 'earn-chip' }, `${f.leftPct}% left`) : null,
+            f.clippers != null ? h('span', { class: 'earn-chip' }, `${fmtN(f.clippers)} clippers`) : null,
+            h('span', { class: `earn-chip v ${vc}` }, `${r.s.score.toFixed(1)} · ${vw}`)),
+          h('div', { class: 'muted small' }, [r.fit.hits.length ? `Fits ${r.fit.hits.map((k) => INTERESTS[k][0].toLowerCase()).join(' + ')}` : 'Outside your interests', f.platforms.map((p) => PLAT[p]).join(', ')].filter(Boolean).join(' · ')),
+          h('div', {}, add)));
+    };
+    const when = d.recs?.at ? `Checked ${new Date(d.recs.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${d.recs.list?.length || 0} live campaigns` : '';
+    return h('section', { class: 'earn-card earn-hero-card' },
+      h('div', { class: 'earn-card-h' }, h('h3', {}, 'Recommended for you'), h('span', { class: 'muted small' }, recBusy ? 'Checking every live campaign on Content Rewards and Whop…' : when),
+        h('button', { class: 'btn xs ghost', style: { marginLeft: 'auto' }, disabled: recBusy, onclick: () => loadRecs(true) }, recBusy ? 'Checking…' : 'Refresh')),
+      edit,
+      d.recs?.error && !top.length ? h('div', { class: 'note warn' }, icon('info', 16), h('span', {}, d.recs.error)) : null,
+      top.length ? h('div', { class: 'earn-tiles' }, top.map(tileR))
+        : h('div', { class: 'muted small' }, recBusy ? 'This takes about a minute the first time.' : d.recs?.list ? 'No open campaign fits right now — try more interests, or check again later.' : ''));
+  }
   function home() {
     const link = h('input', { type: 'url', class: 'earn-link-in', placeholder: 'Content Rewards or Whop campaign link', 'aria-label': 'Campaign link', onkeydown: (e) => { if (e.key === 'Enter') analyse(link.value, go1); } });
     const go1 = h('button', { class: 'btn primary', onclick: () => analyse(link.value, go1) }, icon('sparkle', 15), 'Analyse');
@@ -621,6 +708,7 @@ export async function earnPage(page) {
     };
     const usd = d.posts.reduce((a, p) => a + earned(p, d.campaigns.find((c) => c.id === p.campaignId)), 0);
     return h('div', { class: 'earn-stack' },
+      recCard(),
       h('div', { class: 'earn-hero' }, h('div', { class: 'earn-hero-row' }, link, go1), alt,
         h('div', { class: 'row gap-s' }, h('button', { class: 'btn xs ghost', onclick: browse }, icon('search', 13), 'Browse live campaigns'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR(null) }, icon('external', 13), 'Open Content Rewards'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR({ url: `${WHOP}/contentrewards/` }) }, icon('external', 13), 'Open Whop'))),
       list.length ? h('div', { class: 'earn-mini' }, [['Joined', `${list.filter((x) => x.c.joined).length} of ${list.length}`], ['Budget left', money(list.reduce((a, x) => a + (leftOf(x.c.f) || 0), 0))], ['Earned (est.)', money(usd)]].map(([k, v]) => h('div', {}, h('span', { class: 'muted small' }, k), h('strong', {}, v)))) : null,
@@ -899,6 +987,7 @@ export async function earnPage(page) {
     const p = d.profile;
     const fl = (k) => h('label', { class: 'earn-fl' }, h('span', {}, PLAT[k]), h('input', { type: 'number', min: 0, value: p.followers[k] ?? '', placeholder: 'Followers', onchange: async (e) => { p.followers[k] = e.target.value === '' ? null : +e.target.value; await save(); } }));
     return h('div', { class: 'earn-stack' },
+      card('What you like clipping', 'Used to recommend campaigns', interestPicker(() => draw())),
       card('Where you post', 'Used to check each campaign’s platforms and follower rules',
         h('div', { class: 'seg' }, Object.entries(PLAT).map(([k, l]) => h('button', { class: p.platforms.includes(k) ? 'on' : '', onclick: async () => { p.platforms = p.platforms.includes(k) ? p.platforms.filter((x) => x !== k) : [...p.platforms, k]; await persist(); } }, l))),
         h('div', { class: 'earn-grid' }, p.platforms.map(fl))),
