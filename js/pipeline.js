@@ -181,7 +181,9 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
   audioBuf = null; pcm = null; pcm16 = null;
   check();
   // 4a. Claude only needs the transcript: it reads it while the video scan is still running
-  const genre0 = AN.detectGenre({ A, D, V, tr, duration: meta.duration });
+  // “Finance value” setup: always look for advice and useful information, whatever the detector thinks
+  const forced = su.content === 'value' ? { id: 'finance', label: AN.GENRES.finance.label, confidence: 100, forced: true } : null;
+  const genre0 = forced || AN.detectGenre({ A, D, V, tr, duration: meta.duration });
   const llmP = tr && settings.claudeKey
     ? AN.llmMoments({ tr, D, V, duration: meta.duration, title: project.title, settings, focus: su.focus, length: su.length, genre: genre0.id }).catch((e) => { onLog?.(e.message); return []; })
     : Promise.resolve([]);
@@ -194,9 +196,9 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
   const llm = await llmP;
   check();
   // the picture is in now: settle the kind of video with motion and cuts included
-  const genre = AN.detectGenre({ A, D, V, tr, duration: meta.duration });
+  const genre = forced || AN.detectGenre({ A, D, V, tr, duration: meta.duration });
   project.genre = genre;
-  onLog?.(`Content type: ${genre.label} (${genre.confidence}% sure) — moments are chosen and weighted for it`);
+  onLog?.(genre.forced ? 'Finance value: looking for advice and useful information' : `Content type: ${genre.label} (${genre.confidence}% sure) — moments are chosen and weighted for it`);
   const moments = AN.detectMoments({ A, D, V, tr, duration: meta.duration, llmMoments: llm, max: +su.count || undefined, length: su.length, focus: su.focus, genre, prefs: settings.prefs });
   const kinds = {}; moments.forEach((m) => (kinds[m.type] = (kinds[m.type] || 0) + 1));
   done('detect', `${moments.length} moments · ${Object.entries(kinds).map(([k, n]) => `${n} ${AN.TYPES[k]?.label.toLowerCase() || k}`).join(', ')}${llm.length ? ' · language model used' : ''}`);

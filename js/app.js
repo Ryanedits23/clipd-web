@@ -172,6 +172,7 @@ const CONTENT = {
   vlog: { label: 'Vlog / IRL', desc: 'Stories and moments on the go', format: 'simple' },
   gaming: { label: 'Gaming', desc: 'Facecam on top, gameplay below', format: 'stream' },
   motivation: { label: 'Motivation / Finance', desc: 'Cinematic money edits or story headlines', format: 'finance' },
+  value: { label: 'Finance value', desc: 'Finds the clips where someone gives advice or useful information', format: 'simple' },
 };
 const COUNTS = [['auto', 'Every viral moment'], ['5', '5'], ['10', '10'], ['15', '15'], ['20', '20']];
 function defaultSetup() {

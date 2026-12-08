@@ -670,6 +670,9 @@ const LEX = {
   story: /\b(so (then|i|we)|and then|suddenly|turns out|next thing|one (day|time)|i remember|that'?s when|out of nowhere|years ago|back (when|then)|long story|the craziest|guess what)\b/gi,
   emotion: /\b(love|hate|cry|cried|crying|tears|scared|afraid|proud|grateful|heart|miss(ed)? (you|him|her|them)|never forget|hurt|broken|pain|passed away|dream|thank you|sorry|meant everything)\b/gi,
   hot: /\b(honestly|unpopular|controvers\w*|overrated|underrated|i don'?t care|wrong|lie|lying|scam|hot take|disagree|nobody wants|let'?s be real|the problem with|fake)\b/gi,
+  advice: /\b(you (should|shouldn'?t|need to|have to|must|want to|can)|don'?t (ever )?(buy|sell|spend|borrow|invest|put|take|sign|wait)|never (buy|sell|spend|borrow|invest|put|take|sign)|always (pay|save|invest|check|keep|have)|start (by|with)|the first thing|here'?s (how|what you|the plan)|if you (have|earn|make|want|are|'?re)|instead of|what i would do|my advice|the (best|smartest|simplest) (way|thing|move)|pay (off|yourself)|set up|automate|step (one|two|three|\d))\b/gi,
+  money: /\b(money|invest\w*|stocks?|shares?|etfs?|index funds?|portfolio|dividends?|compound(ing| interest)?|interest rates?|inflation|savings?|save|budget\w*|debt|credit (card|score)|loans?|mortgage|rent|tax(es)?|retire\w*|pension|401k|ira|tfsa|emergency fund|net worth|income|salary|cash ?flow|assets?|liabilit\w+|real estate|property|crypto|bitcoin|returns?|profit|revenue|wealth\w*|rich|broke|fees?|expenses?)\b/gi,
+  promo: /\b(link in (my )?bio|use (my )?code|sign up|giveaway|sponsored|sponsor|discord|my course|join my|dm me|limited (time|spots)|buy now)\b/gi,
   number: /(\$\s?\d|\b\d[\d,.]*\s?(k|m|million|billion|percent|%|dollars|years|times|x)\b)/gi,
 };
 const LEXK = Object.keys(LEX);
@@ -710,7 +713,7 @@ const max = (a, i0, i1) => { i0 = Math.max(0, Math.floor(i0)); i1 = Math.min(a.l
 const smooth = (a, r) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) o[i] = mean(a, i - r, i + r + 1); return o; };
 
 // Evidence channels and per-type curves at 2 bins/second.
-export function signalCurves(A, D, V, tr, duration) {
+export function signalCurves(A, D, V, tr, duration, genre = null) {
   const B = 2, nb = Math.max(1, Math.ceil(duration * B));
   const span = Math.max(1, D.thr - D.floor + 12);
   const C = {}; for (const k of ['laugh', 'crowd', 'excite', 'loud', 'onset', 'punch', 'motion', 'cuts', 'face', 'rate', 'storyPre', 'q', ...LEXK]) C[k] = new Float32Array(nb);
@@ -753,7 +756,10 @@ export function signalCurves(A, D, V, tr, duration) {
     T.action[b] = V ? 0.4 * C.motion[b] + 0.3 * C.cuts[b] + 0.3 * C.loud[b] : 0;
     if (hasT) {
       T.hottake[b] = 0.5 * C.hot[b] + 0.25 * C.shock[b] + 0.25 * C.excite[b];
-      T.insight[b] = 0.55 * C.insight[b] + 0.3 * C.hook[b] + 0.15 * C.number[b];
+      T.insight[b] = genre === 'finance'
+        // value: concrete advice about money, backed by numbers — sales pitches count against it
+        ? Math.max(0, 0.25 * C.insight[b] + 0.3 * C.advice[b] + 0.2 * Math.min(2, C.money[b]) + 0.1 * C.hook[b] + 0.15 * C.number[b] - 0.4 * C.promo[b])
+        : 0.55 * C.insight[b] + 0.3 * C.hook[b] + 0.15 * C.number[b];
       T.story[b] = C.storyPre[b] * (0.35 + 0.65 * reactive);
       T.emotional[b] = 0.5 * C.emotion[b] + 0.25 * C.excite[b] + 0.25 * C.face[b];
     }
@@ -771,7 +777,7 @@ export function signalCurves(A, D, V, tr, duration) {
     }
     T[k] = sm;
   }
-  return { rate: B, C, T, R, overall, typeAt, hasT };
+  return { rate: B, C, T, R, overall, typeAt, hasT, genre };
 }
 export function interestCurve(A, D, V, tr, duration) { const S = signalCurves(A, D, V, tr, duration); return { curve: S.overall, rate: S.rate }; }
 
@@ -846,6 +852,8 @@ export const GENRES = {
     w: { hook: 20, entertainment: 15, retention: 15, emotion: 10, payoff: 15, share: 12, unexpected: 5, context: 8, visual: 0 } },
   entertainment: { label: 'Entertainment / vlog', types: { funny: 1.1, reaction: 1.1, action: 1.05, emotional: 1.05, story: 1, hype: 1, insight: 0.85, hottake: 0.95 },
     w: { hook: 20, entertainment: 20, retention: 15, emotion: 10, payoff: 10, share: 10, unexpected: 5, context: 2, visual: 8 } },
+  finance: { label: 'Finance value', types: { insight: 1.4, hottake: 1.05, story: 0.95, emotional: 0.75, funny: 0.55, action: 0.4, hype: 0.55, reaction: 0.55 },
+    w: { hook: 15, entertainment: 4, retention: 12, emotion: 3, payoff: 12, share: 14, unexpected: 4, context: 14, visual: 0, value: 30 } },
   education: { label: 'Education / business', types: { insight: 1.2, hottake: 1.1, story: 1.05, funny: 0.9, emotional: 0.95, action: 0.6, hype: 0.8, reaction: 0.8 },
     w: { hook: 20, entertainment: 10, retention: 15, emotion: 5, payoff: 15, share: 15, unexpected: 8, context: 12, visual: 0 } },
 };
@@ -853,6 +861,7 @@ const DEFAULT_W = { hook: 20, entertainment: 20, retention: 15, emotion: 10, pay
 const GENRE_LEX = {
   gaming: /\b(game|gaming|play(ing|ed)?|level|boss|kill(ed|s)?|died|dead|respawn|spawn|loot|enemy|enemies|clutch|gg|chat|stream(ing)?|subs?|donat\w*|round|match|ranked|lobby|squad|teammates?|aim|headshot|fortnite|minecraft|valorant|warzone|controller|lag)\b/gi,
   podcast: /\b(podcast|episode|guest|welcome (back )?to|on the show|thanks for (having|coming)|interview|listeners?|my next guest)\b/gi,
+  finance: /\b(invest\w*|stocks?|etfs?|index funds?|portfolio|dividends?|compound interest|interest rates?|inflation|savings|budget\w*|debt|credit (card|score)|mortgage|tax(es)?|retire\w*|pension|401k|tfsa|emergency fund|net worth|cash ?flow|real estate|crypto|bitcoin|wealth|financial|finance|passive income)\b/gi,
   education: /\b(business|money|revenue|profit|customers?|market(ing)?|sales|invest(ing|ment)?|strategy|learn(ing)?|lesson|step \w+|tips?|mistakes?|framework|data|percent|income|startup|product|brand|growth|skill|career|study|science|research)\b/gi,
   entertainment: /\b(vlog|prank|challenge|today we|look at this|guys|subscribe|crazy|trip|surprise|reaction|unboxing|transformation)\b/gi,
 };
@@ -868,6 +877,7 @@ export function detectGenre({ A, D, V, tr, duration }) {
   const sc = {
     gaming: lex.gaming * 1.4 + (motion > 0.012 ? 6 : motion > 0.006 ? 3 : 0) + (speech < 0.6 ? 2 : 0),
     podcast: lex.podcast * 3 + (speakers >= 2 ? 6 : 0) + (speech > 0.7 ? 3 : 0) + (motion < 0.005 ? 3 : 0) + (cutsPerMin < 2 ? 2 : 0),
+    finance: lex.finance * 1.5 + (speakers <= 2 ? 1 : 0) + (speech > 0.7 ? 1 : 0),
     education: lex.education * 1.2 + (speakers <= 1 ? 2 : 0) + (speech > 0.7 ? 2 : 0) + (motion < 0.006 ? 1 : 0),
     entertainment: lex.entertainment * 1.5 + (cutsPerMin > 4 ? 5 : cutsPerMin > 2 ? 2 : 0) + (motion > 0.008 ? 2 : 0),
   };
@@ -968,6 +978,15 @@ export function scoreClip(c, A, D, V, tr, S) {
     if (typeof c.llm.payoff !== 'number' && typeof c.llm.comedy === 'number') c.llm.payoff = c.llm.comedy;
     for (const k of Object.keys(s)) if (typeof c.llm[k] === 'number') s[k] = 0.65 * clamp(c.llm[k], 0, 100) + 0.35 * s[k];
   }
+  // value (finance): how much usable advice the clip gives — actionable lines, money specifics, numbers,
+  // a complete thought that ends cleanly; vague hype and sales pitches lower it
+  if (S.genre === 'finance') {
+    // cue values are densities (0–1, per ~8 s of the clip)
+    let v = 0.32 * cue.advice + 0.25 * cue.money + 0.13 * Math.max(cue.number, cue.insight) + 0.1 * cue.hook + 0.1 * cleanOut + 0.1 * cleanIn;
+    if (!hasT) v = 0.35;
+    v -= 0.25 * clamp(cue.promo, 0, 2);
+    s.value = 100 * clamp(v, 0, 1);
+  }
   // viral potential: weighted by the kind of video (see GENRES)
   const W = GENRES[S.genre]?.w || DEFAULT_W, wsum = Object.values(W).reduce((a, b) => a + b, 0);
   s.total = Object.entries(W).reduce((a, [k, w]) => a + (s[k] ?? 50) * w, 0) / wsum;
@@ -984,6 +1003,10 @@ export function scoreClip(c, A, D, V, tr, S) {
   if (type === 'funny' || laugh > 0.35) { if (laugh > 0.35) reasons.push(`Laughter detected around ${fmtTime(c.peak)} (confidence ${Math.round(laugh * 100)}%).`); if (cue.humor > 0) reasons.push('Dialogue has joke, reaction or disbelief language.'); }
   if (type === 'hype' || crowd > 0.4) { if (crowd > 0.4) reasons.push('Crowd noise — applause or cheering — peaks inside the clip.'); if (st > 2) reasons.push(`Voice pitch jumps ${Math.round(st)} semitones above the speaker’s normal — genuine excitement.`); else if (excite > 0.5) reasons.push('Voice gets louder and more animated than the rest of the video.'); }
   if (type === 'insight' && best) reasons.push(`Clear, quotable takeaway: ${quoteOf(best)}`);
+  if (S.genre === 'finance' && hasT) {
+    if (s.value >= 60) reasons.push(`High value: ${[cue.advice && 'actionable advice', cue.money && 'specific money topics', cue.number && 'real numbers'].filter(Boolean).join(', ')}${cleanOut ? ', and it ends on a complete point' : ''}.`);
+    if (cue.promo) reasons.push('Contains a sales pitch or promo line — value lowered.');
+  }
   if (type === 'story') reasons.push(`A story is set up and pays off at ${fmtTime(c.peak)} — the clip keeps the setup so it makes sense on its own.`);
   if (type === 'hottake') reasons.push(`Strong opinion${best ? `: ${quoteOf(best, 10)}` : ''} — hot takes drive comments and shares.`);
   if (type === 'emotional') reasons.push(`Emotional language${st > 1.5 ? ' with a rising, strained voice' : ''}${max(S.C.face, b0, b1) > 0.4 ? ' on a close-up face' : ''}.`);
@@ -1040,6 +1063,34 @@ function titleFor(m, tr, used = new Set()) {
 // Question → answer clips: open on a question (the hook) and end as the answer finishes (the payoff).
 const LEAD = /^(so|and|but|okay|ok|like|um+|uh+|well|now|alright|right),?$/i;
 const endsSentence = (w) => /[.!?…]["”']?$/.test(w);
+// Finance value: windows built from whole sentences around a complete piece of advice.
+// Each run of sentences is scored on actionable advice, money specifics and numbers (sales pitches count
+// against it); the window opens on the sentence that sets the point up and ends after the takeaway.
+function adviceMoments(tr, duration, L) {
+  const segs = textIndex(tr); if (!segs?.length) return [];
+  const sv = (g) => 3 * g.f.advice + 2 * g.f.insight + 1.2 * Math.min(3, g.f.money) + 1.5 * Math.min(2, g.f.number) + g.f.hook - 5 * g.f.promo;
+  const cands = [];
+  for (let i = 0; i < segs.length; i++) {
+    if (sv(segs[i]) <= 0) continue; // opens on something that already carries value
+    let best = null, sum = 0, words = 0, top = segs[i];
+    for (let j = i; j < segs.length; j++) {
+      const g = segs[j];
+      if (j > i && g.t0 - segs[j - 1].t1 > 2.5) break; // a long pause ends the thought
+      const d = g.t1 - segs[i].t0; if (d > L.max) break;
+      sum += sv(g); words += g.nw; if (sv(g) > sv(top)) top = g;
+      if (d < L.min) continue;
+      // value density, with a gentle preference for a full explanation over a single line
+      const v = (sum / Math.sqrt(Math.max(20, words))) * (d >= L.lo && d <= L.hi ? 1.1 : 1);
+      if (!best || v > best.v) best = { v, start: Math.max(0, segs[i].t0 - 0.15), end: Math.min(duration, g.t1 + 0.35), peak: (top.t0 + top.t1) / 2 };
+    }
+    if (best && best.v > 1.2) cands.push(best);
+  }
+  cands.sort((a, b) => b.v - a.v);
+  const out = [];
+  for (const c of cands) { if (out.some((o) => Math.min(o.end, c.end) - Math.max(o.start, c.start) > 0)) continue; out.push(c); if (out.length >= 40) break; }
+  return out.map((c) => ({ start: c.start, end: c.end, peak: c.peak, type: 'insight', shape: 'emotion', complete: true, advice: true }));
+}
+
 function qaMoments(tr, S, duration, L) {
   const ws = tr?.words;
   if (!ws?.length || !ws.some((w) => /\?["”']?$/.test(w.w))) return [];
@@ -1104,8 +1155,8 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
   // Auto: no set number — every moment that clears the quality bar (see below)
   const auto = !maxN; maxN = maxN || Infinity;
   const L = LENGTHS[length] || LENGTHS.auto;
-  const S = signalCurves(A, D, V, tr, duration), B = S.rate;
-  const G = genre || detectGenre({ A, D, V, tr, duration }); S.genre = G.id;
+  const G = genre || detectGenre({ A, D, V, tr, duration });
+  const S = signalCurves(A, D, V, tr, duration, G.id), B = S.rate; S.genre = G.id;
   const gT = GENRES[G.id]?.types || {};
   const bd = boundaries(D, V, tr, duration);
   const cands = [];
@@ -1124,6 +1175,7 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
   }
   const wins = cands.flatMap((c) => bestWindow(c, S, D, bd, duration, lenFor(c.type, L)).map((w) => ({ ...c, ...w, shape: 'emotion' })));
   wins.push(...qaMoments(tr, S, duration, L === LENGTHS.auto ? { min: 10, max: 60, lo: 15, hi: 40 } : L));
+  if (G.id === 'finance') wins.push(...adviceMoments(tr, duration, L === LENGTHS.auto ? { min: 12, max: 75, lo: 20, hi: 50 } : L));
   for (const m of llmMoments) {
     // timestamps are checked against the real video: nothing outside it, nothing invented
     if (!(m.start >= 0 && m.start < duration)) continue;
@@ -1137,20 +1189,21 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
   const terms = focusTerms(focus);
   if (terms.length && tr?.words?.length) { const on = scored.filter((c) => saysFocus(tr, c, terms)); if (on.length) scored = on; }
   // Greedy pick: best score first, no overlaps, gentle push for variety across moment kinds
-  const fits = (c) => c.shape === 'qa' || c.type !== 'insight';
+  // insight clips normally need a Q&A shape; in finance mode advice is the whole point
+  const fits = (c) => G.id === 'finance' || c.shape === 'qa' || c.type !== 'insight';
   const strict = scored.filter((c) => fits(c) && c.scores.total >= 25).length >= 3;
   const out = [], seen = {};
   while (out.length < maxN) {
     let bi = -1, bv = -Infinity;
     scored.forEach((c, i) => {
       if (c.used || (strict && !fits(c))) return;
-      const v = c.scores.total - 4 * (seen[c.type] || 0) + (c.llm ? 3 : 0) + (c.shape === 'qa' ? (c.complete ? 6 : 1) : 0) + 25 * ((gT[c.type] || 1) - 1) + prefBoost(prefs, c.type);
+      const v = c.scores.total - 4 * (seen[c.type] || 0) + (c.llm ? 3 : 0) + (c.advice ? 6 : 0) + (G.id === 'finance' ? 0.4 * ((c.scores.value ?? 50) - 50) : 0) + (c.shape === 'qa' ? (c.complete ? 6 : 1) : 0) + 25 * ((gT[c.type] || 1) - 1) + prefBoost(prefs, c.type);
       if (v > bv) { bv = v; bi = i; }
     });
     if (bi < 0) break;
     const c = scored[bi]; c.used = true;
     const overlap = out.some((o) => { const i = Math.max(0, Math.min(o.end, c.end) - Math.max(o.start, c.start)); return i / Math.min(o.end - o.start, c.end - c.start) > 0.3; });
-    const Lc = c.shape === 'qa' || c.llm ? L : lenFor(c.type, L);
+    const Lc = c.shape === 'qa' || c.llm || c.advice ? L : lenFor(c.type, L);
     if (overlap || c.scores.total < 25 || c.end - c.start < Lc.min - 0.01 || c.end - c.start > (L === LENGTHS.auto ? 90 : Lc.max) + 0.01) continue;
     // the same conversation found twice (different start, same words): keep the stronger one
     const words = clipWords(tr, c);
@@ -1163,8 +1216,9 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
   // Quality over quantity: Auto keeps every clip scoring 60+ (60–69 average, 70+ promising, 80+ strong, 90+ exceptional).
   // A video with no 60+ moment still gets its 3 strongest, marked as below the usual bar.
   if (auto && out.length > 3) {
-    const keep = out.filter((c) => c.scores.total >= 60);
-    out.splice(0, out.length, ...(keep.length >= 3 ? keep : out.sort((a, b) => b.scores.total - a.scores.total).slice(0, 3)));
+    // finance value: a clip also has to actually teach something
+    const keep = out.filter((c) => c.scores.total >= 60 && (G.id !== 'finance' || (c.scores.value ?? 50) >= 45));
+    out.splice(0, out.length, ...(keep.length >= 3 || (G.id === 'finance' && keep.length) ? keep : out.sort((a, b) => b.scores.total - a.scores.total).slice(0, 3)));
   }
   const usedT = new Set();
   return out.map(({ used, obj, words, ...m }) => {
@@ -1198,6 +1252,7 @@ const GENRE_BRIEF = {
   podcast: 'surprising revelations, controversial opinions, powerful statements, heated debates, funny conversations, emotional stories, valuable advice, unexpected answers, relatable experiences',
   entertainment: 'unexpected situations, pranks, funny reactions, awkward moments, dramatic events, transformations, emotional interactions, visually satisfying moments',
   education: 'counterintuitive advice, valuable insights, common misconceptions, powerful explanations, practical strategies, surprising facts, strong storytelling',
+  finance: 'the most valuable moments: someone giving specific, actionable money advice or genuinely useful information (investing, saving, budgeting, debt, tax, income, business, wealth-building), explained clearly enough to act on — rules of thumb, step-by-step plans, common money mistakes and how to avoid them, numbers and examples, counterintuitive truths. Each clip must contain the complete piece of advice: start where the point is set up, end after the takeaway is fully stated. Skip vague motivation, hype, small talk, sales pitches, course or sponsor plugs, and anything that only makes sense with earlier context. Do not add or change any advice — only select what was said. Score each moment also on "value" (0-100: how useful and actionable the information is to a viewer)',
 };
 export async function llmMoments({ tr, D, V, duration, title, settings, focus = '', length = 'auto', genre = null }) {
   const lines = tr.segments.map((s) => `[${s.t0.toFixed(1)}-${s.t1.toFixed(1)}]${s.speaker ? ` (${s.speaker})` : ''} ${s.text}`);
