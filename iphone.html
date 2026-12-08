@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0A0A0B" />
+<title>Get clipd on iPhone</title>
+<link rel="apple-touch-icon" href="icons/icon-180.png" />
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100dvh; display: grid; place-items: center; padding: calc(28px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom));
+    background: #0A0A0B; color: #F5F5F7; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { width: min(400px, 100%); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 18px; }
+  .icon { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 12px 40px -12px rgba(139,108,255,.6); }
+  h1 { font-size: 26px; letter-spacing: -.02em; }
+  .sub { color: #8E8E93; max-width: 32ch; }
+  ol { list-style: none; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 10px; text-align: left; counter-reset: s; }
+  li { counter-increment: s; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; background: #141416; border: 1px solid rgba(255,255,255,.06); }
+  li::before { content: counter(s); flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(139,108,255,.18); color: #C9BBFF; font-weight: 700; font-size: 13px; }
+  li svg { flex: none; width: 20px; height: 20px; margin-left: auto; color: #8B6CFF; }
+  b { font-weight: 600; }
+  .btn { display: flex; align-items: center; justify-content: center; width: 100%; height: 50px; border-radius: 14px; background: #8B6CFF; color: #fff; font-weight: 600; text-decoration: none; transition: transform 150ms ease, background 150ms ease; }
+  .btn:active { transform: scale(.98); }
+  .btn.ghost { background: #1C1C1F; border: 1px solid rgba(255,255,255,.08); }
+  .note { color: #8E8E93; font-size: 13px; }
+  .hide { display: none; }
+  .warn { padding: 12px 14px; border-radius: 12px; background: rgba(210,142,5,.12); color: #F2C46D; font-size: 13.5px; width: 100%; }
+  @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <img class="icon" src="icons/icon-180.png" alt="clipd" />
+  <h1>Get clipd on iPhone</h1>
+  <p class="sub">clipd installs straight from Safari — no App Store needed. It gets its own icon and opens full screen like any app.</p>
+
+  <p class="warn hide" id="notSafari">Open this page in <b>Safari</b> — only Safari can add apps to your Home Screen.</p>
+
+  <ol id="steps">
+    <li><span>Tap <b>Open clipd</b> below</span></li>
+    <li><span>Tap the <b>Share</b> button in Safari’s toolbar</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></li>
+    <li><span>Choose <b>Add to Home Screen</b>, then <b>Add</b></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg></li>
+    <li><span>Open <b>clipd</b> from your Home Screen</span></li>
+  </ol>
+
+  <a class="btn" href="./">Open clipd</a>
+  <a class="btn ghost hide" id="android" href="clipd.apk" download>On Android? Download the app</a>
+  <p class="note">Updates arrive automatically — the app on your Home Screen always opens the newest version.</p>
+</main>
+<script>
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (/Android/i.test(ua)) document.getElementById('android').classList.remove('hide');
+  if (ios && /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)) document.getElementById('notSafari').classList.remove('hide');
+</script>
+</body>
+</html>
