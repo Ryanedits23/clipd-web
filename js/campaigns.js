@@ -5,7 +5,8 @@ import { h, icon, toast, uid, clamp, modal } from './ui.js';
 import { get, put, state, netFetch } from './store.js';
 import { loadAnalysis } from './pipeline.js';
 import { payoffHook } from './autoedit.js';
-import { pie, meters, bars, SERIES, OTHER } from './charts.js';
+import { bars, SERIES } from './charts.js';
+import { seoTitle } from './seo.js';
 
 const KEY = 'earn_v1';
 const CHECK = 'Check the campaign page';
@@ -20,33 +21,11 @@ const cap8 = (s) => { const w = words(s); return w.length <= 8 ? w.join(' ') : w
 
 /* ---------------- data ---------------- */
 let data = null;
-// Campaigns you joined, exactly as your Content Rewards cards showed them on 7 Dec 2026. Rules aren't on the cards,
-// so they stay "Check the campaign page" until clipd finds the campaign on Content Rewards or you add them.
-const JOINED_V1 = [
-  { name: 'TJR $100,000 Clipping Campaign', org: 'Reach', paid: 20595, budget: 100000, clippers: 491, rate: 0.65, platforms: ['tiktok', 'reels', 'shorts'] },
-  { name: '$2,500 Marlon Clipping Campaign', org: 'Reach', paid: 198, budget: 2500, clippers: 3, rate: 2, platforms: ['shorts'] },
-  { name: '$9,000 Jason Pool Campaign', org: 'Reach', paid: null, budget: 9000, clippers: 366, rate: null, type: 'pool', platforms: ['tiktok', 'reels', 'shorts', 'x'] },
-  { name: 'Alpha Futures Clipping Campaign', org: 'Click Culture', paid: 49, budget: 4000, clippers: 3, rate: 0.8, platforms: ['shorts', 'tiktok', 'reels'] },
-  { name: 'Daddy Wellness Public', org: 'Click Culture', paid: 367, budget: 2000, clippers: 2, rate: 0.1, platforms: ['tiktok', 'reels', 'shorts'] },
-  { name: 'Fundingpips Clipping', org: 'FundingPips', paid: 2460, budget: 4000, clippers: 2300, rate: 6, platforms: ['reels', 'tiktok', 'shorts'] },
-];
-function seedJoined(d) {
-  if (d.joinedV1) return;
-  for (const j of JOINED_V1) {
-    if (d.campaigns.some((c) => c.f.name.toLowerCase() === j.name.toLowerCase())) continue;
-    const raw = [j.name, `By ${j.org}`, j.paid != null ? `$${j.paid} / $${j.budget}` : `$${j.budget} pool`, j.rate != null ? `$${j.rate} per 1,000 views` : 'Pool campaign', `${j.clippers} clippers joined`].join('\n');
-    const f = parseCampaign(raw, { name: j.name });
-    Object.assign(f, { rate: j.rate, budget: j.budget, paid: j.paid, leftPct: j.paid != null ? Math.round(100 - (j.paid / j.budget) * 100) : null, clippers: j.clippers, platforms: j.platforms, org: j.org, type: j.type || 'cpm', status: 'active' });
-    d.campaigns.push({ id: uid(), raw, base: f, f, createdAt: Date.now() + d.campaigns.length, joined: true, chosen: true, fromShot: true, budgetLog: f.leftPct != null ? [[Date.now(), f.leftPct]] : [] });
-  }
-  d.joinedV1 = 1;
-}
 async function load() {
   data ||= (await get('kv', KEY).catch(() => null)) || {};
   data.profile ||= { platforms: ['tiktok'], hours: 3, followers: {}, payout: '', killRate: 50, zar: null };
   data.profile.fee ??= 10;
   data.campaigns ||= []; data.posts ||= []; data.hours ||= {};
-  if (!data.joinedV1) { seedJoined(data); await put('kv', KEY, data).catch(() => {}); }
   return data;
 }
 const save = () => put('kv', KEY, data);
@@ -456,31 +435,6 @@ function earned(post, c) {
   if (c.f.minPay && v < c.f.minPay) v = 0;
   return c.whopUrl && !c.crId ? v : v * (1 - (data?.profile?.fee ?? 10) / 100); // a Whop agency's own fee isn't known: estimated before fees
 }
-function review(d) {
-  const zar = +d.profile.zar || null, cur = zar ? 'R' : '$', fx = zar || 1;
-  const byC = d.campaigns.map((c) => {
-    const ps = d.posts.filter((p) => p.campaignId === c.id);
-    const hrs = Object.values(d.hours).reduce((a, day) => a + (+day[c.id] || 0), 0);
-    const days = Object.keys(d.hours).filter((k) => +d.hours[k][c.id] > 0);
-    const firstDay = [...days, ...ps.map((p) => p.date)].sort()[0];
-    const daysOn = firstDay ? Math.floor((Date.now() - new Date(firstDay)) / 864e5) + 1 : 0;
-    const usd = ps.reduce((a, p) => a + earned(p, c), 0);
-    return { c, ps, hrs, usd, perHour: hrs ? (usd * fx) / hrs : null, daysOn, views: ps.reduce((a, p) => a + (p.views || 0), 0) };
-  }).filter((x) => x.ps.length || x.hrs);
-  const kill = byC.filter((x) => (x.daysOn >= 3 && x.perHour != null && x.perHour < (+d.profile.killRate || 0) && zar) || (x.c.f.leftPct != null && x.c.f.leftPct < 10));
-  const group = (key) => { const g = {}; d.posts.forEach((p) => { const k = p[key]; if (!k) return; (g[k] ||= []).push(p.views || 0); }); return Object.entries(g).map(([k, v]) => ({ k, n: v.length, avg: v.reduce((a, b) => a + b, 0) / v.length })).sort((a, b) => b.avg - a.avg); };
-  const hours = (() => { if (d.posts.filter((p) => p.hour != null).length < 10) return null; const g = {}; d.posts.forEach((p) => { if (p.hour != null) (g[p.hour] ||= []).push(p.views || 0); }); return Object.entries(g).map(([k, v]) => [k, v.reduce((a, b) => a + b, 0) / v.length]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => `${String(k).padStart(2, '0')}:00`); })();
-  const angles = group('angle'), hooks = group('hook');
-  const keep = byC.filter((x) => !kill.includes(x)).sort((a, b) => (b.perHour ?? b.usd) - (a.perHour ?? a.usd));
-  const plan = [];
-  if (keep[0]) plan.push(`Put most of tomorrow into ${keep[0].c.f.name}${keep[0].perHour != null ? ` (${money(keep[0].perHour, cur)}/hour so far)` : ''}.`);
-  else plan.push('Pick a campaign from the Campaigns tab and post your first clips.');
-  if (angles[0]) plan.push(`Make more ${ANGLES[angles[0].k] || angles[0].k} clips${hooks[0] ? ` — reuse the hook style of “${hooks[0].k}”` : ''} (${fmtN(angles[0].avg)} views on average).`);
-  else plan.push('Tag each post with its angle and hook so the review can see what works.');
-  const logged = byC.some((x) => x.hrs > 0);
-  plan.push(kill.length ? `Drop ${kill.map((x) => x.c.f.name).join(', ')} and test a new campaign instead.` : hours ? `Post at your best hours: ${hours.join(', ')} SAST.` : logged ? `Post at the times in the clip plan; your own best hours show here after 10 posts (${d.posts.length} so far).` : 'Log your hours each day so earnings per hour can be worked out.');
-  return { byC, kill, angles, hooks, hours, plan, cur, fx, zar };
-}
 // "link, views" lines (any order, views like 12,345 or 12.3k), one post per line
 export function parseStats(text) {
   return String(text || '').split('\n').map((line) => {
@@ -491,6 +445,47 @@ export function parseStats(text) {
     const platform = /tiktok/.test(url) ? 'tiktok' : /instagram/.test(url) ? 'reels' : /youtu/.test(url) ? 'shorts' : /twitter|x\.com/.test(url) ? 'x' : null;
     return { url: url.replace(/[,;]$/, ''), views: Math.max(...nums), platform };
   }).filter(Boolean);
+}
+
+/* ---------------- YouTube ↔ campaigns ---------------- */
+// YouTube is the record of what was uploaded and how many views it has. Each Short is matched to:
+//  · its campaign — the campaign whose required hashtags / @mentions / links are in its title or description
+//  · its clipd clip — by title (every clip leaves clipd with its own title)
+// Whop and Content Rewards submissions sit behind your login, so "Submitted" is marked by you.
+export const ytIdOf = (u) => (String(u || '').match(/(?:shorts\/|youtu\.be\/|[?&]v=|\/embed\/)([\w-]{11})/) || [])[1] || null;
+const norm = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}#@]+/gu, ' ').trim();
+const GENERIC = new Set(['#ad', '#shorts', '#short', '#fyp', '#viral', '#foryou', '#sponsored']);
+export function matchCampaign(v, campaigns) {
+  const text = ` ${norm(`${v.title} ${v.desc || ''} ${(v.tags || []).map((t) => '#' + t).join(' ')}`)} `;
+  const scored = campaigns.map((c) => {
+    const bits = [...(c.f.mentions || []), ...(c.f.tags || []), ...(c.f.reqLinks || [])].map((b) => norm(b)).filter((b) => b.length > 2 && !GENERIC.has(b));
+    return { c, n: bits.filter((b) => text.includes(` ${b} `) || (b.includes('.') && text.includes(b))).length };
+  }).filter((x) => x.n).sort((a, b) => b.n - a.n);
+  return scored.length && (scored.length === 1 || scored[0].n > scored[1].n) ? scored[0].c : null;
+}
+export async function syncYouTube(d) {
+  const { channelUploads } = await import('./channel.js');
+  const vids = (await channelUploads()).filter((v) => v.short || (v.dur != null && v.dur <= 180));
+  // only uploads from around when you started on campaigns — older channel videos aren't campaign clips
+  const from = Math.min(...d.campaigns.map((c) => c.createdAt || Date.now()), Date.now()) - 14 * 864e5;
+  const clips = state.projects.flatMap((p) => p.clips || []), byTitle = new Map(clips.map((c) => [norm(seoTitle(c)), c]));
+  d.ytIgnore ||= [];
+  let added = 0, matched = 0;
+  for (const v of vids) {
+    if (d.ytIgnore.includes(v.id)) continue;
+    let p = d.posts.find((x) => x.ytId === v.id || ytIdOf(x.url) === v.id);
+    if (!p) {
+      if (new Date(v.at).getTime() < from) continue;
+      p = { id: uid(), url: `https://www.youtube.com/shorts/${v.id}`, platform: 'shorts', date: String(v.at).slice(0, 10), hour: new Date(v.at).getHours(), views: 0, angle: '', hook: '', auto: true };
+      d.posts.push(p); added++;
+    }
+    Object.assign(p, { ytId: v.id, ytTitle: v.title, ytChannel: v.channel, views: v.views, synced: Date.now(), platform: 'shorts' });
+    p.date ||= String(v.at).slice(0, 10);
+    if (!p.campaignId) { const c = matchCampaign(v, d.campaigns); if (c) { p.campaignId = c.id; p.matchedBy = 'tags'; matched++; } }
+    if (!p.clipId) { const c = byTitle.get(norm(v.title)); if (c) p.clipId = c.id; }
+  }
+  d.ytSync = { at: Date.now(), found: vids.length, added, matched };
+  return d.ytSync;
 }
 
 /* ---------------- shared with the Post window ---------------- */
@@ -577,7 +572,7 @@ export async function earnPage(page) {
         h('div', { class: 'row gap-s' }, h('button', { class: 'btn sm ghost', onclick: () => go('stats') }, icon('sliders', 15), 'Stats'), h('button', { class: 'icon-btn', title: 'Settings', 'aria-label': 'Earn settings', onclick: () => go('settings') }, icon('settings', 17))))
       : h('div', { class: 'earn-head' }, back(['plan', 'check'].includes(tab) && cur ? 'detail' : 'home', ['plan', 'check'].includes(tab) && cur ? cur.f.name : 'All campaigns'),
         h('h1', {}, { stats: 'Stats', settings: 'Settings', plan: 'Clip ideas', check: 'Check a post', detail: '' }[tab] || ''));
-    const body = { home, detail, stats: () => h('div', { class: 'earn-stack' }, dashboard(), reviewTab()), settings: profile, plan, check }[tab]();
+    const body = { home, detail, stats: statsView, settings: profile, plan, check }[tab]();
     wrap.replaceChildren(head, body);
   };
   const persist = async () => { await save(); draw(); };
@@ -719,70 +714,75 @@ export async function earnPage(page) {
         c.crId ? h('button', { class: 'btn xs ghost', onclick: async (e) => { e.currentTarget.classList.add('loading'); try { upsertCR(d, await crImport(c.url)); await persist(); toast('Up to date', 'ok'); } catch (err) { toast(err.message, 'error'); draw(); } } }, icon('history', 13), `Refresh${c.fetchedAt ? ` · updated ${new Date(c.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`) : null,
         h('button', { class: 'btn xs ghost danger', onclick: async () => { d.campaigns = d.campaigns.filter((x) => x !== c); await save(); go('home'); toast('Campaign removed'); } }, icon('trash', 13), 'Remove')));
   }
-  function dashboard() {
-    const zar = +d.profile.zar || null, cur = zar ? 'R' : '$', fx = zar || 1, $ = (v) => money(v * fx, cur);
-    const list = [...d.campaigns].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-    const color = new Map(list.map((c, i) => [c.id, SERIES[i] || OTHER])); // fixed per campaign, by when it was added
-    const PCOL = { tiktok: SERIES[0], reels: SERIES[4], shorts: SERIES[1], x: SERIES[2] };
-    const short = (c) => c.f.name.replace(/\s*(clipping\s*)?campaign$/i, '').trim() || c.f.name;
-    const per = list.map((c) => {
-      const ps = d.posts.filter((p) => p.campaignId === c.id), views = ps.reduce((a, p) => a + (p.views || 0), 0);
-      const left = c.f.budget != null && c.f.paid != null ? Math.max(0, c.f.budget - c.f.paid) : c.f.budget != null && c.f.leftPct != null ? (c.f.budget * c.f.leftPct) / 100 : null;
-      return { c, ps, views, usd: ps.reduce((a, p) => a + earned(p, c), 0), left, s: scoreCampaign(c, d.profile, quals.get(c.id)) };
-    });
-    const joined = list.filter((c) => c.joined).length, views = per.reduce((a, x) => a + x.views, 0), usd = per.reduce((a, x) => a + x.usd, 0);
-    const budget = list.reduce((a, c) => a + (c.f.budget || 0), 0), leftAll = per.reduce((a, x) => a + (x.left || 0), 0);
-    const byPlat = {}; for (const p of d.posts) if (p.platform) byPlat[p.platform] = (byPlat[p.platform] || 0) + (p.views || 0);
-    const byDay = {}; for (const x of per) for (const p of x.ps) byDay[p.date] = (byDay[p.date] || 0) + earned(p, x.c);
-    const days = Object.keys(byDay).sort().slice(-14);
-    if (!list.length) return h('div', { class: 'earn-stack' }, card('No campaigns yet', null, h('div', { class: 'muted small' }, 'Add one in Campaigns — paste a Content Rewards link or browse live campaigns.')));
-    const empty = 'Log views in Daily review to see this';
-    return h('div', { class: 'earn-stack' },
-      h('div', { class: 'yt-kpis six' },
-        kpi('Campaigns joined', String(joined || list.length)), kpi('Budget across them', $(budget)), kpi('Budget left', $(leftAll)),
-        kpi('Earned (est.)', $(usd)), kpi('Views', fmtN(views)), kpi('Clips uploaded', String(d.posts.length))),
-      uploads(per, color, short),
-      h('div', { class: 'earn-grid' },
-        card('Budget left', 'Share of the money still to be paid out', pie(per.map((x) => ({ label: short(x.c), value: x.left || 0, color: color.get(x.c.id) })), { fmt: $, empty: 'No budgets known' })),
-        card('Earnings by campaign', 'Estimated, after the creator fee', pie(per.map((x) => ({ label: short(x.c), value: x.usd, color: color.get(x.c.id) })), { fmt: $, empty })),
-        card('Views by platform', null, pie(Object.entries(byPlat).map(([k, v]) => ({ label: PLAT[k] || k, value: v, color: PCOL[k] || OTHER })), { fmt: fmtN, empty })),
-        card('Competition', 'Clippers on each campaign', pie(list.filter((c) => c.f.clippers != null).map((c) => ({ label: short(c), value: c.f.clippers, color: color.get(c.id) })), { fmt: fmtN, empty: 'Clipper counts not known' }))),
-      h('div', { class: 'earn-grid two' },
-        card('Budget used', 'Paid out so far — campaigns end when this fills up', meters(per.map((x) => ({ label: short(x.c), value: x.c.f.paid ?? (x.c.f.budget != null && x.c.f.leftPct != null ? x.c.f.budget * (1 - x.c.f.leftPct / 100) : 0), max: x.c.f.budget, color: color.get(x.c.id), note: x.c.f.type === 'pool' && x.c.f.paid == null ? `${$(x.c.f.budget)} pool · amount paid not shown` : undefined })), { fmt: $ })),
-        card('Pay per 1,000 views', 'Pool campaigns pay from a shared pot instead', bars(list.filter((c) => c.f.rate != null).map((c) => ({ label: short(c), value: c.f.rate * fx, color: color.get(c.id) })), { fmt: (v) => money(v, cur) }))),
-      days.length > 1 ? card('Earnings by day posted', 'Estimated from current views', bars(days.map((k) => ({ label: k.slice(5), value: byDay[k] * fx, color: SERIES[0] })), { fmt: (v) => money(v, cur) })) : null,
-      card('All campaigns', 'Everything in one place — click a name to open its details',
-        h('div', { class: 'earn-scroll' }, tbl(['', 'Campaign', 'Score', 'Pay / 1k', 'Paid / budget', 'Left', 'Clippers', 'Platforms', 'Posts', 'Views', 'Earned (est.)'],
-          per.map((x) => [h('i', { class: 'earn-dot', style: { background: color.get(x.c.id) } }),
-            h('div', { class: 'earn-name' }, h('button', { class: 'earn-link', onclick: () => go('detail', x.c.id) }, x.c.f.name), x.c.joined ? h('span', { class: 'earn-tag good' }, 'Joined') : null, x.c.f.org ? h('div', { class: 'muted small' }, x.c.f.org) : null),
-            h('span', { class: `earn-score ${x.s.skip ? 'bad' : x.s.score >= 7 ? 'good' : ''}`, title: x.s.flags.join('\n') }, x.s.score.toFixed(1)),
-            x.c.f.rate != null ? $(x.c.f.rate) : x.c.f.type === 'pool' ? 'Pool' : CHECK,
-            x.c.f.budget != null ? `${x.c.f.paid != null ? $(x.c.f.paid) : '—'} / ${$(x.c.f.budget)}` : CHECK,
-            x.c.f.leftPct != null ? `${x.c.f.leftPct}%` : '—', x.c.f.clippers != null ? fmtN(x.c.f.clippers) : '—',
-            x.c.f.platforms.map((p) => PLAT[p]).join(', ') || CHECK, String(x.ps.length), fmtN(x.views), $(x.usd)]))),
-        list.some((c) => c.fromShot && !c.crId) ? h('div', { class: 'muted small' }, 'Campaigns added from your screenshots show the numbers on those cards. clipd matches them to Content Rewards by name and keeps them up to date when it finds them; paste a campaign’s link in Campaigns to link one directly.') : null));
+  // The headline: every Short on your YouTube channel, matched 1:1 to its campaign and its clipd clip
+  let syncing = false;
+  async function runSync(quiet) {
+    if (syncing) return; syncing = true; if (!quiet) draw();
+    try { const r = await syncYouTube(d); await save(); if (!quiet) toast(r.found ? `${r.found} Shorts checked · ${r.added} new · ${r.matched} matched to a campaign` : 'No Shorts found — add your channel on the Channel page', r.found ? 'ok' : 'info', 4500); }
+    catch (e) { d.ytSync = { ...(d.ytSync || {}), error: e.message }; if (!quiet) toast(`YouTube: ${e.message}`, 'error'); }
+    syncing = false; if (tab === 'stats') draw();
   }
-  // Every clip you've uploaded, per campaign and platform: logged by the Post window and Daily review
-  function uploads(per, color, short) {
-    const ps = d.posts;
-    if (!ps.length) return card('Clips uploaded', null, h('div', { class: 'muted small' }, 'Nothing logged yet. Clips you post from clipd’s Post window, and links you paste in Daily review, are counted here per campaign.'));
-    const P = Object.keys(PLAT), clipOf = new Map(state.projects.flatMap((p) => (p.clips || []).map((c) => [c.id, c])));
-    const byDay = {}; for (const p of ps) if (p.date) byDay[p.date] = (byDay[p.date] || 0) + 1;
-    const days = Object.keys(byDay).sort().slice(-14), wk = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
-    const unassigned = ps.filter((p) => !d.campaigns.some((c) => c.id === p.campaignId)).length;
-    const rows = per.filter((x) => x.ps.length).sort((a, b) => b.ps.length - a.ps.length);
-    const last = (arr) => arr.map((p) => p.date).filter(Boolean).sort().at(-1) || '—';
+  // Stats = input → process → output: clips made, clips posted, clips approved / not approved, money per campaign.
+  // Views come straight from YouTube (Sync); approval is marked per post, since Whop / Content Rewards keep it behind your login.
+  const STATUS = { none: 'Not submitted', pending: 'Pending review', approved: 'Approved', rejected: 'Not approved' };
+  const statusOf = (p) => p.review || (p.submitted ? 'pending' : 'none');
+  function statsView() {
+    if (!syncing && Date.now() - (d.ytSync?.at || 0) > 10 * 60e3 && !d.ytSync?.autoTried) { d.ytSync = { ...(d.ytSync || {}), autoTried: true }; setTimeout(() => runSync(true), 0); }
+    const zar = +d.profile.zar || null, cur = zar ? 'R' : '$', fx = zar || 1, $ = (v) => money(v * fx, cur);
+    const wk = Date.now() - 7 * 864e5;
+    const clips = state.projects.flatMap((pr) => (pr.clips || []).map((c) => ({ c, pr }))), clipOf = new Map(clips.map((x) => [x.c.id, x.c]));
+    const made = clips.length, saved = clips.filter((x) => x.c.exportedAt).length;
+    const ps = d.posts, camp = (p) => d.campaigns.find((c) => c.id === p.campaignId);
+    const by = (k) => ps.filter((p) => statusOf(p) === k);
+    const approved = by('approved'), rejected = by('rejected'), pending = by('pending'), notSub = by('none');
+    const paid = approved.reduce((a, p) => a + earned(p, camp(p)), 0), waiting = pending.reduce((a, p) => a + earned(p, camp(p)), 0);
+    const decided = approved.length + rejected.length;
+    const big = (l, v, sub, cls = '') => h('div', { class: `st-num ${cls}` }, h('span', { class: 'lbl' }, l), h('strong', {}, v), sub ? h('span', { class: 'muted small' }, sub) : null);
+    const stage = (n, title, ...kids) => h('section', { class: 'st-stage' }, h('div', { class: 'st-h' }, h('span', { class: 'st-n' }, n), h('h3', {}, title)), h('div', { class: 'st-nums' }, ...kids));
+    const funnel = h('div', { class: 'st-flow' },
+      stage('1', 'Input', big('Clips produced', String(made), `${clips.filter((x) => (x.c.createdAt || 0) > wk).length} this week`), big('Clips saved', String(saved), made ? `${Math.round((100 * saved) / made)}% of produced` : null)),
+      h('span', { class: 'st-arrow', 'aria-hidden': 'true' }, icon('chevron', 18)),
+      stage('2', 'Process', big('Clips posted', String(ps.length), `${ps.filter((p) => p.date && new Date(p.date).getTime() > wk).length} this week`), big('Submitted', String(ps.length - notSub.length), notSub.length ? `${notSub.length} not submitted yet` : 'all submitted', notSub.length ? 'warn' : '')),
+      h('span', { class: 'st-arrow', 'aria-hidden': 'true' }, icon('chevron', 18)),
+      stage('3', 'Output', big('Approved', String(approved.length), decided ? `${Math.round((100 * approved.length) / decided)}% approval` : null, 'good'), big('Not approved', String(rejected.length), pending.length ? `${pending.length} still in review` : null, rejected.length ? 'bad' : ''), big('Earned', $(paid), waiting ? `+ ${$(waiting)} in review` : 'approved clips', 'money')));
+    // per campaign
+    const rows = d.campaigns.map((c) => { const cp = ps.filter((p) => p.campaignId === c.id), a = cp.filter((p) => statusOf(p) === 'approved'), r = cp.filter((p) => statusOf(p) === 'rejected');
+      return { c, cp, a, r, pend: cp.filter((p) => statusOf(p) === 'pending'), views: cp.reduce((t, p) => t + (p.views || 0), 0), usd: a.reduce((t, p) => t + earned(p, c), 0) }; })
+      .filter((x) => x.cp.length || x.c.joined || x.c.chosen).sort((a, b) => b.usd - a.usd || b.cp.length - a.cp.length);
+    const left = (c) => (c.f.leftPct != null ? `${c.f.leftPct}%` : c.f.budget != null && c.f.paid != null ? `${Math.max(0, Math.round(100 - (100 * c.f.paid) / c.f.budget))}%` : '—');
+    const short = (c) => c.f.name.replace(/\s*(clipping\s*)?campaign$/i, '').trim() || c.f.name;
+    const campTbl = tbl(['Campaign', 'Posted', 'In review', 'Approved', 'Not approved', 'Approval', 'Views', 'Earned', 'Pay / 1k', 'Budget left'],
+      rows.map((x) => [h('button', { class: 'earn-link', onclick: () => go('detail', x.c.id) }, x.c.f.name), String(x.cp.length), String(x.pend.length), h('span', { class: 'st-good' }, String(x.a.length)), h('span', { class: x.r.length ? 'st-bad' : '' }, String(x.r.length)),
+        x.a.length + x.r.length ? `${Math.round((100 * x.a.length) / (x.a.length + x.r.length))}%` : '—', fmtN(x.views), h('strong', {}, $(x.usd)), x.c.f.rate != null ? $(x.c.f.rate) : x.c.f.type === 'pool' ? 'Pool' : '—', left(x.c)]));
+    // every post, newest first
+    const pick = (p) => h('select', { class: 'earn-pick', 'aria-label': 'Campaign', onchange: async (e) => {
+      if (e.target.value === '__ignore') { if (p.ytId) (d.ytIgnore ||= []).push(p.ytId); d.posts = d.posts.filter((x) => x !== p); }
+      else { p.campaignId = e.target.value || null; p.matchedBy = 'you'; }
+      await save(); draw();
+    } }, h('option', { value: '' }, 'Choose campaign…'), d.campaigns.map((c) => h('option', { value: c.id, selected: c.id === p.campaignId }, c.f.name)), h('option', { value: '__ignore' }, 'Not a campaign clip — remove'));
+    const stSel = (p) => h('select', { class: `earn-pick st-sel st-${statusOf(p)}`, 'aria-label': 'Status on Whop / Content Rewards', disabled: !camp(p), onchange: async (e) => { const v = e.target.value; p.review = v === 'none' ? null : v; p.submitted = v === 'none' ? null : p.submitted || today(); p.reviewed = ['approved', 'rejected'].includes(v) ? today() : null; await save(); draw(); } },
+      Object.entries(STATUS).map(([k, l]) => h('option', { value: k, selected: statusOf(p) === k }, l)));
+    const list = [...ps].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.synced || 0) - (a.synced || 0));
+    const postRow = (p) => { const c = camp(p), cl = clipOf.get(p.clipId); return [
+      h('div', { class: 'earn-yt-t' }, h('a', { href: p.url, target: '_blank', class: 'earn-link' }, p.ytTitle || (cl && seoTitle(cl)) || p.hook || PLAT[p.platform] || 'Post'), h('div', { class: 'muted small' }, [p.date, PLAT[p.platform], cl ? 'clipd clip' : null, p.matchedBy === 'tags' ? 'matched by hashtags' : null].filter(Boolean).join(' · '))),
+      pick(p), fmtN(p.views || 0), stSel(p), !c ? '—' : statusOf(p) === 'rejected' ? h('span', { class: 'st-bad' }, $(0)) : statusOf(p) === 'approved' ? h('strong', {}, $(earned(p, c))) : h('span', { class: 'muted', title: 'Estimate — counted once approved' }, `~${$(earned(p, c))}`),
+      c && statusOf(p) === 'none' ? h('button', { class: 'btn xs ghost', title: `Copies the link and opens the campaign on ${siteOf(c)}`, onclick: () => submitOnCR(c, p.url) }, 'Submit') : ''];
+    };
+    const st = d.ytSync?.at ? `YouTube checked ${new Date(d.ytSync.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'YouTube not checked yet';
+    const paste = h('textarea', { rows: 2, placeholder: 'TikTok / Instagram / X posts: paste a link and its views per line (e.g. https://www.tiktok.com/@you/video/123  12.4k)' });
+    const forC = h('select', { class: 'earn-pick' }, d.campaigns.map((c) => h('option', { value: c.id }, c.f.name)));
+    const addPaste = async () => { const rs = parseStats(paste.value); if (!rs.length) return toast('No lines with a link and a view count', 'error'); let n = 0;
+      for (const x of rs) { const o = d.posts.find((p) => p.url === x.url); if (o) o.views = x.views; else { d.posts.push({ id: uid(), campaignId: forC.value, url: x.url, platform: x.platform, views: x.views, date: today(), hour: new Date().getHours(), angle: '', hook: '' }); n++; } }
+      await save(); toast(`${n} added, ${rs.length - n} updated`, 'ok'); draw(); };
     return h('div', { class: 'earn-stack' },
-      h('div', { class: 'earn-grid two' },
-        card('Clips uploaded per campaign', `${ps.length} in total · ${ps.filter((p) => (p.date || '') >= wk).length} in the last 7 days`, bars(rows.map((x) => ({ label: short(x.c), value: x.ps.length, color: color.get(x.c.id) })).concat(unassigned ? [{ label: 'No campaign', value: unassigned, color: OTHER }] : []), { fmt: (v) => String(Math.round(v)) })),
-        card('Clips uploaded per day', 'Last 14 days with uploads', bars(days.map((k) => ({ label: k.slice(5), value: byDay[k], color: SERIES[0] })), { fmt: (v) => String(Math.round(v)) }))),
-      card('Where your clips went', 'Each campaign you’ve uploaded to — counts by platform, views and pay',
-        h('div', { class: 'earn-scroll' }, tbl(['Campaign', 'Clips', ...P.map((k) => PLAT[k].replace('Instagram ', '').replace('YouTube ', '')), 'Views', 'Avg views / clip', 'Earned (est.)', 'Last upload'],
-          rows.map((x) => [h('button', { class: 'earn-link', onclick: () => go('detail', x.c.id) }, x.c.f.name), String(x.ps.length), ...P.map((k) => String(x.ps.filter((p) => p.platform === k).length || '—')),
-            fmtN(x.views), fmtN(x.views / x.ps.length), money(x.usd * (+d.profile.zar || 1), +d.profile.zar ? 'R' : '$'), last(x.ps)])))),
-      card('Recent uploads', null, h('div', { class: 'earn-scroll' }, tbl(['Date', 'Clip', 'Campaign', 'Platform', 'Views'],
-        [...ps].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 12).map((p) => [p.date || '—', clipOf.get(p.clipId)?.seo?.title || clipOf.get(p.clipId)?.title || p.hook || '—',
-          d.campaigns.find((c) => c.id === p.campaignId)?.f.name || 'No campaign', p.url ? h('a', { href: p.url, target: '_blank', class: 'earn-link' }, PLAT[p.platform] || 'Post') : (PLAT[p.platform] || '—'), fmtN(p.views || 0)])))));
+      h('div', { class: 'row between wrap gap-s' }, h('div', { class: 'muted small' }, syncing ? 'Checking your YouTube channel…' : `${st} · views straight from YouTube`),
+        h('button', { class: 'btn sm', disabled: syncing, onclick: () => runSync(false) }, icon('youtube', 14), syncing ? 'Checking…' : 'Sync with YouTube')),
+      funnel,
+      card('Money by campaign', 'Approved clips only', bars(rows.filter((x) => x.usd > 0).map((x, i) => ({ label: short(x.c), value: x.usd * fx, color: SERIES[i % SERIES.length] })), { fmt: (v) => money(v, cur), empty: 'Mark posts Approved to see earnings here' })),
+      card('Campaigns', 'Posted, approved and earned per campaign', h('div', { class: 'earn-scroll' }, campTbl)),
+      card('Posts', 'Set each post’s status as Whop / Content Rewards shows it — earnings count approved posts',
+        list.length ? h('div', { class: 'earn-scroll' }, tbl(['Post', 'Campaign', 'Views', 'Status', 'Earned', ''], list.slice(0, 80).map(postRow))) : h('div', { class: 'muted small' }, 'No posts yet. Add your channel on the Channel page and press Sync with YouTube, or paste other posts below.'),
+        h('div', { class: 'earn-row' }, paste), h('div', { class: 'row gap-s' }, forC, h('button', { class: 'btn sm', onclick: addPaste }, 'Add posts'))));
   }
   function editCampaign(c) {
     const f = c.f, ready = state.projects.filter((p) => p.status === 'ready');
@@ -894,40 +894,6 @@ export async function earnPage(page) {
         h('div', {}, h('button', { class: 'btn sm primary', onclick: () => submitOnCR(c) }, icon('external', 14), `Open this campaign on ${siteOf(c)}`))));
   }
 
-  function reviewTab() {
-    const r = review(d), day = today(); d.hours[day] ||= {};
-    const act = d.campaigns.filter((c) => c.chosen || d.posts.some((p) => p.campaignId === c.id));
-    if (!d.campaigns.length) return h('div', { class: 'empty' }, icon('clock', 26), h('h3', {}, 'Nothing to review yet'), h('p', { class: 'muted' }, 'Add campaigns, post clips, then paste your stats here.'));
-    const forC = h('select', {}, act.map((c) => h('option', { value: c.id }, c.f.name)));
-    const paste = h('textarea', { rows: 4, placeholder: 'Paste stats, one post per line: link and views (e.g. https://www.tiktok.com/@you/video/123  12.4k)' });
-    const addStats = h('button', { class: 'btn primary sm', onclick: async () => {
-      const rows = parseStats(paste.value); if (!rows.length) return toast('No lines with a link and a view count', 'error');
-      let n = 0, u = 0;
-      for (const x of rows) { const old = d.posts.find((p) => p.url === x.url); if (old) { old.views = x.views; old.updated = day; u++; } else { d.posts.push({ id: uid(), campaignId: forC.value, url: x.url, platform: x.platform, views: x.views, date: day, hour: new Date().getHours(), angle: '', hook: '' }); n++; } }
-      toast(`${n} new post${n === 1 ? '' : 's'}, ${u} updated`, 'ok'); await persist();
-    } }, 'Add stats');
-    const hoursRow = h('div', { class: 'earn-hours' }, act.map((c) => h('label', {}, h('span', {}, c.f.name), h('input', { type: 'number', step: '0.25', min: 0, value: d.hours[day][c.id] ?? '', placeholder: '0', onchange: async (e) => { d.hours[day][c.id] = +e.target.value || 0; await persist(); } }))));
-    const tot = r.byC.reduce((a, x) => a + x.usd, 0) * r.fx, hrs = r.byC.reduce((a, x) => a + x.hrs, 0);
-    const postRow = (p) => { const c = d.campaigns.find((x) => x.id === p.campaignId); return [
-      h('a', { href: p.url, target: '_blank', class: 'earn-link' }, (p.platform && PLAT[p.platform]) || 'Post'), c?.f.name || '—', fmtN(p.views), money(earned(p, c) * r.fx, r.cur),
-      h('select', { onchange: async (e) => { p.angle = e.target.value; await save(); } }, h('option', { value: '' }, 'Angle…'), Object.entries(ANGLES).map(([k, l]) => h('option', { value: k, selected: p.angle === k }, l))),
-      h('input', { type: 'text', value: p.hook || '', placeholder: 'Hook used', onchange: async (e) => { p.hook = e.target.value.trim(); await save(); } }),
-      h('input', { type: 'number', min: 0, max: 23, value: p.hour ?? '', title: 'Hour posted (SAST)', class: 'earn-hr', onchange: async (e) => { p.hour = e.target.value === '' ? null : clamp(+e.target.value, 0, 23); await save(); } }),
-      h('button', { class: 'btn xs ghost', title: 'Copy the link and open the campaign on Content Rewards', onclick: () => submitOnCR(c, p.url) }, 'Submit')]; };
-    return h('div', { class: 'earn-stack' },
-      card('Today', day, h('div', { class: 'muted small' }, 'Hours spent per campaign today'), hoursRow, h('div', { class: 'earn-row' }, h('span', { class: 'muted small' }, 'Stats are for'), forC), paste, h('div', {}, addStats)),
-      hrs ? h('div', { class: 'muted small' }, `${hrs.toFixed(1)} hours logged · ${money(tot / hrs, r.cur)} per hour`) : null,
-      r.zar ? null : h('div', { class: 'note warn' }, icon('info', 16), h('span', {}, 'Amounts are in dollars. Add your rand rate in Profile to see rand and use the kill rule.')),
-      card('By campaign', null, tbl(['Campaign', 'Posts', 'Views', 'Earned', 'Hours', 'Per hour', 'Days', 'Budget left', 'Verdict'], r.byC.map((x) => [x.c.f.name, String(x.ps.length), fmtN(x.views), money(x.usd * r.fx, r.cur), x.hrs.toFixed(1), x.perHour != null ? money(x.perHour, r.cur) : '—', String(x.daysOn), x.c.f.leftPct != null ? `${x.c.f.leftPct}%` : '—',
-        r.kill.includes(x) ? h('span', { class: 'earn-tag bad' }, 'Drop') : x.daysOn < 3 ? h('span', { class: 'muted' }, 'Too early') : h('span', { class: 'earn-tag good' }, 'Keep')]))),
-      card('What’s working', 'Average views per post', h('div', { class: 'earn-row top' },
-        tbl(['Angle', 'Posts', 'Avg views'], r.angles.map((x) => [ANGLES[x.k] || x.k, String(x.n), fmtN(x.avg)])),
-        tbl(['Hook', 'Posts', 'Avg views'], r.hooks.slice(0, 5).map((x) => [x.k, String(x.n), fmtN(x.avg)])))),
-      card('Tomorrow', null, h('ul', { class: 'earn-plan' }, r.plan.map((x) => h('li', {}, x)))),
-      d.posts.length ? card('Posts', 'Tag the angle and hook so the review can learn what works', h('div', { class: 'earn-scroll' }, tbl(['Post', 'Campaign', 'Views', 'Earned', 'Angle', 'Hook', 'Hour', ''], [...d.posts].reverse().map(postRow)))) : null,
-      h('div', { class: 'muted small' }, `Earnings are estimated from views × the campaign rate (with its min/max per clip), less the ${d.profile.fee}% Content Rewards creator fee. What Content Rewards pays is what counts.`));
-  }
-  const kpi = (l, v) => h('div', { class: 'yt-kpi' }, h('span', { class: 'lbl' }, l), h('strong', {}, v));
 
   function profile() {
     const p = d.profile;

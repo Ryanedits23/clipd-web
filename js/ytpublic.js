@@ -47,7 +47,7 @@ function parseFeed(xml) {
     const id = g(/<yt:videoId>([^<]+)<\/yt:videoId>/);
     const link = g(/<link rel="alternate" href="([^"]+)"/) || '';
     return {
-      id, title: ent(g(/<title>([^<]*)<\/title>/)), at: g(/<published>([^<]+)<\/published>/),
+      id, title: ent(g(/<title>([^<]*)<\/title>/)), desc: ent(g(/<media:description>([\s\S]*?)<\/media:description>/) || ''), at: g(/<published>([^<]+)<\/published>/),
       thumb: id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : null,
       short: /\/shorts\//.test(link), dur: null,
       views: +g(/<media:statistics views="(\d+)"/) || 0,

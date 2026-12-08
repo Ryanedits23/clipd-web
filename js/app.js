@@ -1,5 +1,5 @@
 import { h, $, $$, icon, toast, modal, ring, fmtTime, fmtDur, ago, uid, installPointerFX, reducedMotion } from './ui.js';
-import { state, loadAll, saveProject, deleteProject, getSettings, setSettings, netFetch, blobURL, saveTrack, deleteTrack, put } from './store.js';
+import { state, loadAll, saveProject, deleteProject, getSettings, setSettings, netFetch, blobURL, saveTrack, deleteTrack, put, profiles, saveProfiles, activeProfile, dbName } from './store.js';
 import { runPipeline, STAGES } from './pipeline.js';
 import { openEditor } from './editor.js';
 import { openExport, exportAll, watchExport, exportJob, clipFolder, folderLabel, CATEGORY_ROOT } from './exportui.js';
@@ -50,7 +50,7 @@ function shell() {
   $('#titlebar').replaceChildren(
     h('div', { class: 'brand' }, h('span', { class: 'logo', html: `<svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><g class="m-back"><rect x="10" y="12" width="26" height="40" rx="6" transform="rotate(-14 23 32)" fill="#3A2E7A"/></g><g class="m-mid"><rect x="19" y="10" width="26" height="42" rx="6" transform="rotate(-4 32 31)" fill="#6E4BFF"/></g><g class="m-front"><rect x="28" y="10" width="26" height="44" rx="6" transform="rotate(8 41 32)" fill="#B79CFF"/><path d="M37.5 25.5v13.5l11-6.4z" fill="#0A0A0B" transform="rotate(8 41 32)"/></g></svg>` }), h('b', {}, 'clipd')),
     nav,
-    h('div', { class: 'tb-right' }, updateButton(), qpill, h('button', { class: 'icon-btn', title: 'Settings', 'aria-label': 'Settings', onclick: settingsModal }, icon('settings'))));
+    h('div', { class: 'tb-right' }, updateButton(), qpill, profileButton(), h('button', { class: 'icon-btn', title: 'Settings', 'aria-label': 'Settings', onclick: settingsModal }, icon('settings'))));
   document.body.classList.add(`plat-${window.native?.platform || 'web'}`);
 }
 function navBtn(route, ic, label) {
@@ -58,6 +58,55 @@ function navBtn(route, ic, label) {
     if (route === 'clips') { const p = state.projects.find((x) => x.status === 'ready'); return p ? go('discovery', { id: p.id }) : toast('Analyse a video first'); }
     go(route);
   } }, icon(ic, 16), label);
+}
+
+/* ---------------- Profiles ---------------- */
+// Everyone on this device gets their own clipd: projects, clips, music, campaigns, stats, settings and keys
+const initial = (n) => (String(n || '?').trim()[0] || '?').toUpperCase();
+function profileButton() {
+  const me = activeProfile();
+  return h('button', { class: 'pf-btn', title: `Profile: ${me.name}`, 'aria-label': `Profile: ${me.name}. Switch profile`, onclick: profilesModal }, h('span', { class: 'pf-av' }, initial(me.name)));
+}
+function switchProfile(id) {
+  if (state.projects.some((p) => ['analysing', 'queued'].includes(p.status))) return toast('A video is still being processed — switch profiles when it’s done', 'error', 4500);
+  const p = profiles(); p.active = id; saveProfiles(p);
+  location.reload();
+}
+function profilesModal() {
+  const P = profiles(), me = activeProfile();
+  const name = h('input', { type: 'text', placeholder: 'Name, e.g. Sam', maxlength: 30, 'aria-label': 'New profile name', onkeydown: (e) => e.key === 'Enter' && create() });
+  function create() {
+    const n = name.value.trim(); if (!n) return name.focus();
+    if (P.list.some((x) => x.name.toLowerCase() === n.toLowerCase())) return toast('There’s already a profile with that name', 'error');
+    const id = uid().replace(/[^a-z0-9]/gi, '').slice(0, 12) || String(Date.now());
+    P.list.push({ id, name: n, createdAt: Date.now() }); saveProfiles(P);
+    switchProfile(id);
+  }
+  const row = (x) => {
+    const cur = x.id === me.id;
+    return h('div', { class: `pf-row${cur ? ' on' : ''}` },
+      h('span', { class: 'pf-av' }, initial(x.name)),
+      h('div', { class: 'grow' }, h('strong', {}, x.name), h('div', { class: 'muted small' }, cur ? 'Using now' : x.id === 'main' ? 'First profile on this device' : 'Own projects, clips, campaigns and settings')),
+      h('button', { class: 'icon-btn', title: 'Rename', 'aria-label': `Rename ${x.name}`, onclick: () => {
+        const inp = h('input', { type: 'text', value: x.name, maxlength: 30, 'aria-label': 'Profile name' });
+        const done = () => { const v = inp.value.trim(); if (!v) return false; if (P.list.some((y) => y !== x && y.name.toLowerCase() === v.toLowerCase())) { toast('There’s already a profile with that name', 'error'); return false; } x.name = v; saveProfiles(P); m.close(); if (cur) location.reload(); else profilesModal(); return true; };
+        inp.onkeydown = (e) => { if (e.key === 'Enter' && done()) r.close(); };
+        const r = modal('Rename profile', inp, [{ label: 'Cancel' }, { label: 'Save', primary: true, onClick: done }]);
+        setTimeout(() => inp.select(), 60);
+      } }, icon('edit', 15)),
+      !cur && x.id !== 'main' ? h('button', { class: 'icon-btn', title: 'Delete profile', 'aria-label': `Delete ${x.name}`, onclick: async () => {
+        if (!confirm(`Delete “${x.name}”? Their projects, clips, music, campaigns, stats and settings on this device are removed. Clips already saved to folders stay.`)) return;
+        await window.native?.removeProfile?.(x.id).catch(() => {});
+        await new Promise((res) => { const r = indexedDB.deleteDatabase(dbName(x.id)); r.onsuccess = r.onerror = r.onblocked = res; });
+        try { localStorage.removeItem(`clipos.settings.${x.id}`); } catch { /* fine */ }
+        P.list = P.list.filter((y) => y !== x); saveProfiles(P); m.close(); profilesModal(); toast('Profile deleted');
+      } }, icon('trash', 15)) : null,
+      cur ? h('span', { class: 'pf-tag' }, icon('check', 14)) : h('button', { class: 'btn sm', onclick: () => switchProfile(x.id) }, 'Switch'));
+  };
+  const m = modal('Profiles', h('div', { class: 'stack' },
+    h('p', { class: 'muted small' }, 'Each profile starts empty and keeps its own projects, clips, music, campaigns, stats, settings and API keys. Nothing is shared between them.'),
+    h('div', { class: 'pf-list' }, P.list.map(row)),
+    h('div', { class: 'field' }, h('label', {}, 'New profile'), h('div', { class: 'row gap-s' }, name, h('button', { class: 'btn primary', onclick: create }, icon('plus', 15), 'Create')))));
 }
 
 /* ---------------- Home ---------------- */

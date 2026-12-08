@@ -75,10 +75,27 @@ export async function loadChannel(acct) {
   return {
     at: Date.now(),
     channel: { id: ch.id, title: ch.snippet.title, thumb: ch.snippet.thumbnails?.default?.url, subs: +ch.statistics.subscriberCount, hiddenSubs: ch.statistics.hiddenSubscriberCount, views: +ch.statistics.viewCount, videos: +ch.statistics.videoCount, handle: ch.snippet.customUrl || null, since: ch.snippet.publishedAt },
-    videos: vids.map((v) => ({ id: v.id, title: v.snippet.title, at: v.snippet.publishedAt, thumb: v.snippet.thumbnails?.medium?.url || v.snippet.thumbnails?.default?.url, dur: isoSec(v.contentDetails.duration), views: +v.statistics.viewCount || 0, likes: +v.statistics.likeCount || 0, comments: +v.statistics.commentCount || 0, tags: (v.snippet.tags || []).slice(0, 12) })),
+    videos: vids.map((v) => ({ id: v.id, title: v.snippet.title, desc: v.snippet.description || '', at: v.snippet.publishedAt, thumb: v.snippet.thumbnails?.medium?.url || v.snippet.thumbnails?.default?.url, dur: isoSec(v.contentDetails.duration), views: +v.statistics.viewCount || 0, likes: +v.statistics.likeCount || 0, comments: +v.statistics.commentCount || 0, tags: (v.snippet.tags || []).slice(0, 12) })),
     daily: ok(daily), perVideo: ok(perVideo), traffic: ok(traffic), demo: ok(demo), geo: ok(geo), device: ok(device), subStatus: ok(subStatus), ctype: ok(ctype),
     analyticsError: daily.error || null,
   };
+}
+
+// Uploads only, for matching posts to campaigns: every connected channel, newest first (signed in: the latest 100
+// with descriptions; by @handle: the latest 15 from the public feed). Cheap: no analytics reports.
+export async function channelUploads() {
+  const out = [];
+  for (const acct of await channels()) {
+    try {
+      if (!acct.oauth) { const r = await yt().public(acct.handle); if (r.ok) out.push(...r.data.videos.map((v) => ({ ...v, channel: r.data.channel.title }))); continue; }
+      const ch = (await api(DATA + 'channels?part=snippet,contentDetails&mine=true')).items?.[0], uploads = ch?.contentDetails?.relatedPlaylists?.uploads;
+      if (!uploads) continue;
+      const ids = [];
+      for (let page = '', n = 0; n < 2; n++) { const r = await api(`${DATA}playlistItems?part=contentDetails&maxResults=50&playlistId=${uploads}${page ? `&pageToken=${page}` : ''}`); ids.push(...r.items.map((i) => i.contentDetails.videoId)); if (!(page = r.nextPageToken)) break; }
+      for (let i = 0; i < ids.length; i += 50) out.push(...(await api(`${DATA}videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(',')}`)).items.map((v) => ({ id: v.id, title: v.snippet.title, desc: v.snippet.description || '', tags: v.snippet.tags || [], at: v.snippet.publishedAt, dur: isoSec(v.contentDetails.duration), views: +v.statistics.viewCount || 0, channel: ch.snippet.title })));
+    } catch { /* one channel failing leaves the others */ }
+  }
+  const seen = new Set(); return out.filter((v) => v.id && !seen.has(v.id) && seen.add(v.id));
 }
 
 // One video in depth (signed-in channels): audience retention, where its views came from,

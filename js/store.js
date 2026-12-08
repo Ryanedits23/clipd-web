@@ -1,5 +1,15 @@
 // Persistence: IndexedDB for blobs (videos, audio, images) and records (projects, music).
-const DB = 'clipos', VER = 1;
+// Profiles: everyone on this device gets their own projects, clips, music, campaigns, stats and settings.
+// 'main' keeps the original storage, so nothing moves for whoever used clipd first.
+const PK = 'clipd.profiles';
+export function profiles() {
+  try { const p = JSON.parse(localStorage.getItem(PK) || 'null'); if (p?.list?.length) return p; } catch { /* first start */ }
+  return { active: 'main', list: [{ id: 'main', name: 'Me', createdAt: 0 }] };
+}
+export const saveProfiles = (p) => localStorage.setItem(PK, JSON.stringify(p));
+export const activeProfile = () => { const p = profiles(); return p.list.find((x) => x.id === p.active) || p.list[0]; };
+export const dbName = (id) => (id === 'main' ? 'clipos' : `clipos.${id}`);
+const DB = dbName(activeProfile().id), VER = 1;
 let dbp;
 function db() {
   return dbp ||= new Promise((res, rej) => {
@@ -46,12 +56,13 @@ export async function blobURL(key) {
 // Settings live in the main process (Electron) or localStorage (browser preview).
 export async function getSettings() {
   const def = { claudeKey: '', claudeModel: 'claude-opus-5-5', transcriptionKey: '', transcriptionEndpoint: 'https://api.openai.com/v1/audio/transcriptions', transcriptionModel: 'whisper-1', autoStyle: true, localTranscription: true, defaultAspect: '9:16', captionPreset: 'auto', autoSave: true, transcriptionQuality: 'accurate', speechLanguage: 'auto', speakerDetect: true };
-  const s = window.native ? await window.native.getSettings() : JSON.parse(localStorage.getItem('clipos.settings') || '{}');
+  const sk = activeProfile().id === 'main' ? 'clipos.settings' : `clipos.settings.${activeProfile().id}`;
+  const s = window.native ? await window.native.getSettings() : JSON.parse(localStorage.getItem(sk) || '{}');
   return { ...def, ...s };
 }
 export async function setSettings(s) {
   if (window.native) await window.native.setSettings(s);
-  else localStorage.setItem('clipos.settings', JSON.stringify(s));
+  else localStorage.setItem(activeProfile().id === 'main' ? 'clipos.settings' : `clipos.settings.${activeProfile().id}`, JSON.stringify(s));
 }
 
 // Network bridge: routes through main process in Electron (no CORS, host allow-list).
@@ -89,6 +100,8 @@ export const subscribe = (fn) => (subs.add(fn), () => subs.delete(fn));
 export const emit = () => subs.forEach((f) => f(state));
 
 export async function loadAll() {
+  const me = activeProfile();
+  try { await window.native?.setProfile?.({ id: me.id, name: me.name }); } catch { /* older bridge: one profile */ }
   state.settings = await getSettings();
   state.projects = (await all('projects')).sort((a, b) => b.updatedAt - a.updatedAt);
   // clips made before logos were per-video: tag each edit with the video it came from

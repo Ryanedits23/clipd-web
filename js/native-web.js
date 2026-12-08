@@ -45,7 +45,8 @@
   }
 
   // ---- settings: this browser's storage ----
-  const SK = 'clipd.web.settings';
+  let SK = 'clipd.web.settings';
+  const skOf = (id) => (id === 'main' ? 'clipd.web.settings' : `clipd.web.settings.${id}`);
   async function getSettings() { try { return JSON.parse(localStorage.getItem(SK) || '{}'); } catch { return {}; } }
   async function setSettings(s) { try { localStorage.setItem(SK, JSON.stringify(s || {})); } catch { /* private mode */ } }
 
@@ -170,6 +171,8 @@
       },
     },
     getSettings, setSettings,
+    setProfile: async (p) => { SK = skOf(String(p?.id || 'main')); return true; },
+    removeProfile: async (id) => { if (!id || id === 'main' || skOf(id) === SK) return false; try { localStorage.removeItem(skOf(id)); } catch { /* private mode */ } return true; },
     saveFile: async (name, data) => { const url = keep(name, data); await download(url); return url; },
     openExternal: external,
     clipsBase: async () => 'Downloads',
