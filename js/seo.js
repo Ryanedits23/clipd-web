@@ -182,3 +182,21 @@ export async function seoForClips(clips, { project, tr, settings }, onLog) {
 
 export const seoTitle = (c) => c.seo?.title || c.title;
 export const seoText = (c) => [seoTitle(c), c.seo?.description, (c.seo?.picked || []).join(' ')].filter(Boolean).join('\n\n');
+
+// Every clip gets its own title, so exports never share a file name or a post title.
+// A clash takes the clip's next unused alternative title; failing that, it is numbered.
+const titleKey = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export function uniqueTitles(clips) {
+  const used = new Set(); let changed = 0;
+  for (const c of clips || []) {
+    const cur = seoTitle(c), k = titleKey(cur);
+    if (!k) continue;
+    if (!used.has(k)) { used.add(k); continue; }
+    const alt = (c.seo?.alts || []).find((a) => a && !used.has(titleKey(a)));
+    let t = alt;
+    if (!t) { const stem = cur.replace(/\s+[—–-]\s+Part \d+$/, '').slice(0, 58).trim(); let n = 2; do t = `${stem} — Part ${n++}`; while (used.has(titleKey(t))); }
+    used.add(titleKey(t)); changed++;
+    if (c.seo) { c.seo.alts = (c.seo.alts || []).filter((a) => a !== t); c.seo.title = t; } else c.title = t;
+  }
+  return changed;
+}

@@ -286,6 +286,8 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
     if (comp) { comp.versions = [{ id: uid(), label: 'AI edit', at: Date.now(), edit: structuredClone(comp.edit) }]; clips.unshift(comp); }
   }
   check();
+  // every clip leaves with its own title (hook versions included) so exports never clash
+  try { (await import('./seo.js')).uniqueTitles(clips); } catch { /* titles stay as written */ }
   project.clips = clips;
   project.status = 'ready';
   project.transcriptSource = tr?.source || null;

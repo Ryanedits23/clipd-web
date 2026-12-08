@@ -3,7 +3,7 @@ import { blobURL, saveFile, state, saveProject } from './store.js';
 import { h, icon, modal, toast } from './ui.js';
 import { ASPECTS } from './autoedit.js';
 import { loadAnalysis } from './pipeline.js';
-import { seoTitle, seoText } from './seo.js';
+import { seoTitle, seoText, uniqueTitles } from './seo.js';
 const fileSafe = (t) => t.replace(/[“”"]/g, '').replace(/[<>:/\\|?*\x00-\x1f#]+/g, '').replace(/[—–]/g, '-').replace(/…/g, '').replace(/\s+/g, ' ').trim().slice(0, 64).replace(/[. ]+$/, '') || 'clip';
 
 // Where a project's clips are filed: Clips for <channel>/<video>  or  Clips for <video>
@@ -36,6 +36,7 @@ export function exportAll(project, { auto = false } = {}) {
     const an = await loadAnalysis(project.id);
     const url = await blobURL(project.mediaKey);
     const folder = clipFolder(project);
+    if (uniqueTitles(project.clips)) await saveProject(project);
     const clips = [...project.clips].sort((a, b) => b.scores.total - a.scores.total);
     try {
       // Rendering is real time, so several clips are recorded at once
@@ -87,6 +88,7 @@ export function exportAll(project, { auto = false } = {}) {
 }
 
 export async function openExport(project, clip) {
+  if (uniqueTitles(project.clips)) await saveProject(project);
   const an = await loadAnalysis(project.id);
   const url = await blobURL(project.mediaKey);
   const edit = structuredClone(clip.edit);
