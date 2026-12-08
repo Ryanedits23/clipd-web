@@ -186,7 +186,8 @@ function defaultSetup() {
 // Autopilot: the setup that suits short-form best — vertical, 20–50s clips cut question → answer, captions, music,
 // 3 versions of each with different question hooks, titles and hashtags, saved to your clips folder
 const VIRAL_SETUP = { mix: true, platform: 'tiktok', content: 'auto', count: 'auto', length: 'auto', editFormat: 'simple', captionPreset: 'auto', music: true, sfx: true, speakerCamera: true, seo: true, titleHook: true, progress: true, variations: '3', autoSave: true, simpleV: 1 };
-const autopilot = () => state.settings.autopilot !== false;
+// Setup always comes first unless Autopilot was switched on by hand (1.7.0: it used to be on by default)
+const autopilot = () => state.settings.autopilot === true && state.settings.autopilotOptIn === true;
 // ---- Live clipping ----
 // clipd watches your recordings folder while you stream. With your recorder splitting the recording into
 // short parts, each finished part goes straight through Autopilot, so clips arrive while you're still live.
@@ -245,7 +246,7 @@ function liveCard() {
   return el;
 }
 function autopilotSwitch() {
-  return h('label', { class: 'switch-row autopilot' }, h('input', { type: 'checkbox', checked: autopilot(), onchange: async (e) => { state.settings.autopilot = e.target.checked; await setSettings(state.settings); toast(e.target.checked ? 'Autopilot on — videos go straight to viral clips' : 'Autopilot off — you’ll choose the setup each time', 'ok', 2500); } }), h('span', { class: 'switch' }),
+  return h('label', { class: 'switch-row autopilot' }, h('input', { type: 'checkbox', checked: autopilot(), onchange: async (e) => { state.settings.autopilot = e.target.checked; state.settings.autopilotOptIn = e.target.checked; await setSettings(state.settings); toast(e.target.checked ? 'Autopilot on — videos go straight to viral clips' : 'Autopilot off — you’ll choose the setup each time', 'ok', 2500); } }), h('span', { class: 'switch' }),
     h('div', { class: 'grow' }, h('div', {}, h('b', {}, 'Autopilot')), h('div', { class: 'muted small' }, 'Skips setup: finds every moment strong enough to go viral (no set number), cuts each as question → answer with captions and music, mixes caption styles, makes 3 versions with different hooks, and saves them'),
       h('input', { class: 'ap-focus', type: 'text', value: state.settings.autopilotFocus || '', placeholder: 'Focus (optional) — e.g. only the parts about trading', 'aria-label': 'Focus', onclick: (e) => e.preventDefault(), onchange: async (e) => { state.settings.autopilotFocus = e.target.value.trim(); await setSettings(state.settings); } })));
 }

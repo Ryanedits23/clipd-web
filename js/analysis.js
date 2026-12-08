@@ -1220,12 +1220,14 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
     const keep = out.filter((c) => c.scores.total >= 60 && (G.id !== 'finance' || (c.scores.value ?? 50) >= 45));
     out.splice(0, out.length, ...(keep.length >= 3 || (G.id === 'finance' && keep.length) ? keep : out.sort((a, b) => b.scores.total - a.scores.total).slice(0, 3)));
   }
+  for (const m of out) tidyBounds(m, tr, duration, L === LENGTHS.auto ? 90 : (lenFor(m.type, L).max || 90));
   const usedT = new Set();
   return out.map(({ used, obj, words, ...m }) => {
     // story structure: intro (hook) → middle (build-up) → ending (payoff), kept with the clip
     const a = m.arc || storyArc(m.start, m.end, m.peak, bd.ix);
     const story = { intro: [m.start, m.start + Math.min(3, (m.peak - m.start) * 0.5)], payoff: m.peak, end: m.end, score: Math.round(a.score * 100) };
-    const reasons = [...(m.reasons || [])];
+    const reasons = (m.reasons || []).filter((r) => !(m.tidied && /mid-sentence/.test(r)));
+    if (m.tidied) reasons.push('Edges tidied: opens on the start of a sentence and ends on a complete one.');
     if (m.shape === 'qa') reasons.unshift(`Opens on a question${m.question ? ` — “${m.question.slice(0, 70)}${m.question.length > 70 ? '…' : ''}”` : ''} — and ends ${m.complete ? 'as the answer finishes' : 'on the last full sentence of the answer'}.`);
     else if (a.score >= 0.7) reasons.push('Opens on a hook and ends right after the payoff.');
     if (m.scores.total < 60) reasons.push('Below the usual 60 bar — kept because it is one of this video’s strongest moments.');
@@ -1235,6 +1237,37 @@ export function detectMoments({ A, D, V, tr, duration, llmMoments = [], max: max
     const dup = [...(words || [])].sort().slice(0, 4).join('-');
     return { ...m, arc: undefined, story, reasons, category: categorize(m), title: titleFor(m, tr, usedT), hookAt: clamp(hookAt, m.start, m.end), payoffAt: clamp(payoffAt, m.start, m.end), dupKey: dup ? `${m.type}:${dup}` : `${m.type}:${Math.round(m.start)}`, genre: G.id };
   });
+}
+
+// Final tidy-up of a clip's edges from the word timings: open on the start of a sentence (not mid-thought),
+// finish the sentence that's being said at the end, and cut dead air before the first / after the last word
+// on spoken clips. Moves are small (a few seconds) and never push a clip past its length limit.
+const SENT_END = /[.!?…]["”']?$/;
+export function tidyBounds(m, tr, duration, maxLen = 90) {
+  const ws = tr?.words; if (!ws?.length) return m;
+  const isStart = (i) => i === 0 || SENT_END.test(ws[i - 1].w) || ws[i].t0 - ws[i - 1].t1 >= 0.45;
+  const isEnd = (i) => i === ws.length - 1 || SENT_END.test(ws[i].w) || ws[i + 1].t0 - ws[i].t1 >= 0.45;
+  let i0 = ws.findIndex((w) => w.t1 > m.start + 0.05);
+  let i1 = -1; for (let i = ws.length - 1; i >= 0; i--) if (ws[i].t0 < m.end - 0.05) { i1 = i; break; }
+  if (i0 < 0 || i1 < i0) return m;
+  const before = [m.start, m.end];
+  // start: back to the sentence start (up to 4 s), otherwise forward to the next one (up to 2.5 s)
+  if (!isStart(i0) || ws[i0].t0 < m.start - 0.05) {
+    let j = i0; while (j > 0 && !isStart(j) && ws[i0].t0 - ws[j - 1].t0 <= 4) j--;
+    if (isStart(j) && m.end - (ws[j].t0 - 0.12) <= maxLen) i0 = j;
+    else { let k = i0; while (k < i1 && !isStart(k) && ws[k].t0 - ws[i0].t0 <= 2.5) k++; if (isStart(k) && k < i1) i0 = k; }
+    m.start = Math.max(0, ws[i0].t0 - 0.12);
+  } else if (ws[i0].t0 - m.start > 0.6) m.start = Math.max(0, ws[i0].t0 - 0.15); // dead air before the first word
+  // end: finish the sentence being said (up to 4 s more)
+  if (!isEnd(i1)) {
+    let j = i1; while (j < ws.length - 1 && !isEnd(j) && ws[j + 1].t1 - ws[i1].t1 <= 4) j++;
+    if (isEnd(j) && ws[j].t1 + 0.3 - m.start <= maxLen) { i1 = j; m.end = Math.min(duration, ws[j].t1 + 0.3); }
+  }
+  // spoken clips end with the last word; funny / reaction / hype keep their tail for the laugh or reaction
+  if (['insight', 'story', 'hottake', 'emotional'].includes(m.type) && m.end - ws[i1].t1 > 0.8) m.end = Math.min(duration, ws[i1].t1 + 0.4);
+  if (m.peak != null) m.peak = clamp(m.peak, m.start, m.end);
+  if (Math.abs(before[0] - m.start) > 0.05 || Math.abs(before[1] - m.end) > 0.05) m.tidied = true;
+  return m;
 }
 
 // content words spoken inside a clip (for duplicate detection)
