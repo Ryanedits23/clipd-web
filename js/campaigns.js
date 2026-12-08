@@ -1,4 +1,4 @@
-// Earn: a helper for Content Rewards (contentrewards.com, formerly on Whop; paid per 1,000 views). Scores pasted campaigns, plans clips
+// Earn: a helper for Content Rewards (contentrewards.com) and clipping campaigns on Whop (paid per 1,000 views). Scores pasted campaigns, plans clips
 // from videos analysed in clipd, builds a rules checklist and reviews daily stats.
 // Nothing is invented: a rule or number that isn't in the pasted campaign text shows as "Check the campaign page".
 import { h, icon, toast, uid, clamp, modal } from './ui.js';
@@ -176,6 +176,57 @@ export async function crDiscover(kind = 'clipping') {
   return out;
 }
 
+/* ---------------- Whop (whop.com) ----------------
+   Content Rewards posts every new campaign in its public hub on Whop (whop.com/contentrewards), and clipping
+   agencies run their own campaigns on Whop pages. Public pages only (Whop's robots.txt allows them). Joining,
+   submitting and payouts happen on Whop with your own login, which clipd never asks for. */
+const WHOP = 'https://whop.com';
+export const isWhop = (s) => { try { const u = new URL(String(s).trim()); return u.protocol === 'https:' && /^(www\.)?whop\.com$/.test(u.hostname); } catch { return false; } };
+// drops referral codes (?a=…) and tracking, so nobody else is credited when you join
+export const whopClean = (s) => { const u = new URL(String(s).trim()); u.hostname = 'whop.com'; u.search = ''; u.hash = ''; return u.href; };
+async function whopHtml(url) {
+  const r = await netFetch(url, { headers: { accept: 'text/html' } });
+  if (!r.ok) throw new Error(r.status === 404 ? 'That Whop page wasn’t found' : `Whop didn’t answer (${r.status || 'offline'})`);
+  return r.text();
+}
+const PAY_RX = /\$\s?[\d.,]+\s*(?:usd\s*)?(?:\/|per)\s*(?:1[,.]?000|1\s?k)\b|\bcpm\b/i;
+// The hub's feed: only posts by Content Rewards' own account (@contentrewardsbot) — anyone else's posts are skipped
+export function whopHubParse(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html'), out = [];
+  for (const a of doc.querySelectorAll('a[href*="contentrewards.com/c/campaigns/"]')) {
+    const id = crId(a.getAttribute('href')); if (!id || out.some((x) => x.id === id)) continue;
+    let p = a.parentElement, post = null;
+    for (let k = 0; p && k < 16; k++, p = p.parentElement) {
+      const hs = p.querySelectorAll('h1');
+      if (hs.length > 1) break; // reached a container holding several posts
+      if (hs.length === 1 && /@contentrewardsbot\b/.test(p.textContent)) { post = p; break; }
+    }
+    if (post) out.push({ id, name: post.querySelector('h1').textContent.trim() || null, url: `${CR}/c/campaigns/${id}`, via: 'whop' });
+  }
+  return out;
+}
+export const whopDiscover = async () => whopHubParse(await whopHtml(`${WHOP}/contentrewards/`));
+// A campaign link on Whop: one that points to a Content Rewards campaign is read from Content Rewards;
+// otherwise the post on the page that states the pay is read like a paste (nothing is filled in that it doesn't say)
+export async function whopImport(link) {
+  if (!isWhop(link)) throw new Error('Not a Whop link');
+  const url = whopClean(link);
+  if (/^https:\/\/whop\.com\/(contentrewards|join-content-rewards-hub)\/?$/.test(url)) throw new Error('That’s the Content Rewards hub on Whop — press “Browse live campaigns” to see its new campaigns');
+  const doc = new DOMParser().parseFromString(await whopHtml(url), 'text/html');
+  const ids = [...new Set([...doc.querySelectorAll('a[href*="contentrewards.com/c/campaigns/"]')].map((a) => crId(a.getAttribute('href'))).filter(Boolean))];
+  if (ids.length === 1) return { cr: await crImport(`${CR}/c/campaigns/${ids[0]}`) };
+  doc.querySelectorAll('script,style,noscript,svg,template').forEach((n) => n.remove());
+  const page = (doc.querySelector('meta[property="og:title"]')?.getAttribute('content') || doc.title || '').replace(/\s*\|\s*Whop\s*$/i, '').trim() || 'Whop campaign';
+  const lines = (n) => [...n.querySelectorAll(':scope > h1, :scope > h2, :scope > h3, :scope > p, :scope > ul > li, :scope > ol > li')].map((p) => p.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const post = [...doc.querySelectorAll('div')].find((n) => n.querySelector(':scope > p') && PAY_RX.test(lines(n).join('\n')));
+  if (!post) throw new Error('clipd couldn’t find a campaign with a pay rate on that Whop page — open it, copy the campaign text and paste it below');
+  const ls = lines(post), head = ls[0].replace(/[^\p{L}\p{N}$&'’.,:\-+ ]/gu, '').replace(/\s+/g, ' ').trim();
+  const name = head && head.length <= 70 && !PAY_RX.test(head) && !/^budget\b/i.test(head) ? head.replace(/\b([A-Z]{2,})\b/g, (w) => w[0] + w.slice(1).toLowerCase()) : page;
+  const raw = ls.join('\n'), f = parseCampaign(raw, { name });
+  f.org = page;
+  return { whop: { url, raw, f } };
+}
+
 /* ---------------- scoring ---------------- */
 async function sourceQuality(c) {
   const p = c.projectId && state.projects.find((x) => x.id === c.projectId && x.status === 'ready');
@@ -318,7 +369,7 @@ function earned(post, c) {
   let v = (post.views / 1000) * c.f.rate;
   if (c.f.maxPay) v = Math.min(v, c.f.maxPay);
   if (c.f.minPay && v < c.f.minPay) v = 0;
-  return v * (1 - (data?.profile?.fee ?? 10) / 100);
+  return c.whopUrl && !c.crId ? v : v * (1 - (data?.profile?.fee ?? 10) / 100); // a Whop agency's own fee isn't known: estimated before fees
 }
 function review(d) {
   const zar = +d.profile.zar || null, cur = zar ? 'R' : '$', fx = zar || 1;
@@ -373,7 +424,17 @@ export async function submitOnCR(c, link) {
   if (link) { try { await navigator.clipboard.writeText(link); } catch { /* clipboard blocked: the link is still on screen */ } }
   const url = c?.url || `${CR}/c/discover`;
   if (window.native?.openContentRewards) await window.native.openContentRewards(url); else window.open(url, '_blank');
-  toast(link ? 'Post link copied — on the campaign page, press Submit and paste it' : 'Opening Content Rewards', 'ok', 6000);
+  toast(link ? 'Post link copied — on the campaign page, press Submit and paste it' : `Opening ${isWhop(url) ? 'Whop' : 'Content Rewards'}`, 'ok', 6000);
+}
+// where a campaign lives, for button labels
+export const siteOf = (c) => (c?.whopUrl && !c.crId ? 'Whop' : 'Content Rewards');
+function upsertWhop(d, r) {
+  let c = d.campaigns.find((x) => x.whopUrl === r.url);
+  if (!c) { c = { id: uid(), whopUrl: r.url, createdAt: Date.now(), budgetLog: [] }; d.campaigns.push(c); }
+  Object.assign(c, { url: r.url, raw: r.raw, base: r.f, fetchedAt: Date.now() });
+  recompute(c);
+  if (r.f.leftPct != null) (c.budgetLog ||= []).push([Date.now(), r.f.leftPct]);
+  return c;
 }
 // Rules you add after joining a campaign are read like a paste and merged in; fields you corrected by hand are kept
 function withExtra(base, extra) {
@@ -427,7 +488,7 @@ export async function earnPage(page) {
     const cur = d.campaigns.find((c) => c.id === sel);
     const back = (to, label) => h('button', { class: 'earn-back', onclick: () => go(to) }, icon('back', 15), label);
     const head = tab === 'home'
-      ? h('div', { class: 'earn-head' }, h('div', {}, h('h1', {}, 'Earn'), h('div', { class: 'muted small' }, 'Paste a Content Rewards campaign link — clipd reads the whole campaign and tells you if it’s worth it.')),
+      ? h('div', { class: 'earn-head' }, h('div', {}, h('h1', {}, 'Earn'), h('div', { class: 'muted small' }, 'Paste a Content Rewards or Whop campaign link — clipd reads the whole campaign and tells you if it’s worth it.')),
         h('div', { class: 'row gap-s' }, h('button', { class: 'btn sm ghost', onclick: () => go('stats') }, icon('sliders', 15), 'Stats'), h('button', { class: 'icon-btn', title: 'Settings', 'aria-label': 'Earn settings', onclick: () => go('settings') }, icon('settings', 17))))
       : h('div', { class: 'earn-head' }, back(['plan', 'check'].includes(tab) && cur ? 'detail' : 'home', ['plan', 'check'].includes(tab) && cur ? cur.f.name : 'All campaigns'),
         h('h1', {}, { stats: 'Stats', settings: 'Settings', plan: 'Clip ideas', check: 'Check a post', detail: '' }[tab] || ''));
@@ -452,13 +513,14 @@ export async function earnPage(page) {
     try {
       let c;
       if (crId(v)) c = upsertCR(d, await crImport(v));
+      else if (isWhop(v)) { const r = await whopImport(v); c = r.cr ? upsertCR(d, r.cr) : upsertWhop(d, r.whop); }
       else if (v.length >= 20) { const f = parseCampaign(v, {}); c = d.campaigns.find((x) => x.f.name.toLowerCase() === f.name.toLowerCase()); if (c) { c.raw = v; c.base = f; recompute(c); } else { c = { id: uid(), raw: v, base: f, f, createdAt: Date.now(), budgetLog: f.leftPct != null ? [[Date.now(), f.leftPct]] : [] }; d.campaigns.push(c); } }
-      else throw new Error('That isn’t a Content Rewards campaign link — it looks like contentrewards.com/c/campaigns/…');
+      else throw new Error('That isn’t a campaign link — use a contentrewards.com/c/campaigns/… or whop.com link');
       quals.set(c.id, await sourceQuality(c)); await save(); go('detail', c.id);
     } catch (e) { toast(e.message, 'error', 6000); btn?.classList.remove('loading'); }
   }
   function home() {
-    const link = h('input', { type: 'url', class: 'earn-link-in', placeholder: 'https://contentrewards.com/c/campaigns/…', 'aria-label': 'Campaign link', onkeydown: (e) => { if (e.key === 'Enter') analyse(link.value, go1); } });
+    const link = h('input', { type: 'url', class: 'earn-link-in', placeholder: 'Content Rewards or Whop campaign link', 'aria-label': 'Campaign link', onkeydown: (e) => { if (e.key === 'Enter') analyse(link.value, go1); } });
     const go1 = h('button', { class: 'btn primary', onclick: () => analyse(link.value, go1) }, icon('sparkle', 15), 'Analyse');
     const text = h('textarea', { rows: 5, placeholder: 'No link? Paste everything from the campaign page here instead' });
     const alt = h('details', { class: 'earn-alt' }, h('summary', { class: 'muted small' }, 'No link? Paste the campaign text'), text, h('div', {}, h('button', { class: 'btn sm ghost', onclick: (e) => analyse(text.value, e.currentTarget) }, 'Analyse text')));
@@ -468,7 +530,7 @@ export async function earnPage(page) {
       return h('button', { class: 'earn-tile', onclick: () => go('detail', c.id) },
         f.banner ? h('img', { class: 'earn-tile-img', src: f.banner, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : null,
         h('div', { class: 'earn-tile-b' },
-          h('div', { class: 'earn-tile-top' }, h('span', { class: 'muted small ellipsis' }, f.org || (c.crId ? 'Content Rewards' : 'Pasted campaign')), c.joined ? h('span', { class: 'earn-tag good' }, 'Joined') : null),
+          h('div', { class: 'earn-tile-top' }, h('span', { class: 'muted small ellipsis' }, f.org || (c.crId ? 'Content Rewards' : c.whopUrl ? 'Whop' : 'Pasted campaign')), c.joined ? h('span', { class: 'earn-tag good' }, 'Joined') : null),
           h('div', { class: 'earn-tile-name' }, f.name),
           h('div', { class: 'earn-tile-chips' },
             h('span', { class: 'earn-chip pay' }, f.rate != null ? `${money(f.rate)}/1K` : f.type === 'pool' ? 'Pool' : 'Rate: check'),
@@ -480,7 +542,7 @@ export async function earnPage(page) {
     const usd = d.posts.reduce((a, p) => a + earned(p, d.campaigns.find((c) => c.id === p.campaignId)), 0);
     return h('div', { class: 'earn-stack' },
       h('div', { class: 'earn-hero' }, h('div', { class: 'earn-hero-row' }, link, go1), alt,
-        h('div', { class: 'row gap-s' }, h('button', { class: 'btn xs ghost', onclick: browse }, icon('search', 13), 'Browse live campaigns'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR(null) }, icon('external', 13), 'Open Content Rewards'))),
+        h('div', { class: 'row gap-s' }, h('button', { class: 'btn xs ghost', onclick: browse }, icon('search', 13), 'Browse live campaigns'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR(null) }, icon('external', 13), 'Open Content Rewards'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR({ url: `${WHOP}/contentrewards/` }) }, icon('external', 13), 'Open Whop'))),
       list.length ? h('div', { class: 'earn-mini' }, [['Joined', `${list.filter((x) => x.c.joined).length} of ${list.length}`], ['Budget left', money(list.reduce((a, x) => a + (leftOf(x.c.f) || 0), 0))], ['Earned (est.)', money(usd)]].map(([k, v]) => h('div', {}, h('span', { class: 'muted small' }, k), h('strong', {}, v)))) : null,
       list.length ? h('div', { class: 'earn-tiles' }, list.map(tile))
         : h('div', { class: 'empty' }, icon('bolt', 26), h('h3', {}, 'No campaigns yet'), h('p', { class: 'muted' }, 'Paste a campaign link above to see everything about it.')));
@@ -522,7 +584,7 @@ export async function earnPage(page) {
             h('span', { class: 'earn-chip' }, f.type === 'pool' ? 'Pool' : f.type && f.type !== 'cpm' ? f.type : 'Paid per 1K views'),
             f.apply ? h('span', { class: 'earn-chip bad' }, 'Must apply') : null, c.joined ? h('span', { class: 'earn-chip good' }, 'Joined') : null),
           h('div', { class: 'row gap-s wrap' },
-            h('button', { class: 'btn primary sm', onclick: () => submitOnCR(c) }, icon('external', 14), c.joined ? 'Open on Content Rewards' : 'Join on Content Rewards'),
+            h('button', { class: 'btn primary sm', onclick: () => submitOnCR(c) }, icon('external', 14), `${c.joined ? 'Open' : 'Join'} on ${siteOf(c)}`),
             c.joined ? null : h('button', { class: 'btn ghost sm', onclick: async () => { c.joined = true; await persist(); toast(`Joined ${f.name}`, 'ok', 2500); } }, 'I’ve joined'),
             h('button', { class: 'btn ghost sm', onclick: () => go('plan', c.id) }, icon('wand', 14), 'Clip ideas'),
             h('button', { class: 'btn ghost sm', onclick: () => go('check', c.id) }, icon('check', 14), 'Check a post')))),
@@ -533,7 +595,7 @@ export async function earnPage(page) {
         fact('Budget', f.budget != null ? money(f.budget) : CHECK), fact('Paid so far', f.paid != null ? money(f.paid) : '—'), fact('Left', f.leftPct != null ? `${f.leftPct}%${left != null ? ` · ${money(left)}` : ''}` : '—'),
         fact('Clippers', f.clippers != null ? fmtN(f.clippers) : '—'), fact('Total views', f.views != null ? fmtN(f.views) : '—'), fact('Approved clips', f.approved != null ? fmtN(f.approved) : '—')),
       f.leftPct != null ? h('div', { class: 'earn-tile-bar big' }, h('i', { style: { width: `${f.leftPct}%` } })) : null,
-      card('Pay', f.type === 'pool' ? 'Paid from a shared pool — check the campaign page for how it’s split' : `Per 1,000 views, before the ${d.profile.fee}% creator fee`,
+      card('Pay', f.type === 'pool' ? 'Paid from a shared pool — check the campaign page for how it’s split' : c.whopUrl && !c.crId ? 'Per 1,000 views, as the campaign states — any fees: check the campaign page' : `Per 1,000 views, before the ${d.profile.fee}% creator fee`,
         pay.length ? tbl(['Platform', 'Per 1K views', 'Min per clip', 'Max per clip'], pay.map((p) => [PLAT[p.platform] || (p.platform === 'all' ? 'All' : p.platform), money(p.rate), p.min != null ? money(p.min) : '—', p.max != null ? money(p.max) : '—'])) : h('div', { class: 'muted small' }, CHECK),
         f.payTerms.length ? h('div', { class: 'muted small' }, f.payTerms.join(' ')) : null),
       card('The brief', 'Word for word from the campaign', f.desc || c.raw ? h('div', { class: 'earn-brief' }, f.desc || c.raw) : h('div', { class: 'muted small' }, CHECK),
@@ -558,11 +620,13 @@ export async function earnPage(page) {
           h('button', { class: 'btn sm ghost', onclick: () => editCampaign(c) }, 'Edit details'))),
       c.joined ? h('section', { class: 'earn-card earn-leave' },
         h('div', { class: 'earn-leave-b' },
-          h('div', {}, h('h3', {}, 'Leave this campaign'), h('div', { class: 'muted small' }, c.crId
+          h('div', {}, h('h3', {}, 'Leave this campaign'), h('div', { class: 'muted small' }, c.whopUrl && !c.crId
+            ? 'Leave it on its Whop page, then mark it here. What happens to clips you’ve already submitted: check the campaign page.'
+            : c.crId
             ? 'Press Leave on the campaign page in Content Rewards — clipd updates here as soon as you do. What happens to clips you’ve already submitted: check the campaign page.'
             : 'This one isn’t linked to its Content Rewards page, so find it there, press Leave, then mark it here. What happens to clips you’ve already submitted: check the campaign page.')),
           h('div', { class: 'row gap-s' },
-            h('button', { class: 'btn sm danger-ghost', onclick: () => submitOnCR(c) }, icon('external', 14), 'Leave on Content Rewards'),
+            h('button', { class: 'btn sm danger-ghost', onclick: () => submitOnCR(c) }, icon('external', 14), `Leave on ${siteOf(c)}`),
             h('button', { class: 'btn sm ghost', onclick: async () => { c.joined = false; await persist(); toast(`Left ${f.name}`, undefined, 2500); } }, 'Mark as left')))) : null,
       myPosts.length ? card('Your results', null, h('div', { class: 'earn-facts' }, fact('Posts', String(myPosts.length)), fact('Views', fmtN(myViews)), fact('Earned (est.)', money(myUsd)))) : null,
       h('div', { class: 'row gap-s' },
@@ -713,13 +777,13 @@ export async function earnPage(page) {
     paint();
     return h('div', { class: 'earn-stack' }, picker(list),
       card('Before you submit', `${f.name} — run this on every clip`, h('div', { class: 'earn-row' }, cap, len), h('ul', { class: 'earn-cks' }, rows), h('div', { class: 'earn-row' }, status, h('button', { class: 'btn sm ghost', onclick: () => { c.checks = {}; cap.value = ''; len.value = ''; paint(); save(); } }, 'Next clip'))),
-      card('Submitting on Content Rewards', null, h('ol', { class: 'earn-steps' },
+      card(`Submitting on ${siteOf(c)}`, null, h('ol', { class: 'earn-steps' },
         h('li', {}, 'Post the clip publicly on an allowed platform, with the caption and disclosure label (the Post button on each clip does this).'),
         h('li', {}, 'Copy the post’s link — or paste it into the Post window, which saves it to Daily review.'),
-        h('li', {}, 'Open the campaign on Content Rewards, join it if you haven’t, press Submit and paste the link.'),
-        h('li', {}, 'Keep the post up and public while it’s reviewed and paid. Content Rewards pays per-1k-view clips in rounds: 7 days of earning, then a 3-day hold, then to your balance — withdraw through Whop.'),
+        h('li', {}, `Open the campaign on ${siteOf(c)}, join it if you haven’t, submit the link the way the campaign asks.`),
+        h('li', {}, siteOf(c) === 'Whop' ? `Keep the post up and public while it’s reviewed and paid. How and when this campaign pays: ${f.payTerms.length ? 'see “Payment terms” on the campaign' : CHECK}.` : 'Keep the post up and public while it’s reviewed and paid. Content Rewards pays per-1k-view clips in rounds: 7 days of earning, then a 3-day hold, then to your balance — withdraw through Whop.'),
         h('li', { class: 'muted' }, `This campaign’s own review and verification terms: ${f.payTerms.length || f.verify.length ? 'see “Payment terms” and “View verification” on the campaign (click it in Campaigns)' : CHECK}.`)),
-        h('div', {}, h('button', { class: 'btn sm primary', onclick: () => submitOnCR(c) }, icon('external', 14), 'Open this campaign on Content Rewards'))));
+        h('div', {}, h('button', { class: 'btn sm primary', onclick: () => submitOnCR(c) }, icon('external', 14), `Open this campaign on ${siteOf(c)}`))));
   }
 
   function reviewTab() {
@@ -778,6 +842,7 @@ export async function earnPage(page) {
     if (!todo.length) return;
     let list = [];
     for (const k of ['', 'clipping']) { try { list.push(...await crDiscover(k)); } catch { /* offline: try again later */ } }
+    try { list.push(...await whopDiscover()); } catch { /* offline: try again later */ }
     if (!list.length) return;
     const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
     for (const c of todo) {
@@ -794,29 +859,33 @@ export async function earnPage(page) {
   }
   async function refreshAll(btn, force) {
     await linkShots();
-    const due = d.campaigns.filter((c) => c.crId && (force || Date.now() - (c.fetchedAt || 0) > 3600e3));
+    const due = d.campaigns.filter((c) => (c.crId || c.whopUrl) && (force || Date.now() - (c.fetchedAt || 0) > 3600e3));
     if (!due.length) return;
     btn?.classList.add('loading');
     let n = 0;
-    for (const c of due) { try { upsertCR(d, await crImport(c.url || c.crId && `${CR}/c/campaigns/${c.crId}`)); n++; } catch (e) { if (force) toast(`${c.f.name}: ${e.message}`, 'error', 5000); } }
+    for (const c of due) { try { if (c.crId) upsertCR(d, await crImport(c.url || `${CR}/c/campaigns/${c.crId}`)); else { const r = await whopImport(c.whopUrl); if (r.cr) { c.crId = r.cr.id; upsertCR(d, r.cr); } else upsertWhop(d, r.whop); } n++; } catch (e) { if (force) toast(`${c.f.name}: ${e.message}`, 'error', 5000); } }
     await save(); btn?.classList.remove('loading');
     if (force) toast(`${n} campaign${n === 1 ? '' : 's'} refreshed`, 'ok');
     if (['home', 'detail', 'stats'].includes(tab) && wrap.isConnected) draw();
   }
   async function browse() {
-    const body = h('div', { class: 'earn-browse' }, h('div', { class: 'muted small' }, 'Loading live campaigns from Content Rewards…'));
+    const body = h('div', { class: 'earn-browse' }, h('div', { class: 'muted small' }, 'Loading live campaigns from Content Rewards and Whop…'));
     modal('Live campaigns', body, [{ label: 'Close' }], { onClose: () => draw() }).el.querySelector('.modal').classList.add('earn-wide');
     let list;
-    try { list = (await crDiscover('clipping')).slice(0, 40); } catch (e) { body.replaceChildren(h('div', { class: 'note warn' }, icon('info', 16), h('span', {}, e.message))); return; }
+    const [cr, wh] = await Promise.allSettled([crDiscover('clipping'), whopDiscover()]);
+    if (cr.status === 'rejected' && wh.status === 'rejected') { body.replaceChildren(h('div', { class: 'note warn' }, icon('info', 16), h('span', {}, cr.reason?.message || 'Couldn’t load live campaigns'))); return; }
+    list = [];
+    for (const x of [...(wh.value || []), ...(cr.value || [])]) { const o = list.find((y) => y.id === x.id); if (o) o.name ||= x.name; else list.push({ ...x }); } // Whop's hub posts the newest first
+    list = list.slice(0, 40);
     if (!list.length) { body.replaceChildren(h('div', { class: 'muted small' }, 'No live campaigns found.')); return; }
     const rows = list.map((x) => {
       const cells = { score: h('td', {}, '…'), rate: h('td', {}, '…'), left: h('td', {}, '…'), cl: h('td', {}, '…'), pl: h('td', {}, '…'), act: h('td', {}) };
       const nm = h('button', { class: 'earn-link', onclick: () => submitOnCR({ url: x.url }) }, x.name || 'Campaign');
-      const tr = h('tr', {}, cells.score, h('td', {}, nm), cells.rate, cells.left, cells.cl, cells.pl, cells.act);
+      const tr = h('tr', {}, cells.score, h('td', {}, nm, x.via === 'whop' ? h('span', { class: 'earn-tag', title: 'Just posted in the Content Rewards hub on Whop' }, 'New') : null), cells.rate, cells.left, cells.cl, cells.pl, cells.act);
       return { x, tr, cells, nm };
     });
     const tbody = h('tbody', {}, rows.map((r) => r.tr));
-    body.replaceChildren(h('div', { class: 'muted small' }, 'Scored for your profile from each campaign’s public page. Add the ones you like; rules shown only after joining stay “Check the campaign page”.'),
+    body.replaceChildren(h('div', { class: 'muted small' }, 'Live campaigns from Content Rewards and its Whop hub, scored for your profile from each campaign’s public page. Add the ones you like; rules shown only after joining stay “Check the campaign page”.'),
       h('div', { class: 'earn-scroll' }, h('table', { class: 'earn-tbl' }, h('thead', {}, h('tr', {}, ['Score', 'Campaign', 'Pay / 1k', 'Budget left', 'Clippers', 'Platforms', ''].map((t) => h('th', {}, t)))), tbody)));
     let i = 0;
     const work = async () => {

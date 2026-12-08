@@ -17,9 +17,15 @@
   const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:)/i;
   // hosts without the relay (GitHub Pages) say so in a meta tag; those pages then ask for a paste instead
   const RELAY_ON = document.querySelector('meta[name="clipd-relay"]')?.content !== 'off';
+  // on claude.ai the page can't reach other sites; files are saved through Claude's download prompt
+  const ON_CLAUDE = document.querySelector('meta[name="clipd-host"]')?.content === 'claude';
+  const OFFLINE = 'The Claude web version can’t connect to outside services — use the desktop or phone app for this';
+  let dlNs;
+  const downloads = () => (dlNs ??= (window.claude?.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null)));
   const relay = (url) => `/api/relay?url=${encodeURIComponent(url)}`;
   const NO_RELAY = 'This page can’t be read from the web version';
   async function http({ url, method = 'GET', headers = {}, body, bodyType }) {
+    if (ON_CLAUDE) throw new Error(OFFLINE);
     const u = new URL(url);
     let data = body;
     if (bodyType === 'form') { data = new FormData(); for (const [k, v] of body) { if (v && v.__blob) data.append(k, new Blob([v.data], { type: v.type || 'application/octet-stream' }), v.name || 'file'); else data.append(k, String(v)); } }
@@ -35,7 +41,7 @@
     const custom = s.transcriptionEndpoint ? (() => { try { return new URL(s.transcriptionEndpoint).host; } catch { return null; } })() : null;
     if (u.protocol !== 'https:' || !(DIRECT.has(u.host) || RELAY.test(u.hostname) || u.host === custom)) return { ok: false, status: 0, error: `Host not allowed: ${u.host}` };
     try { const r = await http(req); return { ok: r.ok, status: r.status, text: r.text }; }
-    catch (e) { return { ok: false, status: 0, error: /fetch|network|load/i.test(String(e?.message)) ? `Couldn’t reach ${u.host} — check your internet connection` : String(e?.message || e) }; }
+    catch (e) { return { ok: false, status: 0, error: e?.message === OFFLINE ? OFFLINE : /fetch|network|load/i.test(String(e?.message)) ? `Couldn’t reach ${u.host} — check your internet connection` : String(e?.message || e) }; }
   }
 
   // ---- settings: this browser's storage ----
@@ -53,7 +59,25 @@
     if (files.size > 40) { const [old] = files.keys(); URL.revokeObjectURL(old); files.delete(old); }
     return url;
   }
-  function download(url) { const a = document.createElement('a'); a.href = url; a.download = files.get(url)?.name || 'clip'; document.body.append(a); a.click(); a.remove(); }
+  // claude.ai: one prompt at a time, so saves wait their turn (exporting several clips at once)
+  let queue = Promise.resolve();
+  function saveOnClaude(f) {
+    const run = async () => {
+      const d = await downloads();
+      if (!d) throw new Error('Saving files isn’t available in this view — open clipd in a browser');
+      for (let i = 0; ; i++) {
+        try { await d.save({ filename: f.name, data: f }); return true; }
+        catch (e) {
+          if (e?.code === 'declined') return false;
+          if (e?.code === 'rate_limited' && i < 40) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+          if (e?.code === 'host_unavailable') throw new Error('This Claude app can’t save files — open clipd in a browser or on a computer');
+          throw new Error(e?.message || 'Couldn’t save the file');
+        }
+      }
+    };
+    const p = queue.then(run, run); queue = p.catch(() => {}); return p;
+  }
+  function download(url) { if (ON_CLAUDE) { const f = files.get(url); return f ? saveOnClaude(f) : Promise.resolve(false); } const a = document.createElement('a'); a.href = url; a.download = files.get(url)?.name || 'clip'; document.body.append(a); a.click(); a.remove(); }
   async function share(url, text) {
     const f = files.get(url);
     if (f && navigator.canShare?.({ files: [f] })) {
@@ -64,7 +88,7 @@
         if (e?.name === 'NotAllowedError') return tapToShare(go, () => download(url)); // the render outlasted the tap
       }
     }
-    if (f) download(url);
+    if (f) await download(url);
     return false;
   }
   // browsers only open the share sheet straight after a tap, so a long render asks for one more
@@ -82,14 +106,18 @@
       document.body.append(bar); requestAnimationFrame(() => bar.classList.add('in')); bar.querySelector('[data-k=share]').focus();
     });
   }
-  const external = (url) => { if (/^https:\/\//.test(String(url))) window.open(String(url), '_blank', 'noopener'); };
+  const external = (url) => {
+    if (!/^https:\/\//.test(String(url))) return;
+    if (!ON_CLAUDE) return window.open(String(url), '_blank', 'noopener');
+    const a = document.createElement('a'); a.href = String(url); a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove(); // claude.ai opens plain links outside the page
+  };
 
   // ---- reading campaign rules from a link ----
   async function readRules(url) {
     let u; try { u = new URL(String(url || '').trim()); } catch { return { ok: false, error: 'That isn’t a link — it should start with https://' }; }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, error: 'Only web links (https://…) can be read' };
     if (PRIVATE_HOST.test(u.hostname)) return { ok: false, error: 'That link points to a private network' };
-    if (!RELAY_ON) return { ok: false, error: 'The web version can’t open links — open the rules, copy them and paste them below' };
+    if (!RELAY_ON) return { ok: false, error: ON_CLAUDE ? 'The Claude web version can’t open links — open the rules, copy them and paste them below' : 'The web version can’t open links — open the rules, copy them and paste them below' };
     try {
       const doc = u.hostname === 'docs.google.com' && u.pathname.match(/^\/document\/(?:u\/\d+\/)?d\/([\w-]{20,})/);
       if (doc) {
@@ -138,17 +166,17 @@
       api: async () => ({ ok: false, status: 0, error: 'Not signed in' }),
       public: async (input) => {
         try { return { ok: true, data: await window.__ytpublic.exports.loadPublic(input, async (url) => { const r = await http({ url }); return { ok: r.ok, status: r.status, text: async () => r.text }; }) }; }
-        catch (e) { return { ok: false, error: e?.message === NO_RELAY ? 'Channel stats need the desktop or phone app' : String(e?.message || e) }; }
+        catch (e) { return { ok: false, error: e?.message === NO_RELAY || e?.message === OFFLINE ? 'Channel stats need the desktop or phone app' : String(e?.message || e) }; }
       },
     },
     getSettings, setSettings,
-    saveFile: async (name, data) => { const url = keep(name, data); download(url); return url; },
+    saveFile: async (name, data) => { const url = keep(name, data); await download(url); return url; },
     openExternal: external,
     clipsBase: async () => 'Downloads',
-    writeClip: async (_folder, name, data) => { const url = keep(name, data); if (!/\.txt$/i.test(name)) download(url); return url; }, // the caption .txt stays in the app: one download per clip
+    writeClip: async (_folder, name, data) => { const url = keep(name, data); if (!/\.txt$/i.test(name)) await download(url); return url; }, // the caption .txt stays in the app: one download per clip
     openClips: () => null,
-    showClip: async (url) => { if (files.has(url)) download(url); },
-    ...(phone() ? { shareClip: (url, text) => share(url, text) } : {}),
+    showClip: async (url) => { if (files.has(url)) await download(url); },
+    ...(phone() && !ON_CLAUDE ? { shareClip: (url, text) => share(url, text) } : {}),
     openContentRewards: (url) => { let u; try { u = new URL(String(url || 'https://contentrewards.com/c/discover')); } catch { return false; } if (u.protocol !== 'https:' || !/(^|\.)(contentrewards\.com|whop\.com)$/.test(u.hostname)) return false; external(u.href); return true; },
     readRules,
     setBusy: async (on, label, keepAwake) => { window.__clipdBusy = !!on; return setBusy(on, label, keepAwake); },
@@ -157,5 +185,5 @@
   };
 
   // offline and Add to Home Screen
-  if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  if (!ON_CLAUDE && 'serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();
