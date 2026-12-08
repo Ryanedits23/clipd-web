@@ -93,9 +93,14 @@ async function pollStudio() {
   if (!wait.length) return;
   polling = true; lastPoll = Date.now();
   try {
-    const r = await api(`https://www.googleapis.com/youtube/v3/videos?part=status&id=${wait.map((p) => encodeURIComponent(p.ytId)).join(',')}`);
-    if (!r?.ok) return;
-    for (const v of r.data?.items || []) {
+    // grouped by the channel each was uploaded to (each signed-in channel has its own access)
+    const items = [];
+    for (const acc of new Set(wait.map((p) => p.ytAccount || ''))) {
+      const ids = wait.filter((p) => (p.ytAccount || '') === acc).map((p) => encodeURIComponent(p.ytId)).join(',');
+      const r = await api(`https://www.googleapis.com/youtube/v3/videos?part=status&id=${ids}`, acc || undefined);
+      if (r?.ok) items.push(...(r.data?.items || []));
+    }
+    for (const v of items) {
       if (v.status?.privacyStatus !== 'public') continue;
       const p = wait.find((x) => x.ytId === v.id); if (!p) continue;
       p.awaitPublic = false; p.liveAt = Date.now();

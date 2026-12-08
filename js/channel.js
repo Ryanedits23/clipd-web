@@ -17,8 +17,10 @@ async function channels() {
     list = old ? [{ id: keyOf(old), handle: old }] : [];
     if (old) { const c = await get('kv', CACHE).catch(() => null); if (c) await put('kv', cacheKey(keyOf(old)), c); await put('kv', LIST, list); }
   }
-  if ((await yt().status()).connected && !list.some((a) => a.id === 'google')) list = [{ id: 'google', oauth: true }, ...list];
-  return list;
+  // every channel signed in with Google comes first; a channel added by @handle that is also signed in shows once
+  const st = await yt().status().catch(() => ({}));
+  const g = st.connected ? (st.accounts?.length ? st.accounts : [{ ch: null }]).map((a) => ({ id: a.ch ? `g:${a.ch}` : 'google', oauth: true, ch: a.ch, title: a.title, thumb: a.thumb, canUpload: a.canUpload ?? st.canUpload })) : [];
+  return [...g, ...list.filter((a) => !g.some((x) => x.ch && x.ch === a.cid))];
 }
 // every channel you added on the Channel page (for the Post button's channel picker)
 export const channelList = () => channels();
@@ -32,8 +34,9 @@ const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) =>
 // ISO 8601 duration → seconds
 const isoSec = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || '') || []; return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0); };
 
-async function api(url) {
-  const r = await yt().api(url);
+let curCh = null; // the signed-in channel the page is showing
+async function api(url, ch = curCh) {
+  const r = await yt().api(url, ch || undefined);
   if (!r.ok) throw new Error(r.error || 'YouTube request failed');
   return r.data;
 }
@@ -47,6 +50,7 @@ export async function loadChannel(acct) {
     if (!r.ok) throw new Error(r.error);
     return r.data;
   }
+  curCh = acct.ch || null;
   const ch = (await api(DATA + 'channels?part=snippet,statistics,contentDetails&mine=true')).items?.[0];
   if (!ch) throw new Error('This Google account has no YouTube channel');
   const uploads = ch.contentDetails?.relatedPlaylists?.uploads;
@@ -90,11 +94,12 @@ export async function channelUploads() {
   for (const acct of await channels()) {
     try {
       if (!acct.oauth) { const r = await yt().public(acct.handle); if (r.ok) out.push(...r.data.videos.map((v) => ({ ...v, channel: r.data.channel.title }))); continue; }
-      const ch = (await api(DATA + 'channels?part=snippet,contentDetails&mine=true')).items?.[0], uploads = ch?.contentDetails?.relatedPlaylists?.uploads;
+      const A = (u) => api(u, acct.ch);
+      const ch = (await A(DATA + 'channels?part=snippet,contentDetails&mine=true')).items?.[0], uploads = ch?.contentDetails?.relatedPlaylists?.uploads;
       if (!uploads) continue;
       const ids = [];
-      for (let page = '', n = 0; n < 2; n++) { const r = await api(`${DATA}playlistItems?part=contentDetails&maxResults=50&playlistId=${uploads}${page ? `&pageToken=${page}` : ''}`); ids.push(...r.items.map((i) => i.contentDetails.videoId)); if (!(page = r.nextPageToken)) break; }
-      for (let i = 0; i < ids.length; i += 50) out.push(...(await api(`${DATA}videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(',')}`)).items.map((v) => ({ id: v.id, title: v.snippet.title, desc: v.snippet.description || '', tags: v.snippet.tags || [], at: v.snippet.publishedAt, dur: isoSec(v.contentDetails.duration), views: +v.statistics.viewCount || 0, channel: ch.snippet.title })));
+      for (let page = '', n = 0; n < 2; n++) { const r = await A(`${DATA}playlistItems?part=contentDetails&maxResults=50&playlistId=${uploads}${page ? `&pageToken=${page}` : ''}`); ids.push(...r.items.map((i) => i.contentDetails.videoId)); if (!(page = r.nextPageToken)) break; }
+      for (let i = 0; i < ids.length; i += 50) out.push(...(await A(`${DATA}videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(',')}`)).items.map((v) => ({ id: v.id, title: v.snippet.title, desc: v.snippet.description || '', tags: v.snippet.tags || [], at: v.snippet.publishedAt, dur: isoSec(v.contentDetails.duration), views: +v.statistics.viewCount || 0, channel: ch.snippet.title })));
     } catch { /* one channel failing leaves the others */ }
   }
   const seen = new Set(); return out.filter((v) => v.id && !seen.has(v.id) && seen.add(v.id));
@@ -223,6 +228,7 @@ export async function channelPage(page) {
   if (!list.length) return connectView(wrap, { onDone: reload });
   const activeId = await get('kv', ACTIVE).catch(() => null);
   const acct = list.find((a) => a.id === activeId) || list[0];
+  curCh = acct.ch || null;
   let data = await get('kv', cacheKey(acct.id)).catch(() => null);
   const switcher = () => h('div', { class: 'yt-switch', role: 'tablist', 'aria-label': 'Your channels' },
     ...list.map((a) => h('button', { class: `yt-chip ${a.id === acct.id ? 'on' : ''}`, role: 'tab', 'aria-selected': String(a.id === acct.id), title: a.oauth ? 'Signed in with Google' : a.handle,
@@ -244,7 +250,7 @@ export async function channelPage(page) {
     btn?.classList.remove('loading');
   }
   async function disconnect() {
-    if (acct.oauth) await yt().disconnect();
+    if (acct.oauth) await yt().disconnect(acct.ch || undefined);
     await del('kv', cacheKey(acct.id)).catch(() => {});
     await saveList(list.filter((a) => a.id !== acct.id)); await del('kv', ACTIVE).catch(() => {});
     toast(`${acct.title || 'Channel'} removed`, 'ok'); reload();
@@ -283,13 +289,25 @@ function connectView(wrap, { onDone, onCancel, adding = false } = {}) {
     go.classList.add('loading'); go.lastChild.textContent = 'Waiting for Google…'; cancel.hidden = false;
     const r = await yt().connect(id.value, secret.value);
     go.classList.remove('loading'); go.lastChild.textContent = 'Sign in with Google'; cancel.hidden = true;
-    if (r.ok) { await put('kv', ACTIVE, 'google'); toast('Channel connected', 'ok'); onDone(); } else err.textContent = r.error;
+    if (r.ok) { await put('kv', ACTIVE, r.ch ? `g:${r.ch}` : 'google'); toast(`${r.title || 'Channel'} connected`, 'ok'); onDone(); } else err.textContent = r.error;
   }
+  // already set up once: another channel is just another Google sign-in (pick the account or brand channel there)
+  const quick = h('div', { class: 'yt-quick', hidden: true },
+    h('button', { class: 'btn primary', onclick: async (e) => {
+      const b = e.currentTarget; b.classList.add('loading'); b.lastChild.textContent = 'Waiting for Google…'; qerr.textContent = '';
+      const r = await yt().connect('', '');
+      b.classList.remove('loading'); b.lastChild.textContent = 'Sign in another Google channel';
+      if (r.ok) { await put('kv', ACTIVE, r.ch ? `g:${r.ch}` : 'google'); toast(`${r.title || 'Channel'} connected — clipd can upload to it`, 'ok'); onDone(); } else qerr.textContent = r.error;
+    } }, icon('youtube', 16), 'Sign in another Google channel'),
+    h('p', { class: 'muted small' }, 'Pick the channel on Google’s page. Each signed-in channel can get uploads straight from clipd.'));
+  const qerr = h('p', { class: 'yt-err', role: 'alert' }); quick.append(qerr);
+  if (adding) yt().status().then((st) => { if (st?.clientId) quick.hidden = false; }).catch(() => {});
   wrap.replaceChildren(
     h('div', { class: 'yt-simple' },
       h('div', { class: 'yt-hero-ic' }, icon('youtube', 22)),
       h('h1', {}, adding ? 'Add another channel' : 'Connect your YouTube channel'),
       h('p', { class: 'muted' }, 'Type your channel’s @handle — the name under your channel title on YouTube. No password needed: clipd reads your public numbers and works out growth ideas from your own videos.'),
+      quick,
       h('div', { class: 'yt-handle-row' }, handle, showBtn), herr,
       onCancel ? h('button', { class: 'btn ghost sm', onclick: onCancel }, 'Cancel') : null),
     h('details', { class: 'yt-adv' },

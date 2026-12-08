@@ -33,7 +33,7 @@ export const postCaption = (clip, camp) => {
   return `${clean(seoTitle(clip))} ${requiredBits(camp.f).join(' ')}`.replace(/\s+/g, ' ').trim();
 };
 // Upload to YouTube, log the post in Earn and start its submit window (the countdown starts once the video is public)
-export async function uploadToYouTube(project, clip, { camp = null, privacy = 'public', title, caption, file, onP, onStage } = {}) {
+export async function uploadToYouTube(project, clip, { camp = null, privacy = 'public', title, caption, file, onP, onStage, account } = {}) {
   const yt = window.native?.yt;
   if (!yt) throw new Error('YouTube upload needs the desktop app');
   const f = file || await renderClipFile(project, clip, onP);
@@ -43,11 +43,11 @@ export async function uploadToYouTube(project, clip, { camp = null, privacy = 'p
   const desc = /#shorts/i.test(text) ? text : `${text}\n#Shorts`;
   // 'studio': upload private with everything filled in, then you press Publish in YouTube Studio
   const studio = privacy === 'studio';
-  const r = await yt.upload({ file: f, title: (title || clean(seoTitle(clip))).slice(0, 100), description: desc, tags, privacy: studio ? 'private' : privacy });
+  const r = await yt.upload({ file: f, title: (title || clean(seoTitle(clip))).slice(0, 100), description: desc, tags, privacy: studio ? 'private' : privacy, ...(account ? { account } : {}) });
   if (!r.ok) throw Object.assign(new Error(r.error), { quota: /upload limit/i.test(r.error || '') });
   const url = `https://youtube.com/shorts/${r.id}`;
   const post = await savePost({ campaignId: camp?.id, url, hook: clean(clip.edit?.title?.text || clip.llm?.hook || clip.title), angle: angleOf(clip), clipId: clip.id });
-  Object.assign(post, { ytId: r.id, ytTitle: (title || clean(seoTitle(clip))).slice(0, 100), fromClipd: true, viaStudio: studio });
+  Object.assign(post, { ytId: r.id, ytTitle: (title || clean(seoTitle(clip))).slice(0, 100), fromClipd: true, viaStudio: studio, ytAccount: r.account || account || null });
   const live = !studio && (r.privacy || privacy) === 'public';
   if (camp) await startWindow(post, { live, title: post.ytTitle, campName: camp.f.name, studio });
   if (studio) window.native?.openExternal?.(`https://studio.youtube.com/video/${r.id}/edit`);
@@ -66,8 +66,8 @@ export async function quickPost(project, clip, btn) {
   const d = await earnData();
   if (!d.campaigns.length) return openPost(project, clip);
   const { channelList } = await import('./channel.js');
-  const chans = (await channelList().catch(() => [])).filter((a) => !a.oauth || (st.connected && st.canUpload))
-    .map((a) => ({ id: a.id, oauth: !!a.oauth, cid: a.cid, title: a.oauth ? 'Your Google channel' : a.title || a.handle, sub: a.oauth ? 'Uploads for you · you press Publish' : a.handle, thumb: a.thumb }));
+  const chans = (await channelList().catch(() => [])).filter((a) => !a.oauth || (yt?.upload && (a.canUpload ?? st.canUpload)))
+    .map((a) => ({ id: a.id, oauth: !!a.oauth, ch: a.ch, cid: a.cid, title: a.title || (a.oauth ? 'Your Google channel' : a.handle), sub: a.oauth ? 'clipd uploads it · you press Publish' : `${a.handle} · you upload it`, thumb: a.thumb }));
   if (!chans.length) { toast('Add your channel on the Channel page first — clipd watches it to catch your Short', 'info', 7000); return openPost(project, clip); }
   let camp = d.campaigns.find((c) => c.chosen) || (d.campaigns.length === 1 ? d.campaigns[0] : null);
   let chan = chans.find((c) => c.id === localStorage.getItem('clipd.postChan')) || chans[0];
@@ -96,8 +96,8 @@ async function postTo(project, clip, btn, chan, camp) {
   btn?.classList.add('loading');
   try {
     if (chan.oauth) {
-      await uploadToYouTube(project, clip, { camp, privacy: 'studio', onP: (p) => say(`${Math.round(p * 100)}%`), onStage: () => say('Uploading') });
-      toast(`Opened YouTube Studio — press Publish there. clipd then copies the link and opens ${camp.f.name}`, 'ok', 8000);
+      await uploadToYouTube(project, clip, { camp, privacy: 'studio', account: chan.ch || undefined, onP: (p) => say(`${Math.round(p * 100)}%`), onStage: () => say('Uploading') });
+      toast(`Uploaded to ${chan.title} — press Publish in YouTube Studio. clipd then copies the link and opens ${camp.f.name}`, 'ok', 8000);
     } else {
       const f = await renderClipFile(project, clip, (p) => say(`${Math.round(p * 100)}%`));
       const cap = postCaption(clip, camp);
