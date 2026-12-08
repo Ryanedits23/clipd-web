@@ -20,15 +20,15 @@ export async function learnCard(posts, { onSync, cls = 'earn-card' } = {}) {
         h('span', {}, 'Use for new clips')) : null);
     if (!m?.ready) {
       const have = m?.n || 0;
-      card.replaceChildren(head, h('p', { class: 'muted small learn-empty' },
+      card.replaceChildren(...[head, h('p', { class: 'muted small learn-empty' },
         `${have} of ${MIN_POSTS} posts so far. Once ${MIN_POSTS} clips made in clipd have been up for 2 days, clipd compares their views and starts ranking new clips by what your viewers actually watch.`),
-        onSync ? h('button', { class: 'btn xs ghost', onclick: onSync }, icon('youtube', 13), 'Check views now') : null);
+        onSync ? h('button', { class: 'btn xs ghost', onclick: onSync }, icon('youtube', 13), 'Check views now') : null].filter(Boolean));
       return;
     }
-    card.replaceChildren(head,
+    card.replaceChildren(...[head,
       h('ul', { class: 'learn-list' }, m.insights.map((i) => h('li', { class: `learn-${i.tone}` }, h('span', { class: 'learn-dot' }), i.text))),
       m.top.length ? h('div', { class: 'learn-top' }, h('span', { class: 'muted small' }, 'Top clips'),
-        m.top.map((t) => h('a', { class: 'learn-top-r', href: t.url, target: '_blank' }, h('span', { class: 'ellipsis' }, t.title), h('span', { class: 'muted small' }, `${TYPES[t.type]?.label || ''}`), h('strong', {}, fmt(t.views))))) : null);
+        m.top.map((t) => h('a', { class: 'learn-top-r', href: t.url, target: '_blank' }, h('span', { class: 'ellipsis' }, t.title), h('span', { class: 'muted small' }, `${TYPES[t.type]?.label || ''}`), h('strong', {}, fmt(t.views))))) : null].filter(Boolean));
   };
   draw();
   return card;

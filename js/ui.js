@@ -2,6 +2,16 @@
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
+// Empty slots (null / undefined / false) are skipped when content is put on the page, so a missing optional
+// part never shows up as the word "null" on screen.
+for (const proto of typeof Element === 'undefined' ? [] : [Element.prototype, DocumentFragment.prototype]) {
+  for (const m of ['append', 'prepend', 'replaceChildren']) {
+    const orig = proto[m];
+    if (!orig || orig.__clean) continue;
+    const clean = function (...a) { return orig.apply(this, a.filter((x) => x != null && x !== false)); };
+    clean.__clean = true; proto[m] = clean;
+  }
+}
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {

@@ -1108,3 +1108,4 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .cc-t { font-weight: 600; font-size: 13.5px; }
 .cc-row select { max-width: 280px; }
 @media (max-width: 640px) { .cc-row { flex-wrap: wrap; } .cc-row select { max-width: none; width: 100%; } }
+.yt-card.cc-one { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; text-align: left; } .cc-one > .grow { flex: 1 1 320px; display: flex; flex-direction: column; align-items: flex-start; } .cc-one h3 { margin: 0 0 4px; } .cc-one p { margin: 0; } .cc-one select { min-width: 260px; }

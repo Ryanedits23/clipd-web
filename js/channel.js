@@ -235,7 +235,7 @@ export async function channelPage(page) {
       onclick: async () => { if (a.id !== acct.id) { await put('kv', ACTIVE, a.id); reload(); } } },
       a.thumb ? h('img', { src: a.thumb, alt: '' }) : h('span', { class: 'yt-chip-dot' }), h('span', {}, a.title || (a.oauth ? 'Google account' : a.handle)))),
     h('button', { class: 'yt-chip add', onclick: () => connectView(wrap, { onDone: reload, onCancel: render, adding: true }) }, icon('plus', 14), 'Add channel'));
-  const render = () => wrap.replaceChildren(switcher(), ...(data ? statsView(data, { refresh, disconnect, oauth: acct.oauth }) : []).filter(Boolean));
+  const render = () => wrap.replaceChildren(switcher(), ...(data ? statsView(data, { refresh, disconnect, oauth: acct.oauth, acctId: acct.id }) : []).filter(Boolean));
   async function refresh(btn) {
     btn?.classList.add('loading');
     try {
@@ -324,7 +324,7 @@ function connectView(wrap, { onDone, onCancel, adding = false } = {}) {
   setTimeout(() => handle.focus(), 50);
 }
 
-function statsView(d, { refresh, disconnect, oauth }) {
+function statsView(d, { refresh, disconnect, oauth, acctId }) {
   const c = d.channel, pub = d.mode === 'public', V = d.videos;
   const pv = new Map((d.perVideo || []).map((r) => [r.video, r]));
   const st = { range: 28, metric: 'views', sort: 'views', all: false };
@@ -432,6 +432,23 @@ function statsView(d, { refresh, disconnect, oauth }) {
       list.length > 12 ? h('button', { class: 'btn ghost sm yt-more', onclick: () => { st.all = !st.all; draw(); } }, st.all ? 'Show fewer' : `Show all ${list.length}`) : null);
   }
 
+  // which campaign this channel is for (the same setting as Earn › Stats › Channels)
+  const campSlot = h('div', { class: 'learn-slot' });
+  import('./campaigns.js').then(async (C) => {
+    const e = await C.earnData();
+    if (!e.campaigns.length) return campSlot.replaceChildren(h('section', { class: 'yt-card cc-one' }, h('div', { class: 'grow' }, h('h3', {}, 'Campaign for this channel'), h('p', { class: 'muted small' }, 'Add a campaign on the Earn page, then dedicate this channel to it — every Short here is registered under it.'))));
+    const count = (cid) => e.posts.filter((p) => p.ytChKey === acctId && p.campaignId === cid).length;
+    const note = h('p', { class: 'muted small' });
+    const say = () => { const cid = e.chanCamp?.[acctId]; note.textContent = cid ? `Every Short on this channel is registered under this campaign and counts as submitted · ${count(cid)} so far` : 'Not tied to a campaign — Shorts are matched by each campaign’s hashtags'; };
+    const sel = h('select', { class: 'earn-pick', 'aria-label': 'Campaign for this channel', onchange: async (ev) => {
+      const c = e.campaigns.find((x) => x.id === ev.target.value);
+      const n = await C.setChannelCampaign(acctId, c?.id || null);
+      toast(c ? `This channel is now for ${c.f.name}${n ? ` · ${n} Short${n > 1 ? 's' : ''} registered` : ''}` : 'This channel isn’t tied to a campaign any more', 'ok', 4000);
+      say();
+    } }, h('option', { value: '' }, 'Any campaign (match by hashtags)'), e.campaigns.map((c) => h('option', { value: c.id, selected: c.id === e.chanCamp?.[acctId] }, c.f.name)));
+    say();
+    campSlot.replaceChildren(h('section', { class: 'yt-card cc-one' }, h('div', { class: 'grow' }, h('h3', {}, 'Campaign for this channel'), note), sel));
+  }).catch(() => {});
   // what clipd learned from your posted clips' views (made once; draw() re-uses it)
   const learnSlot = h('div', { class: 'learn-slot' });
   Promise.all([import('./learnui.js'), import('./campaigns.js')]).then(async ([L, C]) => learnSlot.replaceChildren(await L.learnCard((await C.earnData()).posts, { cls: 'yt-card' }))).catch(() => {});
@@ -441,7 +458,7 @@ function statsView(d, { refresh, disconnect, oauth }) {
       ...headerAndKpis(), trend(),
       pub ? h('p', { class: 'yt-note' }, icon('info', 14), 'Public stats from your channel page. Watch time, retention, audience and traffic sources need Google sign-in: Add channel → Advanced.') : null,
       d.analyticsError ? h('p', { class: 'yt-note' }, icon('info', 14), `Detailed analytics aren’t available (${d.analyticsError}). Make sure the YouTube Analytics API is enabled in your Google Cloud project.`) : null,
-      learnSlot,
+      campSlot, learnSlot,
       h('section', { class: 'yt-card' }, h('h3', {}, 'Ways to grow'), h('p', { class: 'muted small' }, 'Worked out from your own videos — patterns to test, not guarantees.'),
         h('ul', { class: 'yt-ideas' }, ...ideas.map((i) => h('li', { class: `tone-${i.tone}` }, h('strong', {}, i.title), h('p', {}, i.body))))),
       audience(), table(),
