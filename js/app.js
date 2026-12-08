@@ -17,6 +17,7 @@ import { channelPage } from './channel.js';
 import { earnPage } from './campaigns.js';
 import { openPost } from './post.js';
 import { updateButton, checkForUpdates, startUpdateChecks } from './updates.js';
+import { gate, makePin, checkPin, unlock, signOut } from './gate.js';
 
 const view = $('#view');
 let current = null, cleanup = null;
@@ -35,7 +36,8 @@ async function go(name, params = {}, { replace = false } = {}) {
     // fast pages render inside the transition; slow ones finish after it
     await Promise.race([work, new Promise((r) => setTimeout(r, 250))]);
   };
-  if (document.startViewTransition && !reducedMotion()) await document.startViewTransition(render).updateCallbackDone.catch(() => {});
+  // phones: no full-screen snapshot transition (it flickers and stutters in mobile WebViews)
+  if (document.startViewTransition && !reducedMotion() && !document.documentElement.classList.contains('mobile')) await document.startViewTransition(render).updateCallbackDone.catch(() => {});
   else await render();
   await work;
   updateQueuePill();
@@ -67,10 +69,25 @@ function profileButton() {
   const me = activeProfile();
   return h('button', { class: 'pf-btn', title: `Profile: ${me.name}`, 'aria-label': `Profile: ${me.name}. Switch profile`, onclick: profilesModal }, h('span', { class: 'pf-av' }, initial(me.name)));
 }
+const busy = () => state.projects.some((p) => ['analysing', 'queued'].includes(p.status)) && (toast('A video is still being processed — switch profiles when it’s done', 'error', 4500), true);
 function switchProfile(id) {
-  if (state.projects.some((p) => ['analysing', 'queued'].includes(p.status))) return toast('A video is still being processed — switch profiles when it’s done', 'error', 4500);
-  const p = profiles(); p.active = id; saveProfiles(p);
-  location.reload();
+  if (busy()) return;
+  const p = profiles(), x = p.list.find((y) => y.id === id);
+  const go = () => { p.active = id; saveProfiles(p); unlock(id); location.reload(); };
+  if (!x?.pin) return go();
+  const pin = h('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'off', class: 'gate-pin', 'aria-label': `PIN for ${x.name}`, oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); } });
+  const ok = async () => { if (await checkPin(x, pin.value)) { go(); return true; } toast('That PIN isn’t right', 'error'); pin.value = ''; pin.focus(); return false; };
+  pin.onkeydown = (e) => e.key === 'Enter' && ok();
+  modal(`Enter ${x.name}’s PIN`, pin, [{ label: 'Cancel' }, { label: 'Switch', primary: true, onClick: ok }]);
+  setTimeout(() => pin.focus(), 60);
+}
+function pinModal(P, x, done) {
+  const pin = h('input', { type: 'password', inputmode: 'numeric', maxlength: 4, autocomplete: 'off', class: 'gate-pin', 'aria-label': 'New 4-digit PIN', oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); } });
+  const save = async () => { if (pin.value.length !== 4) { toast('A PIN is 4 digits', 'error'); return false; } x.pin = await makePin(pin.value); saveProfiles(P); toast('PIN set — clipd asks for it when it opens'); done(); return true; };
+  pin.onkeydown = (e) => e.key === 'Enter' && save();
+  modal(x.pin ? 'Change PIN' : 'Set a PIN', h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'clipd asks for this PIN when it opens on your profile. It locks clipd’s screens on this device; it doesn’t encrypt your files.'), pin),
+    [x.pin ? { label: 'Remove PIN', onClick: () => { delete x.pin; saveProfiles(P); toast('PIN removed'); done(); } } : null, { label: 'Cancel' }, { label: 'Save', primary: true, onClick: save }].filter(Boolean));
+  setTimeout(() => pin.focus(), 60);
 }
 function profilesModal() {
   const P = profiles(), me = activeProfile();
@@ -87,6 +104,7 @@ function profilesModal() {
     return h('div', { class: `pf-row${cur ? ' on' : ''}` },
       h('span', { class: 'pf-av' }, initial(x.name)),
       h('div', { class: 'grow' }, h('strong', {}, x.name), h('div', { class: 'muted small' }, cur ? 'Using now' : x.id === 'main' ? 'First profile on this device' : 'Own projects, clips, campaigns and settings')),
+      cur ? h('button', { class: 'icon-btn', title: x.pin ? 'Change PIN' : 'Set a PIN', 'aria-label': x.pin ? 'Change PIN' : 'Set a PIN', onclick: () => pinModal(P, x, () => { m.close(); profilesModal(); }) }, icon('lock', 15)) : null,
       h('button', { class: 'icon-btn', title: 'Rename', 'aria-label': `Rename ${x.name}`, onclick: () => {
         const inp = h('input', { type: 'text', value: x.name, maxlength: 30, 'aria-label': 'Profile name' });
         const done = () => { const v = inp.value.trim(); if (!v) return false; if (P.list.some((y) => y !== x && y.name.toLowerCase() === v.toLowerCase())) { toast('There’s already a profile with that name', 'error'); return false; } x.name = v; saveProfiles(P); m.close(); if (cur) location.reload(); else profilesModal(); return true; };
@@ -101,12 +119,13 @@ function profilesModal() {
         try { localStorage.removeItem(`clipos.settings.${x.id}`); } catch { /* fine */ }
         P.list = P.list.filter((y) => y !== x); saveProfiles(P); m.close(); profilesModal(); toast('Profile deleted');
       } }, icon('trash', 15)) : null,
-      cur ? h('span', { class: 'pf-tag' }, icon('check', 14)) : h('button', { class: 'btn sm', onclick: () => switchProfile(x.id) }, 'Switch'));
+      cur ? h('span', { class: 'pf-tag' }, icon('check', 14)) : h('button', { class: 'btn sm ghost', onclick: () => switchProfile(x.id) }, 'Switch'));
   };
   const m = modal('Profiles', h('div', { class: 'stack' },
     h('p', { class: 'muted small' }, 'Each profile starts empty and keeps its own projects, clips, music, campaigns, stats, settings and API keys. Nothing is shared between them.'),
     h('div', { class: 'pf-list' }, P.list.map(row)),
-    h('div', { class: 'field' }, h('label', {}, 'New profile'), h('div', { class: 'row gap-s' }, name, h('button', { class: 'btn primary', onclick: create }, icon('plus', 15), 'Create')))));
+    h('div', { class: 'field' }, h('label', {}, 'New profile'), h('div', { class: 'row gap-s' }, name, h('button', { class: 'btn primary', onclick: create }, icon('plus', 15), 'Create'))),
+    P.list.length > 1 || P.list.some((x) => x.pin) ? h('button', { class: 'btn ghost', onclick: () => { if (!busy()) signOut(); } }, icon('back', 15), 'Sign out') : null));
 }
 
 /* ---------------- Home ---------------- */
@@ -1172,6 +1191,7 @@ function installGlobalDrop() {
 }
 
 (async function boot() {
+  if (!(await gate())) return;
   const sp = startSplash();
   installPointerFX();
   installGlobalDrop();

@@ -5,7 +5,7 @@ import { h, icon, toast, uid, clamp, modal } from './ui.js';
 import { get, put, state, netFetch } from './store.js';
 import { loadAnalysis } from './pipeline.js';
 import { payoffHook } from './autoedit.js';
-import { bars, SERIES } from './charts.js';
+import { pie, SERIES } from './charts.js';
 import { seoTitle } from './seo.js';
 
 const KEY = 'earn_v1';
@@ -597,7 +597,7 @@ export async function earnPage(page) {
     const head = tab === 'home'
       ? h('div', { class: 'earn-head' }, h('div', {}, h('h1', {}, 'Earn'), h('div', { class: 'muted small' }, 'Paste a Content Rewards or Whop campaign link — clipd reads the whole campaign and tells you if it’s worth it.')),
         h('div', { class: 'row gap-s' }, h('button', { class: 'btn sm ghost', onclick: () => go('stats') }, icon('sliders', 15), 'Stats'), h('button', { class: 'icon-btn', title: 'Settings', 'aria-label': 'Earn settings', onclick: () => go('settings') }, icon('settings', 17))))
-      : h('div', { class: 'earn-head' }, back(['plan', 'check'].includes(tab) && cur ? 'detail' : 'home', ['plan', 'check'].includes(tab) && cur ? cur.f.name : 'All campaigns'),
+      : h('div', { class: 'earn-head col' }, back(['plan', 'check'].includes(tab) && cur ? 'detail' : 'home', ['plan', 'check'].includes(tab) && cur ? cur.f.name : 'All campaigns'),
         h('h1', {}, { stats: 'Stats', settings: 'Settings', plan: 'Clip ideas', check: 'Check a post', detail: '' }[tab] || ''));
     const body = { home, detail, stats: statsView, settings: profile, plan, check }[tab]();
     wrap.replaceChildren(head, body);
@@ -708,6 +708,7 @@ export async function earnPage(page) {
     };
     const usd = d.posts.reduce((a, p) => a + earned(p, d.campaigns.find((c) => c.id === p.campaignId)), 0);
     return h('div', { class: 'earn-stack' },
+      statsPies(),
       recCard(),
       h('div', { class: 'earn-hero' }, h('div', { class: 'earn-hero-row' }, link, go1), alt,
         h('div', { class: 'row gap-s' }, h('button', { class: 'btn xs ghost', onclick: browse }, icon('search', 13), 'Browse live campaigns'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR(null) }, icon('external', 13), 'Open Content Rewards'), h('button', { class: 'btn xs ghost', onclick: () => submitOnCR({ url: `${WHOP}/contentrewards/` }) }, icon('external', 13), 'Open Whop'))),
@@ -814,31 +815,43 @@ export async function earnPage(page) {
   // Views come straight from YouTube (Sync); approval is marked per post, since Whop / Content Rewards keep it behind your login.
   const STATUS = { none: 'Not submitted', pending: 'Pending review', approved: 'Approved', rejected: 'Not approved' };
   const statusOf = (p) => p.review || (p.submitted ? 'pending' : 'none');
+  // Your stats as pie charts: clips made → posted → approved, and money per campaign
+  function statsPies() {
+    const zar = +d.profile.zar || null, cur = zar ? 'R' : '$', fx = zar || 1;
+    const clips = state.projects.flatMap((pr) => pr.clips || []);
+    const made = clips.length, ps = d.posts, camp = (p) => d.campaigns.find((c) => c.id === p.campaignId);
+    const posted = new Set(ps.map((p) => p.clipId).filter(Boolean));
+    const savedOnly = clips.filter((c) => c.exportedAt && !posted.has(c.id)).length;
+    const by = (k) => ps.filter((p) => statusOf(p) === k);
+    const approved = by('approved'), rejected = by('rejected'), pending = by('pending'), notSub = by('none');
+    const decided = approved.length + rejected.length;
+    const perCamp = d.campaigns.map((c, i) => ({ label: c.f.name.replace(/\s*(clipping\s*)?campaign$/i, '').trim() || c.f.name, value: approved.filter((p) => p.campaignId === c.id).reduce((a, p) => a + earned(p, c), 0) * fx, color: SERIES[i % SERIES.length] }));
+    const paid = approved.reduce((a, p) => a + earned(p, camp(p)), 0) * fx;
+    const block = (title, head, sub, chart) => h('section', { class: 'st-pie' }, h('div', { class: 'st-pie-h' }, h('span', { class: 'muted small' }, title), h('strong', {}, head), sub ? h('span', { class: 'muted small' }, sub) : null), chart);
+    return h('div', { class: 'earn-card st-pies' },
+      h('div', { class: 'row between' }, h('h3', {}, 'Your stats'), h('span', { class: 'muted small' }, 'Status as Whop / Content Rewards shows it')),
+      h('div', { class: 'st-pie-grid' },
+        block('Clips', `${made} made`, `${ps.length} posted`, pie([
+          { label: 'Posted', value: ps.length, color: '#8B6CFF' },
+          { label: 'Saved, not posted', value: savedOnly, color: '#338ced' },
+          { label: 'Not saved yet', value: Math.max(0, made - ps.length - savedOnly), color: '#3a3a40' }], { size: 132, empty: 'Make clips to see them here' })),
+        block('Approval', `${approved.length} approved`, decided ? `${Math.round((100 * approved.length) / decided)}% approval rate` : `${rejected.length} not approved`, pie([
+          { label: 'Approved', value: approved.length, color: '#00a888' },
+          { label: 'In review', value: pending.length, color: '#d28e05' },
+          { label: 'Not approved', value: rejected.length, color: '#e24d8b' },
+          { label: 'Not submitted', value: notSub.length, color: '#5c5c63' }], { size: 132, empty: 'Post clips to a campaign to see approvals' })),
+        block('Earned', money(paid, cur), 'approved clips only', pie(perCamp, { size: 132, fmt: (v) => money(v, cur), empty: 'Approved clips show their earnings here' }))));
+  }
   function statsView() {
     if (!syncing && Date.now() - (d.ytSync?.at || 0) > 10 * 60e3 && !d.ytSync?.autoTried) { d.ytSync = { ...(d.ytSync || {}), autoTried: true }; setTimeout(() => runSync(true), 0); }
     const zar = +d.profile.zar || null, cur = zar ? 'R' : '$', fx = zar || 1, $ = (v) => money(v * fx, cur);
-    const wk = Date.now() - 7 * 864e5;
     const clips = state.projects.flatMap((pr) => (pr.clips || []).map((c) => ({ c, pr }))), clipOf = new Map(clips.map((x) => [x.c.id, x.c]));
-    const made = clips.length, saved = clips.filter((x) => x.c.exportedAt).length;
     const ps = d.posts, camp = (p) => d.campaigns.find((c) => c.id === p.campaignId);
-    const by = (k) => ps.filter((p) => statusOf(p) === k);
-    const approved = by('approved'), rejected = by('rejected'), pending = by('pending'), notSub = by('none');
-    const paid = approved.reduce((a, p) => a + earned(p, camp(p)), 0), waiting = pending.reduce((a, p) => a + earned(p, camp(p)), 0);
-    const decided = approved.length + rejected.length;
-    const big = (l, v, sub, cls = '') => h('div', { class: `st-num ${cls}` }, h('span', { class: 'lbl' }, l), h('strong', {}, v), sub ? h('span', { class: 'muted small' }, sub) : null);
-    const stage = (n, title, ...kids) => h('section', { class: 'st-stage' }, h('div', { class: 'st-h' }, h('span', { class: 'st-n' }, n), h('h3', {}, title)), h('div', { class: 'st-nums' }, ...kids));
-    const funnel = h('div', { class: 'st-flow' },
-      stage('1', 'Input', big('Clips produced', String(made), `${clips.filter((x) => (x.c.createdAt || 0) > wk).length} this week`), big('Clips saved', String(saved), made ? `${Math.round((100 * saved) / made)}% of produced` : null)),
-      h('span', { class: 'st-arrow', 'aria-hidden': 'true' }, icon('chevron', 18)),
-      stage('2', 'Process', big('Clips posted', String(ps.length), `${ps.filter((p) => p.date && new Date(p.date).getTime() > wk).length} this week`), big('Submitted', String(ps.length - notSub.length), notSub.length ? `${notSub.length} not submitted yet` : 'all submitted', notSub.length ? 'warn' : '')),
-      h('span', { class: 'st-arrow', 'aria-hidden': 'true' }, icon('chevron', 18)),
-      stage('3', 'Output', big('Approved', String(approved.length), decided ? `${Math.round((100 * approved.length) / decided)}% approval` : null, 'good'), big('Not approved', String(rejected.length), pending.length ? `${pending.length} still in review` : null, rejected.length ? 'bad' : ''), big('Earned', $(paid), waiting ? `+ ${$(waiting)} in review` : 'approved clips', 'money')));
     // per campaign
     const rows = d.campaigns.map((c) => { const cp = ps.filter((p) => p.campaignId === c.id), a = cp.filter((p) => statusOf(p) === 'approved'), r = cp.filter((p) => statusOf(p) === 'rejected');
       return { c, cp, a, r, pend: cp.filter((p) => statusOf(p) === 'pending'), views: cp.reduce((t, p) => t + (p.views || 0), 0), usd: a.reduce((t, p) => t + earned(p, c), 0) }; })
       .filter((x) => x.cp.length || x.c.joined || x.c.chosen).sort((a, b) => b.usd - a.usd || b.cp.length - a.cp.length);
     const left = (c) => (c.f.leftPct != null ? `${c.f.leftPct}%` : c.f.budget != null && c.f.paid != null ? `${Math.max(0, Math.round(100 - (100 * c.f.paid) / c.f.budget))}%` : '—');
-    const short = (c) => c.f.name.replace(/\s*(clipping\s*)?campaign$/i, '').trim() || c.f.name;
     const campTbl = tbl(['Campaign', 'Posted', 'In review', 'Approved', 'Not approved', 'Approval', 'Views', 'Earned', 'Pay / 1k', 'Budget left'],
       rows.map((x) => [h('button', { class: 'earn-link', onclick: () => go('detail', x.c.id) }, x.c.f.name), String(x.cp.length), String(x.pend.length), h('span', { class: 'st-good' }, String(x.a.length)), h('span', { class: x.r.length ? 'st-bad' : '' }, String(x.r.length)),
         x.a.length + x.r.length ? `${Math.round((100 * x.a.length) / (x.a.length + x.r.length))}%` : '—', fmtN(x.views), h('strong', {}, $(x.usd)), x.c.f.rate != null ? $(x.c.f.rate) : x.c.f.type === 'pool' ? 'Pool' : '—', left(x.c)]));
@@ -864,13 +877,12 @@ export async function earnPage(page) {
       await save(); toast(`${n} added, ${rs.length - n} updated`, 'ok'); draw(); };
     return h('div', { class: 'earn-stack' },
       h('div', { class: 'row between wrap gap-s' }, h('div', { class: 'muted small' }, syncing ? 'Checking your YouTube channel…' : `${st} · views straight from YouTube`),
-        h('button', { class: 'btn sm', disabled: syncing, onclick: () => runSync(false) }, icon('youtube', 14), syncing ? 'Checking…' : 'Sync with YouTube')),
-      funnel,
-      card('Money by campaign', 'Approved clips only', bars(rows.filter((x) => x.usd > 0).map((x, i) => ({ label: short(x.c), value: x.usd * fx, color: SERIES[i % SERIES.length] })), { fmt: (v) => money(v, cur), empty: 'Mark posts Approved to see earnings here' })),
-      card('Campaigns', 'Posted, approved and earned per campaign', h('div', { class: 'earn-scroll' }, campTbl)),
+        h('button', { class: 'btn sm ghost', disabled: syncing, onclick: () => runSync(false) }, icon('youtube', 14), syncing ? 'Checking…' : 'Sync with YouTube')),
+      statsPies(),
+      card('Campaigns', 'Posted, approved and earned per campaign', rows.length ? h('div', { class: 'earn-scroll' }, campTbl) : h('div', { class: 'muted small earn-empty-row' }, 'Join a campaign and post clips to it — each one shows up here.')),
       card('Posts', 'Set each post’s status as Whop / Content Rewards shows it — earnings count approved posts',
         list.length ? h('div', { class: 'earn-scroll' }, tbl(['Post', 'Campaign', 'Views', 'Status', 'Earned', ''], list.slice(0, 80).map(postRow))) : h('div', { class: 'muted small' }, 'No posts yet. Add your channel on the Channel page and press Sync with YouTube, or paste other posts below.'),
-        h('div', { class: 'earn-row' }, paste), h('div', { class: 'row gap-s' }, forC, h('button', { class: 'btn sm', onclick: addPaste }, 'Add posts'))));
+        h('div', { class: 'earn-row' }, paste), h('div', { class: 'row gap-s' }, d.campaigns.length ? forC : null, h('button', { class: 'btn sm ghost', onclick: addPaste }, icon('plus', 14), 'Add posts'))));
   }
   function editCampaign(c) {
     const f = c.f, ready = state.projects.filter((p) => p.status === 'ready');

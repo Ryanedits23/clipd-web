@@ -90,8 +90,48 @@ input, select, textarea { font-size: 16px !important; } /* stops iOS zooming int
 .ltabs::-webkit-scrollbar { display: none; }
 .ltab { flex: 1 0 64px; }
 .lpanel { overflow: visible; }
+/* title gets its own line so it's readable; actions sit under it, right-aligned */
+.ed-top { flex-wrap: wrap; row-gap: 4px; }
+.ed-top > .row:first-child { flex: 1 1 100%; }
+.ed-top > .row:last-child { margin-left: auto; }
+/* transport: one tidy line — time, play, safe zones + aspect */
+.transport { grid-template-columns: auto 1fr auto; padding: 0 10px; gap: 6px; height: 52px; }
+.transport .row { flex-wrap: nowrap !important; gap: 4px; }
+.transport > :first-child { font-size: 12px; white-space: nowrap; }
+.transport > :nth-child(2) { justify-self: center; }
+.transport > :nth-child(2) .icon-btn { display: none; } /* ±1s: tap or drag the timeline instead */
+.transport .chip { padding: 0 9px; }
+/* timeline tools fit on one line */
+.tl-tools { gap: 4px; padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
+.tl-tools::-webkit-scrollbar { display: none; }
+.tl-tools > * { flex-wrap: nowrap !important; flex-shrink: 0; }
+.tl-tools .icon-btn { width: 36px; height: 36px; }
+.tl-tools input[type=range] { width: 72px; }
 
 /* ---- home ---- */
 .hero-input { min-width: 0; }
+
+/* ---- smoothness: phone GPUs choke on live blur, huge blurred glows and long staggered fades ---- */
+*, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.titlebar .nav { background: #0E0E10; }
+.modal-wrap.in { background: rgba(0, 0, 0, .7); }
+.toast { background: #242428; }
+.badge, .card-del { background: rgba(0, 0, 0, .78); }
+.ambient i { animation: none; filter: none; opacity: 1; background: radial-gradient(closest-side, rgba(139, 108, 255, .16), transparent); }
+.ambient i:nth-child(2), .ambient i:nth-child(3) { display: none; }
+.rise { animation-duration: 260ms; animation-delay: 0ms !important; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.clip-card, .mini-clip, .proj-card, .gate-who { animation-duration: 220ms !important; animation-delay: 0ms !important; }
+.spot::before { display: none; }
+.clip-card:hover, .gate-who:hover { transform: none; box-shadow: none; }
+.page { contain: layout paint; }
+.hscroll, .clip-grid, .pf-list { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+#splash.out .sp-center { filter: none; transition-duration: 280ms; }
+.sp-aurora { filter: blur(40px); }
+.sp-word span, .sp-status { filter: none !important; }
+
+/* ---- sign-in on phones ---- */
+.gate { padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); }
+.gate-who { width: calc(50% - 6px); }
 
 @media (prefers-reduced-motion: reduce) { .titlebar .nav-btn { transition: none; } }

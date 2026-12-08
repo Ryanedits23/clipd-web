@@ -260,7 +260,7 @@ export function segmentsFor(clip, D, style, tr) {
 }
 
 export const segDur = (s) => s.freeze ?? (s.src1 - s.src0) / s.speed;
-export const timelineDur = (edit) => edit.segments.reduce((a, s) => a + segDur(s), 0);
+export const timelineDur = (edit) => (edit?.segments || []).reduce((a, s) => a + segDur(s), 0);
 
 // Map a source time to timeline time (null if removed)
 export function srcToTl(edit, t) {
