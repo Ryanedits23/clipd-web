@@ -311,13 +311,29 @@ function connectView(wrap, { onDone, onCancel, adding = false } = {}) {
     } }, icon('youtube', 16), 'Sign in another Google channel'),
     h('p', { class: 'muted small' }, 'Pick the channel on Google’s page. Each signed-in channel can get uploads straight from clipd.'));
   const qerr = h('p', { class: 'yt-err', role: 'alert' }); quick.append(qerr);
-  if (adding) yt().status().then((st) => { if (st?.clientId) quick.hidden = false; }).catch(() => {});
+  const intro = h('p', { class: 'muted' }, 'Type your channel’s @handle — the name under your channel title on YouTube. No password needed: clipd reads your public numbers and works out growth ideas from your own videos.');
+  // one-click Google sign-in through clipd's sign-in service (no Google Cloud setup)
+  const gerr = h('p', { class: 'yt-err', role: 'alert' });
+  const gcancel = h('button', { class: 'btn ghost', hidden: true, onclick: () => yt().cancel() }, 'Cancel');
+  const gbtn = h('button', { class: 'btn primary lg', onclick: async () => {
+    gerr.textContent = ''; gbtn.classList.add('loading'); gbtn.lastChild.textContent = 'Waiting for Google…'; gcancel.hidden = false;
+    const r = await yt().connect('', '', true);
+    gbtn.classList.remove('loading'); gbtn.lastChild.textContent = 'Connect YouTube'; gcancel.hidden = true;
+    if (r.ok) { await put('kv', ACTIVE, r.ch ? `g:${r.ch}` : 'google'); toast(`${r.title || 'Channel'} connected`, 'ok'); onDone(); }
+    else if (r.error !== 'Cancelled') gerr.textContent = r.error;
+  } }, icon('youtube', 18), 'Connect YouTube');
+  const oneClick = h('div', { class: 'yt-oneclick', hidden: true },
+    h('ol', { class: 'so-how' }, h('li', {}, 'Press Connect'), h('li', {}, 'Pick your channel'), h('li', {}, 'Press Allow')),
+    h('div', { class: 'row gap-s so-quick-actions' }, gbtn, gcancel), gerr,
+    h('p', { class: 'muted small' }, 'Shows watch time and retention, and lets clipd upload Shorts. clipd never sees your Google password.'),
+    h('p', { class: 'muted small yt-or' }, 'Or just type your @handle for public numbers:'));
+  yt().status().then((st) => { if (st?.hosted) { oneClick.hidden = false; intro.textContent = 'See your channel’s views, watch time and best videos, and upload Shorts straight from clipd.'; } if (adding && st?.clientId && !st?.hosted) quick.hidden = false; }).catch(() => {});
   wrap.replaceChildren(
     h('div', { class: 'yt-simple' },
       h('div', { class: 'yt-hero-ic' }, icon('youtube', 22)),
       h('h1', {}, adding ? 'Add another channel' : 'Connect your YouTube channel'),
-      h('p', { class: 'muted' }, 'Type your channel’s @handle — the name under your channel title on YouTube. No password needed: clipd reads your public numbers and works out growth ideas from your own videos.'),
-      quick,
+      intro,
+      quick, oneClick,
       h('div', { class: 'yt-handle-row' }, handle, showBtn), herr,
       onCancel ? h('button', { class: 'btn ghost sm', onclick: onCancel }, 'Cancel') : null),
     h('details', { class: 'yt-adv' },

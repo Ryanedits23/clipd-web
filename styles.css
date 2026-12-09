@@ -1156,3 +1156,13 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .so-meta { display: flex; flex-direction: column; gap: 2px; padding: 10px; }
 .so-meta strong { font-size: 13.5px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .so-post:hover { transform: none; } }
+/* One-click social sign-in */
+.so-quick { margin-top: 56px; }
+.so-how { list-style: none; counter-reset: so; padding: 0; margin: 6px 0 4px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.so-how li { counter-increment: so; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--s1); border: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+.so-how li::before { content: counter(so); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--s2); color: var(--text); font-size: 11.5px; font-weight: 600; }
+.so-quick-actions { justify-content: center; margin-top: 6px; }
+.btn.link { background: none; border: 0; color: var(--text-3); text-decoration: underline; text-underline-offset: 3px; padding: 4px; height: auto; }
+.btn.link:hover { color: var(--text); }
+.yt-oneclick { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.yt-or { margin-top: 8px; }

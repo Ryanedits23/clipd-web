@@ -65,7 +65,37 @@ export async function socialPage(wrap, platform, { tabs }) {
   else { wrap.replaceChildren(tabs, switcher(), h('div', { class: 'yt-loading' }, h('span', { class: 'yt-spin' }), 'Loading your account…')); refresh(); }
 }
 
-function connectView(wrap, platform, st, { tabs, onDone, onCancel, adding = false }) {
+// One-click sign-in through clipd's sign-in service; the manual developer-app setup stays as a fallback
+function connectView(wrap, platform, st, opts) {
+  if (!st.hosted?.[platform] || opts.manual) return manualView(wrap, platform, st, opts);
+  const { tabs, onDone, onCancel, adding = false } = opts;
+  const tt = platform === 'tiktok', label = PLATFORM_LABEL[platform];
+  const err = h('p', { class: 'yt-err', role: 'alert' });
+  const cancel = h('button', { class: 'btn ghost', hidden: true, onclick: () => soc().cancel() }, 'Cancel');
+  const go = h('button', { class: 'btn primary lg', onclick: async () => {
+    err.textContent = '';
+    go.classList.add('loading'); go.lastChild.textContent = `Waiting for ${label}…`; cancel.hidden = false;
+    const r = tt ? await soc().connectTikTok('', '', true) : await soc().connectInstagram({ hosted: true });
+    go.classList.remove('loading'); go.lastChild.textContent = `Connect ${label}`; cancel.hidden = true;
+    if (r.ok) { await put('kv', activeKey(platform), r.id); toast(`${tt ? r.name || 'TikTok account' : '@' + r.name} connected`, 'ok'); onDone(); }
+    else if (r.error !== 'Cancelled') err.textContent = r.error;
+  } }, icon(platform, 18), `Connect ${label}`);
+  wrap.replaceChildren(tabs,
+    h('div', { class: 'yt-simple so-quick' },
+      h('div', { class: 'yt-hero-ic' }, icon(platform, 22)),
+      h('h1', {}, adding ? `Add another ${label} account` : `Connect your ${label}`),
+      h('p', { class: 'muted' }, tt ? 'See your followers, likes and every video’s views in clipd.' : 'See your followers and every post’s likes, comments and views in clipd.'),
+      h('ol', { class: 'so-how' },
+        h('li', {}, 'Press Connect'),
+        h('li', {}, `Log in on ${label}`),
+        h('li', {}, 'Press Authorise')),
+      !tt ? h('p', { class: 'muted small' }, 'Needs a Business or Creator account (free to switch in the Instagram app: Settings → Account type).') : null,
+      err, h('div', { class: 'row gap-s so-quick-actions' }, go, cancel, onCancel ? h('button', { class: 'btn ghost', onclick: onCancel }, 'Back') : null),
+      h('p', { class: 'muted small' }, `clipd never sees your ${label} password. Access is read-only, and you can disconnect at any time.`),
+      h('button', { class: 'btn link xs', onclick: () => manualView(wrap, platform, st, opts) }, 'Use my own developer app instead')));
+}
+
+function manualView(wrap, platform, st, { tabs, onDone, onCancel, adding = false }) {
   const tt = platform === 'tiktok', label = PLATFORM_LABEL[platform];
   const err = h('p', { class: 'yt-err', role: 'alert' });
   let form, go;
