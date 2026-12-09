@@ -133,35 +133,62 @@ function profilesModal() {
 }
 
 /* ---------------- Home ---------------- */
+// Format tiles on Home: a small, original preview of each edit style (shapes only), so picking a look is one tap
+// five main formats; any other format stays usable if a saved preset or project already uses it
+const FORMAT_TILES = ['simple', 'stream', 'split', 'rant', 'headline'];
+const mainFormats = (cur) => Object.entries(FORMATS).filter(([k]) => FORMAT_TILES.includes(k) || k === cur);
+function formatArt(k) {
+  const i = (c, t = '') => h('i', { class: c }, t);
+  const parts = {
+    simple: [i('fa-hook', 'THE WAY HE SAID THIS'), i('fa-face'), i('fa-cap', 'no way'), i('fa-eq')],
+    stream: [i('fa-hook', 'HE WASN’T READY'), i('fa-face'), i('fa-cap pop', 'WAIT'), i('fa-tag', '*LAUGHS*')],
+    split: [i('fa-half top'), i('fa-face a'), i('fa-cap seam', 'what?'), i('fa-half'), i('fa-face b')],
+    rant: [i('fa-face big'), i('fa-cap chest', 'STOP'), i('fa-flash')],
+    finance: [i('fa-card'), i('fa-cap money', '$10,000'), i('fa-glow')],
+    headline: [i('fa-head', 'NOBODY TALKS ABOUT THIS'), i('fa-square'), i('fa-ring'), i('fa-cap word', 'THIS')],
+    ranking: [i('fa-head', 'TOP 5'), ...[5, 4, 3, 2, 1].map((n) => i('fa-rank', `${n}`))],
+    clean: [i('fa-face'), i('fa-name', 'Speaker'), i('fa-cap soft', 'here’s the thing')],
+  };
+  return h('div', { class: `fa fa-${k}`, 'aria-hidden': 'true' }, parts[k] || parts.simple);
+}
+const greeting = () => { const hr = new Date().getHours(); return hr < 5 ? 'Up late' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'; };
+
 async function home(page) {
-  const drop = dropZone('Drop video files', 'One or many · MP4, MOV, MKV or WebM · stays on this device', 'video/*,.mkv,.mov', (fs) => startFiles(fs), null, { multiple: true });
+  const drop = dropZone('Upload a video', 'Drag files here or click to browse · MP4, MOV, MKV or WebM · stays on this device', 'video/*,.mkv,.mov', (fs) => startFiles(fs), h('span', { class: 'btn primary drop-cta' }, icon('plus', 15), 'New clips'), { multiple: true });
+  drop.classList.add('big');
   const recentP = state.projects.slice(0, 8);
-  const recentC = state.projects.flatMap((p) => (p.clips || []).map((c) => ({ p, c }))).sort((a, b) => b.c.createdAt - a.c.createdAt || b.c.scores.total - a.c.scores.total).slice(0, 10);
+  const recentC = state.projects.flatMap((p) => (p.clips || []).map((c) => ({ p, c }))).sort((a, b) => b.c.createdAt - a.c.createdAt || b.c.scores.total - a.c.scores.total).slice(0, 12);
+  const name = (activeProfile()?.name || '').split(' ')[0];
+  // a format tile opens the file picker with that edit style chosen
+  const fpick = h('input', { type: 'file', accept: 'video/*,.mkv,.mov', multiple: true, hidden: true });
+  const pickFormat = (k) => { fpick.onchange = () => { const fs = [...fpick.files]; fpick.value = ''; if (fs.length) startFiles(fs, null, null, k); }; fpick.click(); };
+  const usedFmt = state.settings.lastSetup?.editFormat;
 
   page.append(...[
-    h('div', { class: 'ambient' }, h('i'), h('i'), h('i')),
-    h('section', { class: 'hero rise' },
-      h('div', { class: 'eyebrow' }, h('span', { class: 'dot' }), 'Viral clipping studio'),
-      h('h1', {}, 'Find the moments ', h('em', {}, 'worth sharing.')),
-      h('p', { class: 'lead' }, 'Drop a video. clipd finds the funniest moments, edits them for retention and gets them ready for TikTok, Reels and Shorts.'),
-      drop, autopilotSwitch(), liveCard()),
-    recentP.length ? h('section', { class: 'shelf rise', style: { '--d': '120ms' } }, h('div', { class: 'shelf-head' }, h('h2', {}, 'Recent projects'), h('span', { class: 'muted small' }, `${state.projects.length} total`)),
-      h('div', { class: 'hscroll' }, recentP.map((p, i) => projectCard(p, i)))) : null,
-    recentC.length ? h('section', { class: 'shelf rise', style: { '--d': '200ms' } }, h('div', { class: 'shelf-head' }, h('h2', {}, 'Recently generated clips')),
+    h('div', { class: 'ambient soft' }, h('i'), h('i')),
+    h('section', { class: 'hero dash rise' },
+      h('div', { class: 'dash-head' },
+        h('div', {}, h('h1', {}, `${greeting()}${name ? `, ${name}` : ''}`), h('p', { class: 'lead' }, 'Drop a long video — clipd finds the moments worth posting and edits them for TikTok, Reels and Shorts.')),
+        state.projects.length ? h('div', { class: 'dash-stats' },
+          h('div', {}, h('b', {}, String(state.projects.length)), h('span', {}, state.projects.length === 1 ? 'video' : 'videos')),
+          h('div', {}, h('b', {}, String(state.projects.reduce((a, p) => a + (p.clips?.length || 0), 0))), h('span', {}, 'clips'))) : null),
+      h('div', { class: 'create-grid' }, drop, h('div', { class: 'create-side' }, autopilotSwitch(), liveCard()))),
+    h('section', { class: 'shelf rise', style: { '--d': '90ms' } },
+      h('div', { class: 'shelf-head' }, h('h2', {}, 'Start with a format'), h('span', { class: 'muted small' }, 'Pick a look, then choose your video')),
+      h('div', { class: 'fmt-row hscroll' }, FORMAT_TILES.filter((k) => FORMATS[k]).map((k, i) => h('button', { class: `fmt-tile spot ${k === usedFmt ? 'last' : ''}`, style: { '--i': i }, title: FORMATS[k].desc, onclick: () => pickFormat(k) },
+        formatArt(k), h('div', { class: 'fmt-meta' }, h('b', {}, FORMATS[k].label), k === usedFmt ? h('span', { class: 'fmt-last' }, 'Last used') : null)))), fpick),
+    recentC.length ? h('section', { class: 'shelf rise', style: { '--d': '160ms' } }, h('div', { class: 'shelf-head' }, h('h2', {}, 'Recent clips'), h('button', { class: 'link-btn small', onclick: () => go('clips') }, 'See all')),
       h('div', { class: 'hscroll' }, recentC.map(({ p, c }, i) => h('button', { class: 'mini-clip spot', style: { '--i': i }, onclick: () => go('editor', { id: p.id, clip: c.id }) },
-        h('div', { class: 'mini-thumb' }, h('img', { src: c.thumb, alt: '' }), h('span', { class: 'badge' }, fmtDur(timelineDur(c.edit)))),
-        h('div', { class: 'row between' }, h('div', { class: 'ellipsis' }, c.title), h('span', { class: 'score-pill' }, c.scores.total)))))) : null,
-    h('section', { class: 'shelf rise', style: { '--d': '260ms' } },
+        h('div', { class: 'mini-thumb' }, c.thumb ? h('img', { src: c.thumb, alt: '' }) : h('div', { class: 'thumb-ph' }, icon('film', 20)), h('span', { class: 'score-pill' }, c.scores.total), h('span', { class: 'badge' }, fmtDur(timelineDur(c.edit))),
+          h('div', { class: 'mini-title' }, c.title)))))) : null,
+    recentP.length ? h('section', { class: 'shelf rise', style: { '--d': '220ms' } }, h('div', { class: 'shelf-head' }, h('h2', {}, 'Recent projects'), h('span', { class: 'muted small' }, `${state.projects.length} total`)),
+      h('div', { class: 'hscroll' }, recentP.map((p, i) => projectCard(p, i)))) : null,
+    h('section', { class: 'shelf rise', style: { '--d': '280ms' } },
       h('button', { class: 'lib-card spot', onclick: () => go('library') },
         h('div', { class: 'eq big' }, h('i'), h('i'), h('i'), h('i'), h('i')),
         h('div', { class: 'grow' }, h('h3', {}, 'Music library'), h('div', { class: 'muted' }, state.music.length ? `${state.music.filter((t) => t.kind !== 'sfx').length} tracks · ${state.music.filter((t) => t.kind === 'sfx').length} sound effects — analysed for mood, tempo and energy` : 'Upload your own music and sound effects. clipd matches them to clips automatically.')),
         icon('chevron'))),
   ].filter(Boolean));
-  if (!recentP.length) page.append(h('section', { class: 'how rise', style: { '--d': '160ms' } }, [
-    ['bolt', 'Understands humour', 'Laughter rhythm, reactions, pauses, scene changes and — with a transcript — the joke itself.'],
-    ['wand', 'Edits for retention', 'Removes dead air, keeps comedic pauses, punches in on payoffs and adds captions.'],
-    ['music', 'Matches real music', 'Your library is analysed for mood and tempo; online picks come with a platform workflow.'],
-  ].map(([ic, t, d], i) => h('div', { class: 'how-card', style: { '--i': i } }, h('span', { class: 'how-ic' }, icon(ic, 20)), h('h3', {}, t), h('p', { class: 'muted' }, d)))));
 }
 async function youtubeProject(v, id) {
   const p = { id: uid(), title: 'YouTube video', createdAt: Date.now(), clips: [], status: 'needs-source', source: { type: 'youtube', url: v, ytId: id } };
@@ -204,11 +231,11 @@ function dropZone(title, sub, accept, onFile, extra, { multiple = false } = {}) 
 }
 const isVideo = (f) => VIDEO_EXT.test(f.name) || f.type.startsWith('video/');
 // Every new video goes through "Set up your clips" before anything is processed
-function startFiles(files, project, subs) {
+function startFiles(files, project, subs, format) {
   const vids = files.filter(isVideo);
   if (!vids.length) return toast('Please choose an MP4, MOV, MKV or WebM file', 'error');
   if (vids.length < files.length) toast(`${files.length - vids.length} file${files.length - vids.length > 1 ? 's' : ''} skipped — not a video`);
-  go('setup', { files: vids, id: project?.id, subs });
+  go('setup', { files: vids, id: project?.id, subs, format });
 }
 
 /* ---------------- Set up your clips (chosen before processing) ---------------- */
@@ -288,7 +315,7 @@ function liveCard() {
           : 'Clip your stream while you’re still live')),
         h('button', { class: `btn ${live.on ? 'ghost' : 'primary'} sm`, onclick: liveToggle }, live.on ? 'Stop' : 'Start')),
       live.on ? h('div', { class: 'live-stats muted small' }, `${live.parts} part${live.parts === 1 ? '' : 's'} sent to Autopilot${live.busy ? ' · adding one now…' : ''}`, h('span', {}, ' · '), h('button', { class: 'link-btn', onclick: () => { const q = state.projects.filter((x) => x.live).sort((a, b) => b.createdAt - a.createdAt); const r = q.find((x) => x.status === 'ready') || q[0]; if (!r) return toast('No parts yet — clips appear once the first part finishes'); go(r.status === 'ready' ? 'discovery' : 'analysis', { id: r.id }); } }, 'See clips'))
-        : h('div', { class: 'live-how muted small' },
+        : h('details', { class: 'live-how muted small' }, h('summary', {}, 'How to set it up'),
           h('div', {}, '1. In OBS: Settings → Output → Recording. Set the format to MP4 or MKV and turn on “Automatic file splitting” (every 5 minutes).'),
           h('div', {}, '2. Start recording when you go live, then press Start here.'),
           h('div', {}, '3. Each finished part is clipped with Autopilot — clips show up during the stream.'),
@@ -307,10 +334,11 @@ const PRESET_KEYS = ['mix', 'focus', 'platform', 'content', 'count', 'length', '
 const sameSetup = (a, b) => PRESET_KEYS.every((k) => String(a[k]) === String(b[k]));
 const pickSetup = (o) => Object.fromEntries(PRESET_KEYS.filter((k) => k in o).map((k) => [k, o[k]]));
 
-async function setup(page, { files = [], id, subs, manual }) {
+async function setup(page, { files = [], id, subs, manual, format }) {
   if (!files.length) return go('home', {}, { replace: true });
   const existing = id ? state.projects.find((x) => x.id === id) : null;
   let su = defaultSetup(), queue = [...files];
+  if (format && FORMATS[format]) su.editFormat = format;
   const presets = () => state.settings.presets || [];
   const savePresets = async (list) => { state.settings.presets = list; await setSettings(state.settings); };
 
@@ -358,7 +386,7 @@ async function setup(page, { files = [], id, subs, manual }) {
         h('div', { class: 'su-row' }, h('span', { class: 'su-lbl' }, 'Number of clips'), seg(COUNTS, String(su.count), (k) => set('count', k))),
         h('div', { class: 'su-row' }, h('span', { class: 'su-lbl' }, 'Length'), seg(Object.entries(LENGTHS).map(([k, l]) => [k, l.label]), su.length, (k) => set('length', k))),
         h('div', { class: 'muted small' }, su.count === 'auto' ? 'Auto finds every strong moment — more for longer videos. Fewer are returned if the video doesn’t have enough.' : `Up to ${su.count} per video — only moments that clear the quality bar.`)),
-      sec(4, 'Editing format', 'How clips are cut, framed and captioned', opts(Object.entries(FORMATS), su.editFormat, (k) => set('editFormat', k))),
+      sec(4, 'Editing format', 'How clips are cut, framed and captioned', opts(mainFormats(su.editFormat), su.editFormat, (k) => set('editFormat', k))),
       sec(5, 'Caption style', null, h('div', { class: 'su-caps' }, captionPicker({ value: su.captionPreset === 'auto' ? 'auto' : presetKey(su.captionPreset), auto: true, onPick: (k) => set('captionPreset', k, false) }))),
       sec(6, simple ? 'Variations' : 'Motion', simple ? 'Extra versions of each clip' : 'Zooms and the transition at each cut',
         simple ? null : h('div', { class: 'su-row' }, h('span', { class: 'su-lbl' }, 'Zoom style'), seg(Object.entries(ZOOM_STYLES).map(([k, z]) => [k, z.label]), su.zoomStyle, (k) => set('zoomStyle', k))),
@@ -434,14 +462,14 @@ async function setup(page, { files = [], id, subs, manual }) {
   cleanup = { addFiles };
   drawPresets(); drawFiles(); draw();
   const auto = autopilot() && !manual;
-  if (auto) { Object.assign(su, VIRAL_SETUP, { focus: (state.settings.autopilotFocus || '').trim() }); summary(); return start(); }
+  if (auto) { Object.assign(su, VIRAL_SETUP, { focus: (state.settings.autopilotFocus || '').trim() }, format && FORMATS[format] ? { editFormat: format } : {}); summary(); return start(); }
   page.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) start(); });
 }
 
 /* ---------------- Analysis ---------------- */
 function formatPicker(cur, onPick) {
   const wrap = h('div', { class: 'fmt-grid', role: 'radiogroup' });
-  const draw = () => wrap.replaceChildren(...Object.entries(FORMATS).map(([k, f]) => h('button', { class: `fmt ${k === cur ? 'on' : ''}`, role: 'radio', 'aria-checked': String(k === cur), onclick: () => { cur = k; draw(); onPick(k); } }, h('b', {}, f.label), h('span', {}, f.desc))));
+  const draw = () => wrap.replaceChildren(...mainFormats(cur).map(([k, f]) => h('button', { class: `fmt ${k === cur ? 'on' : ''}`, role: 'radio', 'aria-checked': String(k === cur), onclick: () => { cur = k; draw(); onPick(k); } }, h('b', {}, f.label), h('span', {}, f.desc))));
   draw(); return wrap;
 }
 /* ---------------- Processing queue (runs in the background, whatever page is open) ---------------- */
@@ -1163,7 +1191,7 @@ async function settingsModal() {
     h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.categoryFolders !== false, onchange: (e) => (s.categoryFolders = e.target.checked) }), h('span', { class: 'switch' }), 'Also sort clips into category folders (Funny, Hype, Insights…) — no extra disk space'),
     h('div', { class: 'psec-title' }, 'Defaults'),
     h('div', { class: 'field' }, h('label', {}, 'Caption style'), h('select', { onchange: (e) => (s.captionPreset = e.target.value) }, [['auto', 'Auto — best per clip'], ...Object.entries(CAPTION_PRESETS).map(([k, v]) => [k, v.label])].map(([v, l]) => h('option', { value: v, selected: (!s.captionPreset || s.captionPreset === 'auto' ? 'auto' : presetKey(s.captionPreset)) === v }, l)))),
-    h('div', { class: 'field' }, h('label', {}, 'Editing format'), h('select', { onchange: (e) => (s.editFormat = e.target.value) }, Object.entries(FORMATS).map(([v, f]) => h('option', { value: v, selected: (s.editFormat || 'auto') === v }, f.label)))),
+    h('div', { class: 'field' }, h('label', {}, 'Editing format'), h('select', { onchange: (e) => (s.editFormat = e.target.value) }, mainFormats(s.editFormat || 'auto').map(([v, f]) => h('option', { value: v, selected: (s.editFormat || 'auto') === v }, f.label)))),
     h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.autoSfx !== false, onchange: (e) => (s.autoSfx = e.target.checked) }), h('span', { class: 'switch' }), 'Add sound effects automatically (whooshes, impacts, pops)'),
     h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.speakerCamera !== false, onchange: (e) => (s.speakerCamera = e.target.checked) }), h('span', { class: 'switch' }), 'Speaker camera — keep whoever is talking centred and cut between people'),
     h('div', { class: 'field' }, h('label', {}, 'Transitions'), h('select', { onchange: (e) => (s.transition = e.target.value) }, [['auto', 'Auto — suits each editing style'], ...Object.entries(TRANSITIONS).map(([v, t]) => [v, `${t.label} — ${t.hint}`])].map(([v, l]) => h('option', { value: v, selected: (s.transition || 'auto') === v }, l)))),
