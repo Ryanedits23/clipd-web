@@ -1,0 +1,7 @@
+Example photos used in the format previews on Home. All from Unsplash, free to use under the Unsplash License (https://unsplash.com/license).
+simple.webp    Katie Lyke        https://unsplash.com/photos/0eUjGng7JsM
+stream.webp    GoGuCI            https://unsplash.com/photos/Rj6nvJ3wgKM
+split-a.webp   Oladimeji Ajegbile https://unsplash.com/photos/2IJJAIlxsdg
+split-b.webp   Katie Lyke        https://unsplash.com/photos/eHFFnpZhMNU
+rant.webp      Vitaly Gariev     https://unsplash.com/photos/xBwI5HqO9UE
+headline.webp  Fausto Sandoval   https://unsplash.com/photos/Cc-KUNmV1UE

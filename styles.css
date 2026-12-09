@@ -1286,3 +1286,23 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .fmt-row .fa-hook { font-size: 9px; left: 18%; right: 18%; } .fmt-row .fa-head { font-size: 11px; left: 14%; right: 14%; }
 .fmt-row .fa-square { left: 18%; right: 18%; top: 22%; }
 @media (max-width: 900px) { .fmt-row.hscroll { grid-template-columns: repeat(5, 150px); overflow-x: auto; } }
+
+/* format previews with example photos */
+.fa.photo { background: #0A0A0B; }
+.fa .fa-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 600ms var(--ease); }
+.fmt-tile:hover .fa .fa-img { transform: scale(1.04); }
+.fa .fa-img.top { bottom: 50%; height: 50%; } .fa .fa-img.bottom { top: 50%; height: 50%; }
+.fa .fa-img.square { inset: auto 0; top: 24%; height: auto; aspect-ratio: 1; }
+.fa-shade { inset: 0; background: linear-gradient(180deg, rgba(10,10,11,.35) 0%, transparent 28%, transparent 55%, rgba(10,10,11,.55) 100%); }
+.fa-seam { left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: #0A0A0B; }
+.fa.photo .fa-cap { top: auto; bottom: 16%; font-size: 15px; font-weight: 900; text-shadow: 0 2px 0 #000, 0 0 8px rgba(0,0,0,.7); -webkit-text-stroke: .5px #000; }
+.fa.photo .fa-cap.pop { font-size: 20px; } .fa.photo .fa-cap.chest { font-size: 24px; bottom: 26%; }
+.fa.photo .fa-cap.seam { top: 50%; bottom: auto; transform: translateY(-50%); font-size: 12px; padding: 3px 8px; left: 50%; right: auto; translate: -50% 0; white-space: nowrap; background: #F5F5F7; color: #0A0A0B; text-shadow: none; -webkit-text-stroke: 0; border-radius: 6px; }
+.fa.photo .fa-cap.word { bottom: 9%; font-size: 16px; }
+.fa.photo .fa-tag { top: auto; bottom: 9%; color: #F5F5F7; opacity: .85; }
+.fa.photo .fa-hook { top: 12px; font-size: 9.5px; padding: 6px 6px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.fa-headline.photo .fa-head { top: 6%; font-size: 12px; left: 10%; right: 10%; }
+.fa-headline.photo .fa-ring { top: 37%; left: 46%; width: 54px; height: 54px; margin: 0; }
+.fa-rant .fa-flash { background: linear-gradient(180deg, transparent 50%, rgba(224,96,126,.35)); }
+.fa .fa-eq { z-index: 2; }
+.fa-headline.photo .fa-ring { top: 40%; left: 41%; width: 60px; height: 60px; }

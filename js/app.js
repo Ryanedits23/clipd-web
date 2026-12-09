@@ -139,17 +139,15 @@ const FORMAT_TILES = ['simple', 'stream', 'split', 'rant', 'headline'];
 const mainFormats = (cur) => Object.entries(FORMATS).filter(([k]) => FORMAT_TILES.includes(k) || k === cur);
 function formatArt(k) {
   const i = (c, t = '') => h('i', { class: c }, t);
+  const img = (f, c = 'fa-img') => h('img', { class: c, src: `img/formats/${f}.webp`, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
   const parts = {
-    simple: [i('fa-hook', 'THE WAY HE SAID THIS'), i('fa-face'), i('fa-cap', 'no way'), i('fa-eq')],
-    stream: [i('fa-hook', 'HE WASN’T READY'), i('fa-face'), i('fa-cap pop', 'WAIT'), i('fa-tag', '*LAUGHS*')],
-    split: [i('fa-half top'), i('fa-face a'), i('fa-cap seam', 'what?'), i('fa-half'), i('fa-face b')],
-    rant: [i('fa-face big'), i('fa-cap chest', 'STOP'), i('fa-flash')],
-    finance: [i('fa-card'), i('fa-cap money', '$10,000'), i('fa-glow')],
-    headline: [i('fa-head', 'NOBODY TALKS ABOUT THIS'), i('fa-square'), i('fa-ring'), i('fa-cap word', 'THIS')],
-    ranking: [i('fa-head', 'TOP 5'), ...[5, 4, 3, 2, 1].map((n) => i('fa-rank', `${n}`))],
-    clean: [i('fa-face'), i('fa-name', 'Speaker'), i('fa-cap soft', 'here’s the thing')],
+    simple: [img('simple'), i('fa-shade'), i('fa-hook', 'SHE DIDN’T SEE THAT COMING 😭'), i('fa-cap', 'no way'), i('fa-eq')],
+    stream: [img('stream'), i('fa-shade'), i('fa-hook', 'HE WASN’T READY 💀'), i('fa-cap pop', 'WAIT'), i('fa-tag', '*LAUGHS*')],
+    split: [img('split-a', 'fa-img top'), img('split-b', 'fa-img bottom'), i('fa-seam'), i('fa-cap seam', 'are you serious?')],
+    rant: [img('rant'), i('fa-shade'), i('fa-flash'), i('fa-cap chest', 'STOP')],
+    headline: [i('fa-head', 'NOBODY TALKS ABOUT THIS 👀'), img('headline', 'fa-img square'), i('fa-ring'), i('fa-cap word', 'THIS')],
   };
-  return h('div', { class: `fa fa-${k}`, 'aria-hidden': 'true' }, parts[k] || parts.simple);
+  return h('div', { class: `fa fa-${k} photo`, 'aria-hidden': 'true' }, parts[k] || parts.simple);
 }
 const greeting = () => { const hr = new Date().getHours(); return hr < 5 ? 'Up late' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'; };
 
