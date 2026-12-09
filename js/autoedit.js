@@ -1,6 +1,6 @@
 // Turns a detected moment into a non-destructive edit description (EDL).
 import { FR, CLIP_MIN, CLIP_MAX } from './analysis.js';
-import { rankTracks, wantsMusic } from './music.js';
+import { pickTrack, wantsMusic } from './music.js';
 import { uid, clamp } from './ui.js';
 import { SPEAKER_COLORS } from './speakers.js';
 import { autoSfx } from './sfx.js';
@@ -472,9 +472,10 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   // a Simple setup keeps music on every version of every clip, whatever the version's own look
   const simpleAll = F.simple || su.editFormat === 'simple';
   if (su.music !== false && (simpleAll || wantsMusic(clip, style))) {
-    const best = rankTracks(clip)[0];
-    // Simple: every clip gets the best-matching track from the library, kept low under the talking
-    if (best && (simpleAll || best.score > (fmt === 'stream' ? 0.5 : 0.25))) { edit.music = musicFor(best.track, edit, clip, best.why); if (simpleAll) edit.music.volume = 0.3; }
+    // a well-fitting track, rotated so clips don't all share the same background
+    const best = pickTrack(clip, { min: simpleAll ? 0 : fmt === 'stream' ? 0.5 : 0.25, key: style });
+    // Simple: every clip gets a matching track from the library, kept low under the talking
+    if (best) { edit.music = musicFor(best.track, edit, clip, best.why); if (simpleAll) edit.music.volume = 0.3; }
   }
   // Motivation / finance looks (9:16 only; other shapes keep the grade and captions)
   if (F.look) edit.look = F.look;

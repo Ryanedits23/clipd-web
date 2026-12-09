@@ -102,6 +102,32 @@ export function rankTracks(clip, tracks = state.music.filter((t) => t.kind !== '
   }).sort((a, b) => b.score - a.score);
 }
 
+// Pick a track for a clip with variety: among the tracks that fit about as well as the best one,
+// prefer those not used recently, so consecutive clips don't all get the same background.
+// The same clip (and style) keeps its track when it is edited again.
+const USE_KEY = 'clipd.musicUse';
+const readUse = () => { try { return JSON.parse(localStorage.getItem(USE_KEY)) || { recent: [], byClip: {} }; } catch { return { recent: [], byClip: {} }; } };
+const saveUse = (u) => { try { localStorage.setItem(USE_KEY, JSON.stringify(u)); } catch { /* storage off */ } };
+export function pickTrack(clip, { min = 0, key = '', exclude = [] } = {}) {
+  const ranked = rankTracks(clip).filter((r) => r.score >= min && !exclude.includes(r.track.id));
+  if (!ranked.length) return null;
+  const u = readUse(), ck = `${clip.id}|${key}`;
+  const kept = ranked.find((r) => r.track.id === u.byClip[ck]);
+  let pick = kept;
+  if (!pick) {
+    const pool = ranked.filter((r) => r.score >= ranked[0].score - 0.3).slice(0, 8);
+    const age = (id) => { const i = u.recent.indexOf(id); return i < 0 ? 99 : i; }; // 0 = used last
+    const w = pool.map((r) => (pool.length > 1 && age(r.track.id) === 0 ? 0 : r.score * Math.min(1, (age(r.track.id) + 1) / Math.min(pool.length, 6)) ** 2 + 0.01));
+    let x = Math.random() * w.reduce((a, b) => a + b, 0);
+    pick = pool[w.findIndex((v) => (x -= v) <= 0)] || pool[0];
+  }
+  u.recent = [pick.track.id, ...u.recent.filter((id) => id !== pick.track.id)].slice(0, 30);
+  u.byClip[ck] = pick.track.id;
+  const ks = Object.keys(u.byClip); if (ks.length > 500) ks.slice(0, ks.length - 500).forEach((k) => delete u.byClip[k]);
+  saveUse(u);
+  return pick;
+}
+
 // Whether music should be used at all: silence often lands better for dialogue-heavy, awkward moments.
 export function wantsMusic(clip, style) {
   if (style === 'minimal') return false;

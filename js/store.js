@@ -55,7 +55,7 @@ export async function blobURL(key) {
 
 // Settings live in the main process (Electron) or localStorage (browser preview).
 export async function getSettings() {
-  const def = { claudeKey: '', claudeModel: 'claude-opus-5-5', transcriptionKey: '', transcriptionEndpoint: 'https://api.openai.com/v1/audio/transcriptions', transcriptionModel: 'whisper-1', autoStyle: true, localTranscription: true, defaultAspect: '9:16', captionPreset: 'auto', autoSave: true, transcriptionQuality: 'accurate', speechLanguage: 'auto', speakerDetect: true };
+  const def = { claudeKey: '', claudeModel: 'claude-opus-5-5', transcriptionKey: '', transcriptionEndpoint: 'https://api.openai.com/v1/audio/transcriptions', transcriptionModel: 'whisper-1', autoStyle: true, localTranscription: true, defaultAspect: '9:16', captionPreset: 'auto', autoSave: true, transcriptionQuality: 'auto', speechLanguage: 'auto', speakerDetect: true };
   const sk = activeProfile().id === 'main' ? 'clipos.settings' : `clipos.settings.${activeProfile().id}`;
   const s = window.native ? await window.native.getSettings() : JSON.parse(localStorage.getItem(sk) || '{}');
   return { ...def, ...s };
@@ -103,6 +103,8 @@ export async function loadAll() {
   const me = activeProfile();
   try { await window.native?.setProfile?.({ id: me.id, name: me.name }); } catch { /* older bridge: one profile */ }
   state.settings = await getSettings();
+  // 'Accurate' was the old default: move it to Auto once, so slower computers transcribe quickly
+  if (!state.settings.asrAuto) { if (state.settings.transcriptionQuality === 'accurate') state.settings.transcriptionQuality = 'auto'; state.settings.asrAuto = 1; setSettings(state.settings).catch(() => {}); }
   state.projects = (await all('projects')).sort((a, b) => b.updatedAt - a.updatedAt);
   // clips made before logos were per-video: tag each edit with the video it came from
   for (const p of state.projects) for (const c of p.clips || []) for (const e of [c.edit, ...(c.versions || []).map((v) => v.edit)]) if (e && !e.pid) e.pid = p.id;

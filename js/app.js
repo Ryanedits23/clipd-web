@@ -467,7 +467,7 @@ async function runQueue() {
       const subtitleFile = p.subtitles ? new File([p.subtitles.text], p.subtitles.name) : null;
       const { signal } = runner.ctrl;
       const job = runPipeline(p, { file: null, subtitleFile, settings: state.settings, signal,
-        onStage: (st) => { runner.st = st; emit('stage', st); },
+        onStage: (st) => { runner.st = st; if (!runner.raf) runner.raf = setTimeout(() => { runner.raf = 0; emit('stage', runner.st); }, 100); },
         onLog: (m) => { runner.logs.push(m); emit('log', m); } });
       job.catch(() => {}); // after a stop it winds down on its own and saves nothing
       // Stop and Delete answer at once, without waiting for the current step to finish
@@ -1146,7 +1146,7 @@ async function settingsModal() {
     h('div', { class: 'psec-title' }, 'Transcription'),
     sttBox,
     h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.localTranscription !== false, onchange: (e) => (s.localTranscription = e.target.checked) }), h('span', { class: 'switch' }), 'Free on-device transcription (Whisper) — also the fallback if the cloud is unreachable'),
-    h('div', { class: 'field' }, h('label', {}, 'Accuracy'), h('select', { onchange: (e) => (s.transcriptionQuality = e.target.value) }, [['fast', 'Fast — Whisper Base (~80 MB)'], ['accurate', 'Accurate — Whisper Small (~250 MB, recommended)'], ['best', 'Best — Whisper Large v3 Turbo (~800 MB, needs a GPU)']].map(([v, l]) => h('option', { value: v, selected: (s.transcriptionQuality || 'accurate') === v }, l))),
+    h('div', { class: 'field' }, h('label', {}, 'Accuracy'), h('select', { onchange: (e) => (s.transcriptionQuality = e.target.value) }, [['auto', 'Auto — fastest that suits this computer (recommended)'], ['fast', 'Fast — Whisper Base (~80 MB)'], ['accurate', 'Accurate — Whisper Small (~250 MB)'], ['best', 'Best — Whisper Large v3 Turbo (~800 MB, needs a GPU)']].map(([v, l]) => h('option', { value: v, selected: (s.transcriptionQuality || 'auto') === v }, l))),
       h('div', { class: 'muted small' }, 'The model downloads once, then runs offline. Word-by-word timing is used when the model supports it.')),
     h('div', { class: 'field' }, h('label', {}, 'Spoken language'), h('select', { onchange: (e) => (s.speechLanguage = e.target.value) }, [['auto', 'Detect automatically'], ['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['it', 'Italian'], ['nl', 'Dutch'], ['ar', 'Arabic'], ['hi', 'Hindi'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh', 'Chinese'], ['ru', 'Russian'], ['tr', 'Turkish'], ['pl', 'Polish']].map(([v, l]) => h('option', { value: v, selected: (s.speechLanguage || 'auto') === v }, l))),
       h('div', { class: 'muted small' }, 'Setting the language avoids mis-detection on short or noisy videos.')),

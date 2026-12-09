@@ -4,7 +4,7 @@
 import { VIRAL_SYSTEM, parseViral } from './viralprompt.js';
 import { RANT_SYSTEM, parseRant, rantUserMessage } from './rantprompt.js';
 import { netFetch } from './store.js';
-import { idle, clamp, fmtTime } from './ui.js';
+import { clamp, fmtTime } from './ui.js';
 import { openVideo, closeVideo, seek, sampleFrames } from './frames.js';
 export { diarize } from './speakers.js';
 import { activePerf, weightsWith, perfBoost, perfReason } from './learn.js';
@@ -46,6 +46,8 @@ function fft(re, im) {
 }
 
 // Per-frame loudness, zero-crossings, spectral centroid/flatness/flux and voice pitch.
+// hands control back to the window without setTimeout's minimum delay
+const yieldUI = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 export async function audioFeatures(mono, sr, onP) {
   const hop = Math.round(sr / FR), n = Math.floor(mono.length / hop);
   const rms = new Float32Array(n), zcr = new Float32Array(n), cent = new Float32Array(n), flat = new Float32Array(n), flux = new Float32Array(n), pitch = new Float32Array(n);
@@ -53,6 +55,7 @@ export async function audioFeatures(mono, sr, onP) {
   const prev = new Float32Array(N / 2), kMax = Math.min(N / 2 - 1, Math.floor(8000 / (sr / N)));
   const dec = Math.max(1, Math.round(sr / 8000)), sr8 = sr / dec, PW = Math.min(384, Math.floor(hop / dec)), pb = new Float32Array(PW);
   const lagMin = Math.floor(sr8 / 420), lagMax = Math.min(PW - 40, Math.ceil(sr8 / 70));
+  let tick = performance.now();
   for (let f = 0; f < n; f++) {
     let s = 0, z = 0; const o = f * hop;
     for (let i = 0; i < hop; i++) { const v = mono[o + i]; s += v * v; if (i && (v >= 0) !== (mono[o + i - 1] >= 0)) z++; }
@@ -82,7 +85,7 @@ export async function audioFeatures(mono, sr, onP) {
       }
       if (best > 0.55 && bl) pitch[f] = sr8 / bl;
     }
-    if (f % 4000 === 0) { onP?.(f / n); await idle(); }
+    if ((f & 63) === 0 && performance.now() - tick > 16) { onP?.(f / n); await yieldUI(); tick = performance.now(); }
   }
   return { rms, zcr, cent, flat, flux, pitch, n, rate: FR };
 }
@@ -487,6 +490,9 @@ export const ASR_MODELS = {
 };
 
 export function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'auto', resume = null, onBlock, signal, test } = {}, onP, onLog) {
+  const cores = navigator.hardwareConcurrency || 4;
+  // Auto: Whisper Small on a graphics card or a strong CPU, Whisper Base otherwise (several times faster)
+  if (quality === 'auto' || !ASR_MODELS[quality]) quality = navigator.gpu || cores >= 8 ? 'accurate' : 'fast';
   if (quality === 'best' && !navigator.gpu) quality = 'accurate';
   const models = ASR_MODELS[quality] || ASR_MODELS.accurate;
   // blocks of about two minutes, split at pauses, shared out between workers as each one frees up
@@ -494,9 +500,10 @@ export function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'a
   const old = resume && speechBlocks(pcm16k.length, D, 240).length === resume.n;
   const blocks = speechBlocks(pcm16k.length, D, old ? 240 : 120);
   // CPU: several workers side by side beat one worker with every core (Whisper's decoding is sequential)
-  const cores = navigator.hardwareConcurrency || 4;
   const maxW = Math.min(blocks.length, cores >= 12 ? 3 : cores >= 6 ? 2 : 1);
-  const threads = Math.max(1, Math.floor((cores - 1) / maxW));
+  // two cores stay free for the app and the video scan, so the window keeps responding
+  const spare = Math.max(1, cores - 2);
+  const threads = Math.max(1, Math.floor(spare / maxW));
   // one copy of the audio, shared by every worker
   let pcm = pcm16k;
   if (maxW > 1 && typeof SharedArrayBuffer !== 'undefined') { pcm = new Float32Array(new SharedArrayBuffer(pcm16k.byteLength)); pcm.set(pcm16k); }
@@ -525,7 +532,7 @@ export function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'a
       for (const w of [...workers]) {
         const sec = w.pieceSec || 30;
         const limit = test?.limit && w.busy ? test.limit
-          : w.busy ? (rate ? Math.max(60, sec * rate * 8 + 20) : Math.max(180, sec * 8)) * 1000
+          : w.busy ? (rate ? Math.max(180, sec * rate * 12 + 60) : Math.max(600, sec * 20)) * 1000
           : w.ready ? Infinity : 8 * 60 * 1000;
         if (now - w.seen > limit) drop(w, w.busy ? 'a part stopped responding' : 'the speech model took too long to start', w.cur);
       }
@@ -599,7 +606,7 @@ export function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'a
         } else if (m.type === 'error') drop(w, m.msg, m.i);
       };
       w.onerror = (e) => drop(w, e.message || 'Speech model failed to start', w.cur);
-      w.postMessage({ type: 'init', gpu: !noGpu, pcm, models, language, threads: maxW === 1 ? Math.max(1, Math.min(8, cores - 1)) : threads, test });
+      w.postMessage({ type: 'init', gpu: !noGpu, pcm, models, language, threads: maxW === 1 ? Math.min(8, spare) : threads, test });
     };
     const finish = () => {
       if (finished || workers.some((x) => x.busy) || results.size < blocks.length) return;
