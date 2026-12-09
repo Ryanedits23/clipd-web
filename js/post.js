@@ -54,59 +54,93 @@ export async function uploadToYouTube(project, clip, { camp = null, privacy = 'p
   return { url, id: r.id, privacy: studio ? 'studio' : r.privacy || privacy, post, file: f };
 }
 
-// The Post button on a clip card. Pick the channel (any you added on the Channel page) and the campaign, then:
-// · your signed-in Google channel (desktop): uploads with everything filled in and opens YouTube Studio; you press Publish
-// · any other channel, and on the phone: saves the clip, copies the caption and hands it to YouTube (share sheet on the
-//   phone, the upload page on desktop); you post it as that channel
-// Either way clipd spots the Short when it's live, copies its link and opens the campaign; you press Submit.
+// The Post button on a clip card: pick the account, press Post, and clipd publishes it.
+// · a channel you signed in with Google: clipd uploads and publishes it (public by default) — nothing else to do
+// · a channel added only by its @handle: clipd can't sign in as it, so it saves the clip, copies the caption and opens the upload page
+// The account you used last is picked next time. Campaign is optional; with one, clipd catches the link for Earn.
+const VIS = [['public', 'Public'], ['unlisted', 'Unlisted'], ['private', 'Private'], ['studio', 'Review in Studio']];
 export async function quickPost(project, clip, btn) {
   if (btn?.classList.contains('loading')) return;
   const yt = window.native?.yt;
-  const st = yt ? await yt.status().catch(() => ({})) : {};
   const d = await earnData();
-  if (!d.campaigns.length) return openPost(project, clip);
   const { channelList } = await import('./channel.js');
-  const chans = (await channelList().catch(() => [])).filter((a) => !a.oauth || (yt?.upload && (a.canUpload ?? st.canUpload)))
-    .map((a) => ({ id: a.id, oauth: !!a.oauth, ch: a.ch, cid: a.cid, title: a.title || (a.oauth ? 'Your Google channel' : a.handle), sub: a.oauth ? 'clipd uploads it · you press Publish' : `${a.handle} · you upload it`, thumb: a.thumb }));
-  if (!chans.length) { toast('Add your channel on the Channel page first — clipd watches it to catch your Short', 'info', 7000); return openPost(project, clip); }
-  let camp = d.campaigns.find((c) => c.chosen) || (d.campaigns.length === 1 ? d.campaigns[0] : null);
-  let chan = chans.find((c) => c.id === localStorage.getItem('clipd.postChan')) || chans[0];
-  const dedicated = (c) => d.campaigns.find((x) => x.id === d.chanCamp?.[c.id]) || null;
-  camp = dedicated(chan) || camp;
-  if (chans.length === 1 && camp) return postTo(project, clip, btn, chan, camp);
+  const load = async () => {
+    const st = yt ? await yt.status().catch(() => ({})) : {};
+    return (await channelList().catch(() => [])).filter((a) => !a.oauth || yt?.upload)
+      .map((a) => {
+        const auto = !!a.oauth && !!(a.canUpload ?? st.canUpload);
+        return { id: a.id, oauth: !!a.oauth, auto, ch: a.ch, cid: a.cid, title: a.title || (a.oauth ? 'Your Google channel' : a.handle), thumb: a.thumb,
+          sub: auto ? 'Posts automatically' : a.oauth ? 'Sign in again to allow uploads' : `${a.handle} · you upload it` };
+      })
+      .sort((x, y) => (y.auto ? 1 : 0) - (x.auto ? 1 : 0));
+  };
+  let chans = await load(), canAdd = !!yt?.connect && !!(yt ? (await yt.status().catch(() => ({}))).clientId : false);
+  let chan = chans.find((c) => c.id === localStorage.getItem('clipd.postChan')) || chans.find((c) => c.auto) || chans[0] || null;
+  const dedicated = (c) => (c && d.campaigns.find((x) => x.id === d.chanCamp?.[c.id])) || null;
+  let camp = dedicated(chan) || d.campaigns.find((c) => c.chosen) || null;
+  let vis = localStorage.getItem('clipd.postVis') || 'public';
 
-  const rows = h('div', { class: 'pc-list', role: 'radiogroup', 'aria-label': 'Channel' }, chans.map((c) => h('button', {
-    class: `pc-row${c === chan ? ' on' : ''}`, role: 'radio', 'aria-checked': String(c === chan),
-    onclick: (e) => { chan = c; const dc = dedicated(c); if (dc) { camp = dc; pick.value = dc.id; } rows.querySelectorAll('.pc-row').forEach((r) => { const on = r === e.currentTarget; r.classList.toggle('on', on); r.setAttribute('aria-checked', String(on)); }); },
-  }, c.thumb ? h('img', { src: c.thumb, alt: '' }) : h('span', { class: 'pc-dot' }, icon('youtube', 14)),
-  h('span', { class: 'grow' }, h('span', { class: 'pc-t ellipsis' }, c.title), h('span', { class: 'muted small ellipsis' }, dedicated(c) ? `${c.sub} · for ${dedicated(c).f.name}` : c.sub || '')),
-  h('span', { class: 'pc-check' }, icon('check', 14)))));
-  const pick = h('select', { onchange: (e) => { camp = d.campaigns.find((c) => c.id === e.target.value) || null; } },
-    [...d.campaigns].sort((a, b) => (b.chosen ? 1 : 0) - (a.chosen ? 1 : 0)).map((c) => h('option', { value: c.id, selected: c === camp }, c.f.name)));
-  camp ||= d.campaigns.find((c) => c.id === pick.value);
-  modal('Post to YouTube', h('div', { class: 'stack' },
-    h('div', { class: 'field' }, h('label', {}, 'Channel'), rows),
-    h('div', { class: 'field' }, h('label', {}, 'Campaign'), pick),
-    h('div', { class: 'muted small' }, 'clipd catches the Short when it’s live on that channel, copies the link and opens the campaign — you press Submit.')),
-  [{ label: 'More options', onClick: () => openPost(project, clip) }, { label: 'Post', primary: true, onClick: () => { postTo(project, clip, btn, chan, camp); } }]);
+  const rows = h('div', { class: 'pc-list', role: 'radiogroup', 'aria-label': 'Account' });
+  const drawRows = () => rows.replaceChildren(
+    ...chans.map((c) => h('button', {
+      class: `pc-row${c === chan ? ' on' : ''}`, role: 'radio', 'aria-checked': String(c === chan),
+      onclick: () => { chan = c; const dc = dedicated(c); if (dc) { camp = dc; pick.value = dc.id; } drawRows(); sync(); },
+    }, c.thumb ? h('img', { src: c.thumb, alt: '' }) : h('span', { class: 'pc-dot' }, icon('youtube', 14)),
+    h('span', { class: 'grow' }, h('span', { class: 'pc-t ellipsis' }, c.title), h('span', { class: `small ellipsis ${c.auto ? 'pc-auto' : 'muted'}` }, dedicated(c) ? `${c.sub} · for ${dedicated(c).f.name}` : c.sub)),
+    h('span', { class: 'pc-check' }, icon('check', 14)))),
+    canAdd ? h('button', { class: 'pc-row pc-add', onclick: addAccount }, h('span', { class: 'pc-dot' }, icon('plus', 14)), h('span', { class: 'grow' }, h('span', { class: 'pc-t' }, 'Add another account'), h('span', { class: 'muted small' }, 'Sign in on Google’s page and pick the channel'))) : null,
+    !chans.length && !canAdd ? h('div', { class: 'empty-s' }, 'No account yet. On the Channel page, open “Upload Shorts from clipd” and sign in with Google once — then every channel you sign in appears here.') : null);
+  async function addAccount(e) {
+    const b = e.currentTarget; b.classList.add('loading');
+    const r = await yt.connect('', '');
+    b.classList.remove('loading');
+    if (!r.ok) return toast(r.error || 'Sign-in cancelled', 'error', 6000);
+    chans = await load(); chan = chans.find((c) => c.ch && c.ch === r.ch) || chan; drawRows(); sync();
+    toast(`${r.title || 'Account'} added`, 'ok');
+  }
+  const pick = h('select', { 'aria-label': 'Campaign', onchange: (e) => { camp = d.campaigns.find((c) => c.id === e.target.value) || null; } },
+    h('option', { value: '' }, 'No campaign'),
+    ...[...d.campaigns].sort((a, b) => (b.chosen ? 1 : 0) - (a.chosen ? 1 : 0)).map((c) => h('option', { value: c.id, selected: c === camp }, c.f.name)));
+  const visSel = h('select', { 'aria-label': 'Visibility', onchange: (e) => { vis = e.target.value; sync(); } }, VIS.map(([v, l]) => h('option', { value: v, selected: v === vis }, l)));
+  const visField = h('div', { class: 'field' }, h('label', {}, 'Visibility'), visSel);
+  const note = h('div', { class: 'muted small' });
+  let postBtn;
+  function sync() {
+    visField.hidden = !chan?.auto;
+    note.textContent = !chan ? 'Add an account to post.'
+      : chan.auto ? (vis === 'studio' ? 'clipd uploads it with everything filled in and opens YouTube Studio — you press Publish.' : `clipd renders the clip and posts it to ${chan.title}${vis === 'public' ? ' publicly' : ` as ${vis}`}. You can keep working while it uploads.`)
+        : `clipd can’t sign in as ${chan.title}, so it saves the clip, copies the caption and opens YouTube for you to upload. Sign that channel in with Google to post automatically.`;
+    if (postBtn) postBtn.disabled = !chan;
+  }
+  drawRows(); sync();
+  const m = modal(`Post “${clean(seoTitle(clip)).slice(0, 48)}”`, h('div', { class: 'stack' },
+    h('div', { class: 'field' }, h('label', {}, 'Account'), rows),
+    h('div', { class: 'pq-opts' }, h('div', { class: 'field' }, h('label', {}, 'Campaign'), pick), visField),
+    note),
+  [{ label: 'More options', onClick: () => openPost(project, clip) }, { label: 'Post', primary: true, onClick: () => { if (chan) postTo(project, clip, btn, chan, camp, vis); } }]);
+  postBtn = [...m.el.querySelectorAll('.modal button')].find((b) => b.textContent === 'Post'); sync();
 }
 
-async function postTo(project, clip, btn, chan, camp) {
+async function postTo(project, clip, btn, chan, camp, vis = 'public') {
   localStorage.setItem('clipd.postChan', chan.id);
+  if (chan.auto) localStorage.setItem('clipd.postVis', vis);
   const label = btn?.lastChild, was = label?.textContent;
   const say = (t) => { if (label?.nodeType === 3) label.textContent = t; };
   btn?.classList.add('loading');
   try {
-    if (chan.oauth) {
-      await uploadToYouTube(project, clip, { camp, privacy: 'studio', account: chan.ch || undefined, onP: (p) => say(`${Math.round(p * 100)}%`), onStage: () => say('Uploading') });
-      toast(`Uploaded to ${chan.title} — press Publish in YouTube Studio. clipd then copies the link and opens ${camp.f.name}`, 'ok', 8000);
+    if (chan.auto) {
+      await uploadToYouTube(project, clip, { camp, privacy: vis, account: chan.ch || undefined, onP: (p) => say(`${Math.round(p * 100)}%`), onStage: () => say('Posting') });
+      if (vis === 'studio') toast(`Uploaded to ${chan.title} — press Publish in YouTube Studio${camp ? `. clipd then copies the link and opens ${camp.f.name}` : ''}`, 'ok', 8000);
+      else toast(`Posted to ${chan.title}${vis === 'public' ? '' : ` (${vis})`}${camp ? ` — logged in Earn for ${camp.f.name}` : ''}`, 'ok', 8000);
     } else {
       const f = await renderClipFile(project, clip, (p) => say(`${Math.round(p * 100)}%`));
       const cap = postCaption(clip, camp);
       try { if (window.native?.copyText) await window.native.copyText(cap); else await navigator.clipboard.writeText(cap); } catch { /* caption is also passed to the share sheet */ }
-      const d = await earnData();
-      (d.pending ||= []).push({ id: `${clip.id}-${Date.now()}`, at: Date.now(), channel: chan.title, campaignId: camp.id, clipId: clip.id, title: clean(seoTitle(clip)) });
-      await saveEarn(); refreshAlerts();
+      if (camp) {
+        const d = await earnData();
+        (d.pending ||= []).push({ id: `${clip.id}-${Date.now()}`, at: Date.now(), channel: chan.title, campaignId: camp.id, clipId: clip.id, title: clean(seoTitle(clip)) });
+        await saveEarn(); refreshAlerts();
+      }
       if (window.native?.shareClip) {
         toast(`Caption copied — choose YouTube, switch to ${chan.title}, paste the caption and upload`, 'ok', 9000);
         await window.native.shareClip(f, cap);

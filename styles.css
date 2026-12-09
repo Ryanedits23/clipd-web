@@ -1137,3 +1137,6 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .vr-cap span { flex: 1; }
 .vr-checks { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; }
 .vr-checks .ok { color: #7CF29B; } .vr-checks .bad { color: #FF9A9A; }
+.pc-auto { color: #7CF29B; }
+.pc-add { border-style: dashed; background: transparent; }
+.pc-add .pc-dot { color: #B79CFF; }

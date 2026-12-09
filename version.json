@@ -1,1 +1,1 @@
-{"version":"1.8.9","build":"83bc33b253","notes":"New viral clip finder: every clip scored out of 70, weak ones left out|Title bars, cold opens, coloured key words and a post caption for each clip|Finder notes and a per-clip plan in the editor"}
+{"version":"1.9.0","build":"0f8eabba7a","notes":"Post button: pick the account, press Post and clipd publishes it|Add another Google account right from the Post dialog|Choose Public, Unlisted, Private or review in Studio"}
