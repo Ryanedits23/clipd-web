@@ -37,6 +37,7 @@ const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) =>
 const isoSec = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || '') || []; return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0); };
 
 let curCh = null; // the signed-in channel the page is showing
+let ytTab = 'overview'; // Channel page section, kept across refreshes
 async function api(url, ch = curCh) {
   const r = await yt().api(url, ch || undefined);
   if (!r.ok) throw new Error(r.error || 'YouTube request failed');
@@ -111,8 +112,9 @@ export async function loadChannel(acct) {
 // Uploads only, for matching posts to campaigns: every connected channel, newest first (signed in: the latest 100
 // with descriptions; by @handle: the latest 15 from the public feed). Cheap: no analytics reports.
 export async function channelUploads() {
-  const out = [];
-  for (const acct of await channels()) {
+  const out = [], errs = [];
+  const list = await channels();
+  for (const acct of list) {
     try {
       if (!acct.oauth) { const r = await yt().public(acct.handle); if (r.ok) out.push(...r.data.videos.map((v) => ({ ...v, channel: r.data.channel.title, chKey: acct.id }))); continue; }
       const A = (u) => api(u, acct.ch);
@@ -121,8 +123,10 @@ export async function channelUploads() {
       const ids = [];
       for (let page = '', n = 0; n < 2; n++) { const r = await A(`${DATA}playlistItems?part=contentDetails&maxResults=50&playlistId=${uploads}${page ? `&pageToken=${page}` : ''}`); ids.push(...r.items.map((i) => i.contentDetails.videoId)); if (!(page = r.nextPageToken)) break; }
       for (let i = 0; i < ids.length; i += 50) out.push(...(await A(`${DATA}videos?part=snippet,statistics,contentDetails&id=${ids.slice(i, i + 50).join(',')}`)).items.map((v) => ({ id: v.id, title: v.snippet.title, desc: v.snippet.description || '', tags: v.snippet.tags || [], at: v.snippet.publishedAt, dur: isoSec(v.contentDetails.duration), views: +v.statistics.viewCount || 0, channel: ch.snippet.title, chKey: acct.id })));
-    } catch { /* one channel failing leaves the others */ }
+    } catch (e) { errs.push(`${acct.title || acct.handle || 'A channel'}: ${e.message}`); } // one channel failing leaves the others
   }
+  // every channel failed (e.g. the Google sign-in expired): say so instead of quietly finding nothing
+  if (errs.length && errs.length === list.length) throw new Error(errs[0]);
   const seen = new Set(); return out.filter((v) => v.id && !seen.has(v.id) && seen.add(v.id));
 }
 
@@ -244,6 +248,7 @@ async function ytPage(page) {
       // remember name and picture for the switcher
       const c = data.channel; if (!acct.oauth && (acct.title !== c.title || acct.thumb !== c.thumb)) { Object.assign(acct, { title: c.title, thumb: c.thumb }); await saveList(list); }
       render();
+      import('./submitalert.js').then((m) => m.watchChannel(true)).catch(() => {}); // register new uploads with their campaigns now
     } catch (e) {
       toast(e.message === 'Not connected' ? 'Connect your channel again' : `Couldn’t load ${acct.title || 'your channel'}: ${e.message}`, 'error', 5000);
       if (!data) wrap.replaceChildren(switcher(), h('div', { class: 'empty' }, h('h3', {}, 'Couldn’t load this channel'), h('p', {}, e.message), h('div', { class: 'row gap-s' }, h('button', { class: 'btn ghost sm', onclick: (ev) => refresh(ev.currentTarget) }, 'Try again'), h('button', { class: 'btn ghost sm', onclick: disconnect }, 'Remove channel'))));
@@ -256,7 +261,8 @@ async function ytPage(page) {
     await saveList(list.filter((a) => a.id !== acct.id)); await del('kv', ACTIVE).catch(() => {});
     toast(`${acct.title || 'Channel'} removed`, 'ok'); reload();
   }
-  if (data) { render(); if (Date.now() - data.at > 30 * 60000) refresh(); }
+  // show the saved copy at once, then fetch fresh numbers so new uploads appear (at most every 2 minutes)
+  if (data) { render(); if (Date.now() - data.at > 2 * 60000) refresh(); }
   else { wrap.replaceChildren(switcher(), h('div', { class: 'yt-loading' }, h('span', { class: 'yt-spin' }), 'Loading your channel…')); refresh(); }
 }
 
@@ -359,6 +365,10 @@ function statsView(d, { refresh, disconnect, oauth, acctId }) {
   const daysUp = (v) => Math.max(1, (Date.now() - new Date(v.at)) / 864e5);
   const eng = (v) => (v.views ? ((v.likes + v.comments) / v.views) * 100 : 0);
   const typical = median(V.map((v) => v.views));
+  // live counts (YouTube Data API, real time) on videos posted in the last n days
+  const live = (n) => { const r = V.filter((v) => Date.now() - new Date(v.at) <= n * 864e5); return { n: r.length, views: r.reduce((a, v) => a + v.views, 0), likes: r.reduce((a, v) => a + v.likes, 0), comments: r.reduce((a, v) => a + v.comments, 0) }; };
+  const lastDay = [...(d.daily || [])].reverse().find((r) => r.views > 0)?.day || null;
+  const lagging = !pub && d.daily && live(28).views > (d.daily.slice(-28).reduce((a, r) => a + (r.views || 0), 0));
   const open = (v) => videoModal(v, { d, oauth, pv: pv.get(v.id), typical });
   const kpi = (label, value, sub, cls = '') => h('div', { class: 'yt-kpi' }, h('span', { class: 'lbl' }, label), h('strong', {}, value), sub ? h('span', { class: `yt-delta ${cls}` }, sub) : null);
   const seg = (opts, cur, set) => h('div', { class: 'seg' }, ...opts.map(([k, l]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { set(k); draw(); } }, l)));
@@ -385,17 +395,21 @@ function statsView(d, { refresh, disconnect, oauth, acctId }) {
     const net = sum(cur, 'subscribersGained') - sum(cur, 'subscribersLost'), pnet = sum(prev, 'subscribersGained') - sum(prev, 'subscribersLost');
     const avg = cur.length ? sum(cur, 'estimatedMinutesWatched') * 60 / Math.max(1, sum(cur, 'views')) : null;
     const inter = sum(cur, 'likes') + sum(cur, 'comments') + sum(cur, 'shares');
+    // YouTube Analytics runs 2–3 days behind; the live counts on recent uploads fill the gap
+    const L = live(st.range), behind = L.views > sum(cur, 'views');
+    const later = 'YouTube adds this 2–3 days after';
     return [head, h('div', { class: 'yt-kpis six' },
       kpi('Subscribers', c.hiddenSubs ? 'Hidden' : num(c.subs), `${net >= 0 ? '+' : ''}${num(net)} in ${st.range} days${prev.length >= st.range ? ` (${pnet >= 0 ? '+' : ''}${num(pnet)} before)` : ''}`, net >= 0 ? 'up' : 'down'),
-      kpi(`Views · ${st.range} days`, num(sum(cur, 'views')), ...delta('views')),
-      kpi(`Watch time · ${st.range} days`, `${num(sum(cur, 'estimatedMinutesWatched') / 60)} h`, ...delta('estimatedMinutesWatched')),
-      kpi('Avg view duration', avg != null ? fmtDur(avg) : '—'),
-      kpi('Likes · comments · shares', `${num(sum(cur, 'likes'))} · ${num(sum(cur, 'comments'))} · ${num(sum(cur, 'shares'))}`, `${sum(cur, 'views') ? ((inter / sum(cur, 'views')) * 1000).toFixed(1) : 0} per 1,000 views`),
-      kpi('Total views', num(c.views), `${num(c.videos)} videos`))];
+      behind ? kpi(`Views · ${st.range} days`, num(L.views), `live · on ${L.n} video${L.n === 1 ? '' : 's'} posted in ${st.range} days`, 'up') : kpi(`Views · ${st.range} days`, num(sum(cur, 'views')), ...delta('views')),
+      kpi(`Watch time · ${st.range} days`, behind && !sum(cur, 'estimatedMinutesWatched') ? '—' : `${num(sum(cur, 'estimatedMinutesWatched') / 60)} h`, ...(behind && !sum(cur, 'estimatedMinutesWatched') ? [later] : delta('estimatedMinutesWatched'))),
+      kpi('Avg view duration', avg && sum(cur, 'views') ? fmtDur(avg) : '—', behind && !sum(cur, 'views') ? later : null),
+      behind ? kpi('Likes · comments', `${num(L.likes)} · ${num(L.comments)}`, `live · ${L.views ? (((L.likes + L.comments) / L.views) * 1000).toFixed(1) : 0} per 1,000 views`)
+        : kpi('Likes · comments · shares', `${num(sum(cur, 'likes'))} · ${num(sum(cur, 'comments'))} · ${num(sum(cur, 'shares'))}`, `${sum(cur, 'views') ? ((inter / sum(cur, 'views')) * 1000).toFixed(1) : 0} per 1,000 views`),
+      kpi('Total views', num(c.views), `${num(c.videos)} videos · live`))];
   }
 
   function trend() {
-    if (pub || !d.daily?.length) {
+    if (pub || !d.daily?.length || !d.daily.slice(-90).some((r) => r.views)) {
       const items = [...V].sort((a, b) => new Date(a.at) - new Date(b.at)).map((v) => ({ v: v.views, label: v.title, alt: isShort(v), ref: v }));
       return items.length ? h('section', { class: 'yt-card' }, h('div', { class: 'row between' }, h('h3', {}, 'Views per upload'), h('span', { class: 'muted small yt-legend' }, h('i'), 'Videos', h('i', { class: 'alt' }), 'Shorts')), h('p', { class: 'muted small' }, 'Your recent uploads, oldest to newest — click one to preview it'), bars(items, open)) : null;
     }
@@ -414,21 +428,19 @@ function statsView(d, { refresh, disconnect, oauth, acctId }) {
     const cards = [];
     if (d.traffic?.length) cards.push(h('section', { class: 'yt-card' }, h('h3', {}, 'Where views come from'), h('p', { class: 'muted small' }, 'Last 28 days'), share(d.traffic.slice(0, 8), 'insightTrafficSourceType', (k) => TRAFFIC[k] || cap(k))));
     if (d.ctype?.length) {
-      const tot = d.ctype.reduce((a, r) => a + r.views, 0) || 1;
-      cards.push(h('section', { class: 'yt-card' }, h('h3', {}, 'Shorts, videos and lives'), h('p', { class: 'muted small' }, 'Last 28 days'),
-        h('div', { class: 'yt-mini' }, ...d.ctype.map((r) => h('div', {}, h('span', { class: 'lbl' }, { SHORTS: 'Shorts', VIDEO_ON_DEMAND: 'Videos', LIVE_STREAM: 'Live', STORY: 'Stories', UNSPECIFIED: 'Other' }[r.creatorContentType] || cap(r.creatorContentType)), h('strong', {}, num(r.views)), h('em', {}, `${Math.round((r.views / tot) * 100)}% of views · ${num(r.estimatedMinutesWatched / 60)} h · +${num(r.subscribersGained)} subs`))))));
+      const CT = { SHORTS: 'Shorts', VIDEO_ON_DEMAND: 'Videos', LIVE_STREAM: 'Live', STORY: 'Stories', UNSPECIFIED: 'Other' };
+      cards.push(card('Shorts, videos and lives', `Last 28 days · ${d.ctype.map((r) => `${CT[r.creatorContentType] || cap(r.creatorContentType)} +${num(r.subscribersGained)} subs`).join(' · ')}`, share(d.ctype, 'creatorContentType', (k) => CT[k] || cap(k))));
     }
     if (d.subStatus?.length) {
-      const L = { SUBSCRIBED: 'Subscribers', UNSUBSCRIBED: 'Not subscribed' }, tot = d.subStatus.reduce((a, r) => a + r.views, 0) || 1;
-      cards.push(h('section', { class: 'yt-card' }, h('h3', {}, 'Subscribers vs new viewers'), h('p', { class: 'muted small' }, 'Last 28 days'),
-        h('div', { class: 'yt-mini' }, ...d.subStatus.map((r) => h('div', {}, h('span', { class: 'lbl' }, L[r.subscribedStatus] || cap(r.subscribedStatus)), h('strong', {}, `${Math.round((r.views / tot) * 100)}%`), h('em', {}, `${num(r.views)} views · watch ${fmtDur(r.averageViewDuration)} on average`))))));
+      const L = { SUBSCRIBED: 'Subscribers', UNSUBSCRIBED: 'Not subscribed' };
+      cards.push(card('Subscribers vs new viewers', `Last 28 days · ${d.subStatus.map((r) => `${L[r.subscribedStatus] || cap(r.subscribedStatus)} watch ${fmtDur(r.averageViewDuration)}`).join(' · ')}`, share(d.subStatus, 'subscribedStatus', (k) => L[k] || cap(k))));
     }
     if (d.demo?.length) {
       const age = {}, gen = {};
       for (const r of d.demo) { age[r.ageGroup] = (age[r.ageGroup] || 0) + r.viewerPercentage; gen[r.gender] = (gen[r.gender] || 0) + r.viewerPercentage; }
       const A = Object.entries(age).sort().map(([k, v]) => ({ k: k.replace('age', '').replace('-', '–'), v })), G = Object.entries(gen).sort((a, b) => b[1] - a[1]);
-      cards.push(h('section', { class: 'yt-card' }, h('h3', {}, 'Who’s watching'), h('p', { class: 'muted small' }, `Last 90 days · ${G.map(([k, v]) => `${Math.round(v)}% ${({ male: 'men', female: 'women', user_specified: 'other' })[k] || k}`).join(' · ')}`),
-        share(A, 'k', (k) => `Age ${k}`, 'v')));
+      cards.push(card('Viewer age', 'Last 90 days, share of watch time', share(A, 'k', (k) => `Age ${k}`, 'v')));
+      cards.push(card('Viewer gender', 'Last 90 days', share(G.map(([k, v]) => ({ k, v })), 'k', (k) => ({ male: 'Men', female: 'Women', user_specified: 'Other' })[k] || cap(k), 'v')));
     }
     if (d.geo?.length) cards.push(h('section', { class: 'yt-card' }, h('h3', {}, 'Top countries'), h('p', { class: 'muted small' }, 'Last 28 days, share of views'), share(d.geo.slice(0, 8), 'country', region)));
     if (d.subGeo?.length) cards.push(card('Where subscribers come from', 'Last 90 days, subscribers gained by country', ranked(d.subGeo.map((r) => ({ label: region(r.country), v: r.subscribersGained, sub: `${num(r.subscribersLost)} lost` })))));
@@ -527,19 +539,28 @@ function statsView(d, { refresh, disconnect, oauth, acctId }) {
   // what clipd learned from your posted clips' views (made once; draw() re-uses it)
   const learnSlot = h('div', { class: 'learn-slot' });
   Promise.all([import('./learnui.js'), import('./campaigns.js')]).then(async ([L, C]) => learnSlot.replaceChildren(await L.learnCard((await C.earnData()).posts, { cls: 'yt-card' }))).catch(() => {});
+  // four tabs instead of one long page: Overview · Audience · Growth · Videos
   function draw() {
-    const ideas = insights(d);
-    root.replaceChildren(...[
-      ...headerAndKpis(), trend(),
-      pub ? h('p', { class: 'yt-note' }, icon('info', 14), 'Public stats from your channel page. Watch time, retention, audience and traffic sources need Google sign-in: Add channel → Advanced.') : null,
-      d.analyticsError ? h('p', { class: 'yt-note' }, icon('info', 14), `Detailed analytics aren’t available (${d.analyticsError}). Make sure the YouTube Analytics API is enabled in your Google Cloud project.`) : null,
-      campSlot, learnSlot,
-      h('section', { class: 'yt-card' }, h('h3', {}, 'Ways to grow'), h('p', { class: 'muted small' }, 'Worked out from your own videos — patterns to test, not guarantees.'),
+    const [head, kpis] = headerAndKpis();
+    const TABS = [['overview', 'Overview'], ['audience', 'Audience'], ['growth', 'Growth'], ['videos', `Videos · ${V.length}`]];
+    const tabs = h('div', { class: 'seg ch-tabs', role: 'tablist', 'aria-label': 'Channel sections' }, ...TABS.map(([k, l]) => h('button', { class: k === ytTab ? 'on' : '', role: 'tab', 'aria-selected': String(k === ytTab), onclick: () => { if (k !== ytTab) { ytTab = k; draw(); } } }, l)));
+    const note = (t) => h('p', { class: 'yt-note' }, icon('info', 14), t);
+    let pane;
+    if (ytTab === 'audience') {
+      const a = audience();
+      pane = a || h('section', { class: 'yt-card ch-empty' }, h('h3', {}, 'Audience needs Google sign-in'), h('p', { class: 'muted small' }, pub ? 'Channels added by @handle only show public numbers. Connect YouTube to see traffic sources, countries, ages, devices and more.' : 'YouTube has no audience numbers for this channel yet.'));
+    } else if (ytTab === 'growth') {
+      const ideas = insights(d), bd = [...postBreakdowns(V.map((v) => ({ ...v, published: +new Date(v.at) }))), cadence(V.map((v) => ({ published: +new Date(v.at) })))].filter(Boolean);
+      pane = [h('section', { class: 'yt-card' }, h('h3', {}, 'Ways to grow'), h('p', { class: 'muted small' }, 'Worked out from your own videos — patterns to test, not guarantees.'),
         h('ul', { class: 'yt-ideas' }, ...ideas.map((i) => h('li', { class: `tone-${i.tone}` }, h('strong', {}, i.title), h('p', {}, i.body))))),
-      detail(), audience(),
-      ((cs) => (cs.length ? h('div', { class: 'yt-cards' }, ...cs) : null))([...postBreakdowns(V.map((v) => ({ ...v, published: +new Date(v.at) }))), cadence(V.map((v) => ({ published: +new Date(v.at) })))].filter(Boolean)),
-      table(),
-    ].filter(Boolean));
+      bd.length ? h('div', { class: 'yt-cards' }, ...bd) : null, learnSlot];
+    } else if (ytTab === 'videos') pane = table();
+    else pane = [kpis, trend(),
+      pub ? note('Public stats from your channel page. Watch time, retention, audience and traffic sources need Google sign-in.') : null,
+      lagging ? note(`YouTube Analytics runs 2–3 days behind${lastDay ? ` and has numbers up to ${new Date(lastDay + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ' and hasn’t processed your views yet'}. Views, likes and comments here are live; watch time, retention and audience fill in after.`) : null,
+      d.analyticsError ? note(`Detailed analytics aren’t available (${d.analyticsError}). Make sure the YouTube Analytics API is enabled in your Google Cloud project.`) : null,
+      detail(), campSlot];
+    root.replaceChildren(head, tabs, h('div', { class: 'ch-pane' }, ...[pane].flat().filter(Boolean)));
   }
   draw();
   return [root];

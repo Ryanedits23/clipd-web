@@ -198,7 +198,9 @@ export async function watchChannel(force = false) {
       if (p.autoSubmit) { p.autoSubmit = false; await saveEarn(); notify('Your Short is up — link copied', `${p.ytTitle || 'Your clip'}${c ? ` · press Submit on ${c.f.name}` : ''}`); await submitPost(p, c); }
     }
     await saveEarn(); draw();
-  } catch { /* offline or no channel: try again next round */ } finally { checking = false; }
+  } catch (e) { // offline or the sign-in expired: note it for the Earn page and try again next round
+    try { const d = await earnData(); d.ytSync = { ...(d.ytSync || {}), error: e.message, errAt: Date.now() }; await saveEarn(); } catch { /* storage busy */ }
+  } finally { checking = false; }
 }
 export function startChannelWatch() {
   if (watching) return;

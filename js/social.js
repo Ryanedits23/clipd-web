@@ -2,7 +2,8 @@
 // with the user's own developer app. Every number shown comes from the account's own data.
 import { h, icon, toast, ago } from './ui.js';
 import { get, put, del } from './store.js';
-import { num, median, chart, bars, card, figures, postBreakdowns, cadence } from './statkit.js';
+import { num, median, chart, bars, card, figures, share, postBreakdowns, cadence } from './statkit.js';
+const soTab = {}; // section shown per platform, kept across refreshes
 
 const soc = () => window.__socialMock || window.native?.social; // __socialMock: UI tests only
 const open = (url) => window.native?.openExternal?.(url);
@@ -68,7 +69,7 @@ export async function socialPage(wrap, platform, { tabs }) {
     await del('kv', cacheKey(platform, acct.id)).catch(() => {}); await del('kv', histKey(platform, acct.id)).catch(() => {}); await del('kv', activeKey(platform)).catch(() => {});
     toast(`${acct.name || 'Account'} disconnected`, 'ok'); reload();
   }
-  if (data) { render(); if (Date.now() - data.at > 30 * 60000) refresh(); }
+  if (data) { render(); if (Date.now() - data.at > 2 * 60000) refresh(); } // fresh numbers and new posts on every visit
   else { wrap.replaceChildren(tabs, switcher(), h('div', { class: 'yt-loading' }, h('span', { class: 'yt-spin' }), 'Loading your account…')); refresh(); }
 }
 
@@ -229,7 +230,7 @@ function statsView(d, { refresh, disconnect, hist = [] }) {
   const perPost = h('section', { class: 'yt-card' });
   const drawPerPost = () => {
     const val = (v) => (metric === 'eng' ? eng(v) ?? 0 : v[metric] || 0);
-    const items = [...V].filter((v) => v.published).sort((a, b) => a.published - b.published).slice(-80).map((v) => ({ v: val(v), label: v.title || 'Post', ref: v }));
+    const items = [...V].filter((v) => v.published).sort((a, b) => a.published - b.published).slice(-80).map((v) => ({ v: val(v), label: v.title || 'Post', ref: v, sub: `posted ${ago(v.published)}` }));
     perPost.replaceChildren(h('div', { class: 'row between wrap gap-s' }, h('h3', {}, 'Every post'), h('div', { class: 'seg' }, ...M.map(([k, l]) => h('button', { class: k === metric ? 'on' : '', onclick: () => { metric = k; drawPerPost(); } }, l)))),
       h('p', { class: 'muted small' }, `${items.length} posts, oldest to newest — click one to open it`), bars(items, (v) => v?.url && open(v.url), metric === 'eng' ? '% engagement' : metric));
   };
@@ -259,9 +260,69 @@ function statsView(d, { refresh, disconnect, hist = [] }) {
   const grid = h('div', { class: 'so-grid' }, ...top.map((v) => h('button', { class: 'so-post', title: v.title, onclick: () => v.url && open(v.url) },
     v.thumb ? h('img', { src: v.thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'so-ph' }, icon(d.platform, 20)),
     h('div', { class: 'so-meta' }, h('strong', {}, v.views != null ? `${num(v.views)} views` : `${num(v.likes)} likes`), h('span', { class: 'muted small' }, `${v.views != null ? `${num(v.likes)} likes · ` : ''}${num(v.comments)} comments · ${ago(v.published)}`)))));
-  return [head, kpis, V.length ? perPost : null, growth,
-    h('div', { class: 'so-top' }, h('h3', {}, `Your best posts · by ${key}`), V.length ? grid : h('p', { class: 'muted' }, 'No posts yet.')),
-    deep.length ? h('div', { class: 'yt-cards' }, ...deep) : null,
-    V.length ? tbl : null,
-    ig && !withViews.length ? h('p', { class: 'yt-note' }, icon('info', 14), d.pub ? 'Instagram doesn’t share views for accounts tracked by @username. Sign in instead to see them.' : 'Views per post need the instagram_business_manage_insights permission. Add it to your Meta app and generate a new token to see them.') : null].filter(Boolean);
+  const viewsNote = ig && !withViews.length ? h('p', { class: 'yt-note' }, icon('info', 14), d.pub ? 'Instagram doesn’t share views for accounts tracked by @username. Sign in instead to see them.' : 'Views per post need the instagram_business_manage_insights permission. Add it to your Meta app and generate a new token to see them.') : null;
+  // what the posts are: a donut of post types and of lengths
+  const mix = [];
+  if (V.length) {
+    const L = [[0, 15, 'Under 15 s'], [15, 30, '15–30 s'], [30, 60, '30–60 s'], [60, 180, '1–3 min'], [180, Infinity, '3 min +']], cnt = new Map();
+    for (const v of V) { const k = ig ? (v.reel ? 'Reels' : 'Posts') : v.dur ? L.find(([x, y]) => v.dur >= x && v.dur < y)[2] : null; if (k) { const o = cnt.get(k) || { k, n: 0, views: 0 }; o.n++; o.views += v.views || v.likes || 0; cnt.set(k, o); } }
+    if (cnt.size) {
+      mix.push(card(ig ? 'Reels vs posts' : 'Video lengths', `How many of your ${V.length} posts`, share([...cnt.values()], 'k', (k) => k, 'n', 'posts')));
+      mix.push(card(ig ? 'Where your reach comes from' : 'Views by length', `Share of all ${key}`, share([...cnt.values()], 'k', (k) => k, 'views', key)));
+    }
+  }
+  const eSplit = withViews.length ? [{ k: 'Likes', v: sum('likes', withViews) }, { k: 'Comments', v: sum('comments', withViews) }, ...(ig ? [] : [{ k: 'Shares', v: sum('shares', withViews) }])] : [];
+  if (eSplit.some((x) => x.v)) mix.push(card('How people engage', 'Share of all interactions', share(eSplit, 'k', (k) => k, 'v')));
+  // Activity by day (from each post's numbers, on the day it went up) + the same period in detail, like YouTube's overview
+  let aMetric = 'views', aRange = 28;
+  const activity = h('div', { class: 'ch-pane' });
+  const AM = [['views', 'Views'], ['likes', 'Likes'], ['comments', 'Comments'], ...(ig ? [] : [['shares', 'Shares']]), ['posts', 'Posts']].filter(([k]) => k !== 'views' || withViews.length);
+  const inRange = (from, to) => V.filter((v) => v.published && v.published > Date.now() - from * 864e5 && v.published <= Date.now() - to * 864e5);
+  const drawActivity = () => {
+    const days = aRange, pts = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const end = new Date(); end.setHours(23, 59, 59, 999); end.setDate(end.getDate() - i); const start = +end - 864e5;
+      const ps = V.filter((v) => v.published > start && v.published <= +end);
+      pts.push({ v: aMetric === 'posts' ? ps.length : ps.reduce((a, v) => a + (v[aMetric] || 0), 0), label: end.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) });
+    }
+    const cur = inRange(days, 0), prev = inRange(days * 2, days);
+    const tot = (a, k) => a.reduce((x, v) => x + (v[k] || 0), 0);
+    const vs = (k) => { const a = k === 'posts' ? cur.length : tot(cur, k), b = k === 'posts' ? prev.length : tot(prev, k); return b ? `${a >= b ? '+' : ''}${Math.round((a / b - 1) * 100)}% vs previous ${days} days` : prev.length ? null : 'nothing to compare yet'; };
+    const engOf = (a) => { const vv = tot(a, 'views'); return vv ? ((tot(a, 'likes') + tot(a, 'comments') + tot(a, 'shares')) / vv) * 100 : null; };
+    const best = [...cur].sort((a, b) => (b[key] || 0) - (a[key] || 0))[0];
+    const fNow = since(days);
+    const seg = (opts, curv, set) => h('div', { class: 'seg' }, ...opts.map(([k, l]) => h('button', { class: k === curv ? 'on' : '', onclick: () => { set(k); drawActivity(); } }, l)));
+    activity.replaceChildren(
+      h('section', { class: 'yt-card' },
+        h('div', { class: 'row between wrap gap-s' }, seg(AM, aMetric, (k) => (aMetric = k)), seg([[7, '7 days'], [28, '28 days'], [90, '90 days'], [365, '12 months']], aRange, (k) => (aRange = k))),
+        chart(pts, num, `${AM.find((x) => x[0] === aMetric)[1]} per day`),
+        h('p', { class: 'muted small' }, `${AM.find((x) => x[0] === aMetric)[1]} on the posts that went up each day, last ${days} days — ${ig ? 'Instagram' : 'TikTok'} doesn’t share day-by-day totals`)),
+      card(`Last ${days} days in detail`, `Posts that went up in the last ${days} days, against the ${days} days before`, figures([
+        ['Posts', String(cur.length), vs('posts')],
+        withViews.length ? ['Views', num(tot(cur, 'views')), vs('views')] : null,
+        ['Likes', num(tot(cur, 'likes')), vs('likes')],
+        ['Comments', num(tot(cur, 'comments')), vs('comments')],
+        !ig ? ['Shares', num(tot(cur, 'shares')), vs('shares')] : null,
+        withViews.length && cur.length ? ['Avg views per post', num(tot(cur, 'views') / cur.length), `median ${num(median(cur.map((v) => v.views || 0)))}`] : null,
+        engOf(cur) != null ? ['Engagement', `${engOf(cur).toFixed(1)}%`, engOf(prev) != null ? `${engOf(prev).toFixed(1)}% before` : null] : null,
+        withViews.length && tot(cur, 'views') ? ['Likes per 1,000 views', (tot(cur, 'likes') / tot(cur, 'views') * 1000).toFixed(0)] : null,
+        !ig && withViews.length && tot(cur, 'views') ? ['Shares per 1,000 views', (tot(cur, 'shares') / tot(cur, 'views') * 1000).toFixed(1)] : null,
+        fNow != null ? ['Followers gained', signed(fNow), 'from clipd’s daily snapshots'] : null,
+        best ? ['Best post', num(best[key]), (best.title || 'Untitled').slice(0, 40)] : null,
+      ])));
+  };
+  drawActivity();
+  // tabs: Overview · Growth · Posts
+  const root = h('div', { class: 'yt-stats' });
+  const TABS = [['overview', 'Overview'], ['growth', 'Growth'], ['posts', `Posts · ${V.length}`]];
+  const draw = () => {
+    const tab = soTab[d.platform] || 'overview';
+    const tabs = h('div', { class: 'seg ch-tabs', role: 'tablist', 'aria-label': 'Account sections' }, ...TABS.map(([k, l]) => h('button', { class: k === tab ? 'on' : '', role: 'tab', 'aria-selected': String(k === tab), onclick: () => { if (k !== tab) { soTab[d.platform] = k; draw(); } } }, l)));
+    const pane = tab === 'growth' ? [deep.length || mix.length ? h('div', { class: 'yt-cards' }, ...mix, ...deep) : h('section', { class: 'yt-card ch-empty' }, h('h3', {}, 'Not enough posts yet'), h('p', { class: 'muted small' }, 'Post a few more and clipd will show your best days, times, lengths and hashtags.'))]
+      : tab === 'posts' ? [V.length ? perPost : null, V.length ? tbl : h('p', { class: 'muted' }, 'No posts yet.'), V.length ? h('div', { class: 'so-top' }, h('h3', {}, `Your best posts · by ${key}`), grid) : null]
+      : [kpis, viewsNote, V.length ? activity : null, growth];
+    root.replaceChildren(head, tabs, h('div', { class: 'ch-pane' }, ...pane.filter(Boolean)));
+  };
+  draw();
+  return [root];
 }

@@ -8,6 +8,18 @@ export const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x
 export const cap = (x) => String(x || '').toLowerCase().replace(/_/g, ' ').replace(/^\w/, (m) => m.toUpperCase());
 export const region = (() => { try { const dn = new Intl.DisplayNames(['en'], { type: 'region' }); return (c) => (c === 'ZZ' ? 'Unknown' : dn.of(c) || c); } catch { return (c) => c; } })();
 
+// One floating readout for every chart: hover a bar, slice or row to see its exact numbers
+let tipEl = null;
+function tip(e, title, lines) {
+  if (!tipEl) { tipEl = h('div', { class: 'st-tip', role: 'tooltip' }); document.body.append(tipEl); }
+  tipEl.replaceChildren(h('b', {}, title), ...lines.filter(Boolean).map((l) => h('span', {}, l)));
+  tipEl.hidden = false;
+  const r = tipEl.getBoundingClientRect(), x = Math.min(window.innerWidth - r.width - 8, e.clientX + 14), y = e.clientY - r.height - 12 < 8 ? e.clientY + 18 : e.clientY - r.height - 12;
+  tipEl.style.transform = `translate(${Math.max(8, x)}px, ${y}px)`;
+}
+const untip = () => { if (tipEl) tipEl.hidden = true; };
+export const hoverTip = (el, fn) => { el.addEventListener('pointermove', (e) => { const t = fn(e); if (t) tip(e, ...t); else untip(); }); el.addEventListener('pointerleave', untip); return el; };
+
 // Line chart with a hover readout. pts: [{ label, v }]
 let gid = 0;
 export function chart(pts, fmt = num, aria = 'Chart') {
@@ -30,17 +42,41 @@ export function chart(pts, fmt = num, aria = 'Chart') {
 // Column per item (views of each post, oldest to newest)
 export function bars(items, onPick, unit = 'views') {
   const max = Math.max(1, ...items.map((x) => x.v));
-  return h('div', { class: 'yt-cols', role: 'list' }, ...items.map((x) => h('button', { class: `yt-col${x.alt ? ' alt' : ''}`, role: 'listitem', title: `${x.label}: ${num(x.v)} ${unit}`, onclick: () => onPick?.(x.ref) }, h('i', { style: `--h:${Math.max(2, (x.v / max) * 100).toFixed(1)}%` }))));
+  return h('div', { class: 'yt-cols', role: 'list' }, ...items.map((x) => hoverTip(h('button', { class: `yt-col${x.alt ? ' alt' : ''}`, role: 'listitem', 'aria-label': `${x.label}: ${num(x.v)} ${unit}`, onclick: () => onPick?.(x.ref) }, h('i', { style: `--h:${Math.max(2, (x.v / max) * 100).toFixed(1)}%` })),
+    () => [x.label, [`${Number.isInteger(x.v) ? x.v.toLocaleString() : x.v.toFixed(1)} ${unit}`, x.sub]])));
 }
-// Horizontal share bars: each row's share of the total
-export const share = (list, key, label, val = 'views') => {
-  const tot = list.reduce((a, r) => a + (r[val] || 0), 0) || 1;
-  return h('div', { class: 'yt-bars' }, ...list.map((r) => h('div', { class: 'yt-bar' }, h('span', { title: label(r[key]) }, label(r[key])), h('i', { style: `--w:${(((r[val] || 0) / tot) * 100).toFixed(1)}%` }), h('b', {}, `${Math.round(((r[val] || 0) / tot) * 100)}%`))));
+// Donut (pie) chart with a legend: each row's share of the total. Top 5 slices, the rest grouped as Other.
+const PIE = ['#8B6CFF', '#5B8DEF', '#3FB9A0', '#E3B341', '#E0607E', '#5A5A60'];
+export const share = (list, key, label, val = 'views', unit = '') => {
+  const rows = list.filter((r) => (r[val] || 0) > 0).sort((a, b) => b[val] - a[val]);
+  const tot = rows.reduce((a, r) => a + r[val], 0);
+  if (!tot) return h('p', { class: 'muted small' }, 'No data yet.');
+  const top = rows.slice(0, 5).map((r) => ({ l: label(r[key]), v: r[val] }));
+  if (rows.length > 5) top.push({ l: 'Other', v: rows.slice(5).reduce((a, r) => a + r[val], 0) });
+  const R = 15.915, C = 100; let off = 25; // circumference 100 → dash lengths are percentages; start at 12 o'clock
+  const arcs = top.map((x, i) => { const pc = (x.v / tot) * 100, gap = top.length > 1 ? Math.min(0.8, pc / 3) : 0, seg = `<circle r="${R}" cx="21" cy="21" fill="none" stroke="${x.l === 'Other' ? PIE[5] : PIE[i]}" stroke-width="5.5" stroke-dasharray="${Math.max(0, pc - gap).toFixed(2)} ${(C - pc + gap).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" data-i="${i}"/>`; off -= pc; return seg; }).join('');
+  const lead = top[0], pcOf = (x) => `${((x.v / tot) * 100).toFixed(1)}%`;
+  const info = (x) => [x.l, [`${pcOf(x)} of the total`, `${Math.round(x.v).toLocaleString()}${unit ? ' ' + unit : ''}`]];
+  const pie = h('div', { class: 'yt-pie' },
+    h('div', { class: 'yt-pie-ring', html: `<svg viewBox="0 0 42 42" role="img" aria-label="${lead.l.replace(/[<&"]/g, '')} ${Math.round((lead.v / tot) * 100)}%"><circle r="${R}" cx="21" cy="21" fill="none" stroke="var(--s2)" stroke-width="5.5"/>${arcs}</svg>` },
+      h('div', { class: 'yt-pie-mid' }, h('strong', {}, `${Math.round((lead.v / tot) * 100)}%`), h('span', {}, lead.l))),
+    h('ul', { class: 'yt-pie-legend' }, ...top.map((x, i) => hoverTip(h('li', { 'data-i': i }, h('i', { style: `background:${x.l === 'Other' ? PIE[5] : PIE[i]}` }), h('span', {}, x.l), h('b', {}, `${Math.round((x.v / tot) * 100)}%`)), () => info(x)))));
+  // hovering a slice or its legend row lifts it and shows its numbers
+  const ring = pie.querySelector('.yt-pie-ring'), mid = ring.querySelector('.yt-pie-mid');
+  const focus = (i) => {
+    pie.querySelectorAll('[data-i]').forEach((el) => el.classList.toggle('dim', i != null && el.dataset.i !== String(i)));
+    const x = top[i ?? 0]; mid.replaceChildren(h('strong', {}, `${Math.round((x.v / tot) * 100)}%`), h('span', {}, x.l));
+  };
+  hoverTip(ring, (e) => { const i = e.target.dataset?.i; focus(i ?? null); return i != null ? info(top[+i]) : null; });
+  ring.addEventListener('pointerleave', () => focus(null));
+  pie.querySelectorAll('li[data-i]').forEach((li) => { li.addEventListener('pointerenter', () => focus(+li.dataset.i)); li.addEventListener('pointerleave', () => focus(null)); });
+  return pie;
 };
 // Ranked bars with their own value (not a share): rows [{ label, v, sub }]
 export const ranked = (list, fmt = num) => {
   const max = Math.max(1, ...list.map((r) => r.v));
-  return h('div', { class: 'yt-bars' }, ...list.map((r) => h('div', { class: 'yt-bar', title: r.sub || '' }, h('span', { title: r.label }, r.label), h('i', { style: `--w:${((r.v / max) * 100).toFixed(1)}%` }), h('b', {}, fmt(r.v)))));
+  return h('div', { class: 'yt-bars' }, ...list.map((r) => hoverTip(h('div', { class: 'yt-bar' }, h('span', {}, r.label), h('i', { style: `--w:${((r.v / max) * 100).toFixed(1)}%` }), h('b', {}, fmt(r.v))),
+    () => [r.label, [Math.round(r.v).toLocaleString(), r.sub]])));
 };
 export const card = (title, sub, ...body) => h('section', { class: 'yt-card' }, h('h3', {}, title), sub ? h('p', { class: 'muted small' }, sub) : null, ...body);
 // A grid of labelled figures; rows with no value are left out

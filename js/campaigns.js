@@ -879,7 +879,7 @@ export async function earnPage(page) {
   async function runSync(quiet) {
     if (syncing) return; syncing = true; if (!quiet) draw();
     try { const r = await syncYouTube(d); await save(); if (!quiet) toast(r.found ? `${r.found} Shorts checked · ${r.added} new · ${r.matched} matched to a campaign` : 'No Shorts found — add your channel on the Channel page', r.found ? 'ok' : 'info', 4500); }
-    catch (e) { d.ytSync = { ...(d.ytSync || {}), error: e.message }; if (!quiet) toast(`YouTube: ${e.message}`, 'error'); }
+    catch (e) { d.ytSync = { ...(d.ytSync || {}), error: e.message, errAt: Date.now() }; await save().catch(() => {}); if (!quiet) toast(`YouTube: ${e.message}`, 'error'); }
     syncing = false; if (tab === 'stats') draw();
   }
   // Stats = input → process → output: clips made, clips posted, clips approved / not approved, money per campaign.
@@ -966,7 +966,7 @@ export async function earnPage(page) {
       pick(p), fmtN(p.views || 0), stSel(p), !c ? '—' : statusOf(p) === 'rejected' ? h('span', { class: 'st-bad' }, $(0)) : statusOf(p) === 'approved' ? h('strong', {}, $(earned(p, c))) : h('span', { class: 'muted', title: 'Estimate — counted once approved' }, `~${$(earned(p, c))}`),
       c && ['none', 'private'].includes(statusOf(p)) ? h('button', { class: 'btn xs ghost', title: `Copies the link and opens the campaign on ${siteOf(c)}`, onclick: async () => { await submitOnCR(c, p.url); Object.assign(p, { noSubmit: false, awaitPublic: false, crOpened: true, submittedAt: Date.now(), submitted: today() }); await save(); draw(); } }, 'Submit') : ''];
     };
-    const st = d.ytSync?.at ? `YouTube checked ${new Date(d.ytSync.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'YouTube not checked yet';
+    const st = d.ytSync?.error && (d.ytSync.errAt || 0) > (d.ytSync.at || 0) ? `Couldn’t check YouTube: ${d.ytSync.error}` : d.ytSync?.at ? `YouTube checked ${new Date(d.ytSync.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${d.ytSync.found} Shorts found` : 'YouTube not checked yet';
     const paste = h('textarea', { rows: 2, placeholder: 'TikTok / Instagram / X posts: paste a link and its views per line (e.g. https://www.tiktok.com/@you/video/123  12.4k)' });
     const forC = h('select', { class: 'earn-pick' }, d.campaigns.map((c) => h('option', { value: c.id }, c.f.name)));
     const addPaste = async () => { const rs = parseStats(paste.value); if (!rs.length) return toast('No lines with a link and a view count', 'error'); let n = 0;
