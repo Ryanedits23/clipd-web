@@ -64,15 +64,19 @@ export async function quickPost(project, clip, btn) {
   const yt = window.native?.yt;
   const d = await earnData();
   const { channelList } = await import('./channel.js');
+  const { socialAccounts } = await import('./social.js');
   const load = async () => {
     const st = yt ? await yt.status().catch(() => ({})) : {};
-    return (await channelList().catch(() => [])).filter((a) => !a.oauth || yt?.upload)
+    const ytc = (await channelList().catch(() => [])).filter((a) => !a.oauth || yt?.upload)
       .map((a) => {
         const auto = !!a.oauth && !!(a.canUpload ?? st.canUpload);
-        return { id: a.id, oauth: !!a.oauth, auto, ch: a.ch, cid: a.cid, title: a.title || (a.oauth ? 'Your Google channel' : a.handle), thumb: a.thumb,
+        return { id: a.id, platform: 'youtube', oauth: !!a.oauth, auto, ch: a.ch, cid: a.cid, title: a.title || (a.oauth ? 'Your Google channel' : a.handle), thumb: a.thumb,
           sub: auto ? 'Posts automatically' : a.oauth ? 'Sign in again to allow uploads' : `${a.handle} · you upload it` };
-      })
-      .sort((x, y) => (y.auto ? 1 : 0) - (x.auto ? 1 : 0));
+      });
+    // TikTok and Instagram accounts from the Channel page: clipd prepares the post, you upload it in their app
+    const so = (await socialAccounts().catch(() => [])).map((a) => ({ id: `${a.platform}:${a.id}`, platform: a.platform, auto: false, title: a.name || a.handle, thumb: a.avatar,
+      handle: a.handle, sub: `${a.platform === 'tiktok' ? 'TikTok' : 'Instagram'}${a.handle ? ` · @${a.handle}` : ''} · you upload it` }));
+    return [...ytc, ...so].sort((x, y) => (y.auto ? 1 : 0) - (x.auto ? 1 : 0));
   };
   let chans = await load(), canAdd = !!yt?.connect && !!(yt ? (await yt.status().catch(() => ({}))).clientId : false);
   let chan = chans.find((c) => c.id === localStorage.getItem('clipd.postChan')) || chans.find((c) => c.auto) || chans[0] || null;
@@ -85,7 +89,7 @@ export async function quickPost(project, clip, btn) {
     ...chans.map((c) => h('button', {
       class: `pc-row${c === chan ? ' on' : ''}`, role: 'radio', 'aria-checked': String(c === chan),
       onclick: () => { chan = c; const dc = dedicated(c); if (dc) { camp = dc; pick.value = dc.id; } drawRows(); sync(); },
-    }, c.thumb ? h('img', { src: c.thumb, alt: '' }) : h('span', { class: 'pc-dot' }, icon('youtube', 14)),
+    }, c.thumb ? h('img', { src: c.thumb, alt: '' }) : h('span', { class: 'pc-dot' }, icon(c.platform || 'youtube', 14)),
     h('span', { class: 'grow' }, h('span', { class: 'pc-t ellipsis' }, c.title), h('span', { class: `small ellipsis ${c.auto ? 'pc-auto' : 'muted'}` }, dedicated(c) ? `${c.sub} · for ${dedicated(c).f.name}` : c.sub)),
     h('span', { class: 'pc-check' }, icon('check', 14)))),
     canAdd ? h('button', { class: 'pc-row pc-add', onclick: addAccount }, h('span', { class: 'pc-dot' }, icon('plus', 14)), h('span', { class: 'grow' }, h('span', { class: 'pc-t' }, 'Add another account'), h('span', { class: 'muted small' }, 'Sign in on Google’s page and pick the channel'))) : null,
@@ -109,6 +113,7 @@ export async function quickPost(project, clip, btn) {
     visField.hidden = !chan?.auto;
     note.textContent = !chan ? 'Add an account to post.'
       : chan.auto ? (vis === 'studio' ? 'clipd uploads it with everything filled in and opens YouTube Studio — you press Publish.' : `clipd renders the clip and posts it to ${chan.title}${vis === 'public' ? ' publicly' : ` as ${vis}`}. You can keep working while it uploads.`)
+        : chan.platform !== 'youtube' ? `clipd saves the clip, copies the caption and opens ${chan.platform === 'tiktok' ? 'TikTok' : 'Instagram'} for you to upload it as ${chan.title}.`
         : `clipd can’t sign in as ${chan.title}, so it saves the clip, copies the caption and opens YouTube for you to upload. Sign that channel in with Google to post automatically.`;
     if (postBtn) postBtn.disabled = !chan;
   }
@@ -141,13 +146,14 @@ async function postTo(project, clip, btn, chan, camp, vis = 'public') {
         (d.pending ||= []).push({ id: `${clip.id}-${Date.now()}`, at: Date.now(), channel: chan.title, campaignId: camp.id, clipId: clip.id, title: clean(seoTitle(clip)) });
         await saveEarn(); refreshAlerts();
       }
+      const pl = chan.platform === 'tiktok' ? 'TikTok' : chan.platform === 'instagram' ? 'Instagram' : 'YouTube';
       if (window.native?.shareClip) {
-        toast(`Caption copied — choose YouTube, switch to ${chan.title}, paste the caption and upload`, 'ok', 9000);
+        toast(`Caption copied — choose ${pl}, switch to ${chan.title}, paste the caption and upload`, 'ok', 9000);
         await window.native.shareClip(f, cap);
       } else {
         await window.native.showClip?.(f);
-        window.native?.openExternal?.(chan.cid ? `https://studio.youtube.com/channel/${chan.cid}/videos/upload?d=ud` : 'https://www.youtube.com/upload');
-        toast(`Caption copied — drag the highlighted clip into YouTube as ${chan.title}, paste the caption and publish`, 'ok', 9000);
+        window.native?.openExternal?.(chan.platform === 'tiktok' ? 'https://www.tiktok.com/upload' : chan.platform === 'instagram' ? 'https://www.instagram.com/' : chan.cid ? `https://studio.youtube.com/channel/${chan.cid}/videos/upload?d=ud` : 'https://www.youtube.com/upload');
+        toast(`Caption copied — ${chan.platform === 'instagram' ? 'press Create, choose the highlighted clip' : `drag the highlighted clip into ${pl}`} as ${chan.title}, paste the caption and publish`, 'ok', 9000);
       }
     }
   } catch (e) { toast(e.quota ? 'YouTube’s daily upload limit is used up — it resets at midnight Pacific time' : e.message, 'error', 7000); }

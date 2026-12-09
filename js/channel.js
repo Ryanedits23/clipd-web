@@ -2,6 +2,7 @@
 // Every number and suggestion comes from the channel's own data; nothing is estimated from outside sources.
 import { h, icon, toast, fmtDur, ago, modal } from './ui.js';
 import { get, put, del } from './store.js';
+import { socialPage, PLATFORM_LABEL } from './social.js';
 
 const yt = () => window.__ytMock || window.native?.yt; // __ytMock: UI tests only
 const DATA = 'https://www.googleapis.com/youtube/v3/';
@@ -219,7 +220,16 @@ const cap = (x) => String(x || '').toLowerCase().replace(/_/g, ' ').replace(/^\w
 
 const TRAFFIC = { YT_SEARCH: 'YouTube search', SHORTS: 'Shorts feed', SUBSCRIBER: 'Subscribers', RELATED_VIDEO: 'Suggested videos', BROWSE: 'Browse / Home', EXT_URL: 'External', PLAYLIST: 'Playlists', NO_LINK_OTHER: 'Direct / unknown', NOTIFICATION: 'Notifications', CHANNEL: 'Channel page', END_SCREEN: 'End screens', YT_OTHER_PAGE: 'Other YouTube', HASHTAGS: 'Hashtags', SOUND_PAGE: 'Sound pages' };
 
+// Channel page: YouTube, TikTok or Instagram (the platform last picked is remembered)
 export async function channelPage(page) {
+  const plat = (await get('kv', 'ch_platform').catch(() => null)) || 'youtube';
+  const tabs = h('div', { class: 'seg so-tabs', role: 'tablist', 'aria-label': 'Platform' }, ...['youtube', 'tiktok', 'instagram'].map((k) =>
+    h('button', { class: k === plat ? 'on' : '', role: 'tab', 'aria-selected': String(k === plat), onclick: async () => { if (k === plat) return; await put('kv', 'ch_platform', k); page.replaceChildren(); channelPage(page); } }, icon(k, 15), PLATFORM_LABEL[k])));
+  if (plat !== 'youtube') { const wrap = h('div', { class: 'yt rise' }); page.append(wrap); return socialPage(wrap, plat, { tabs }); }
+  page.append(h('div', { class: 'yt so-tabbar' }, tabs));
+  return ytPage(page);
+}
+async function ytPage(page) {
   if (!yt()) { page.append(h('div', { class: 'empty' }, h('h3', {}, 'Channel stats need the desktop app'), h('p', {}, 'Open clipd on your computer to connect a YouTube channel.'))); return; }
   const wrap = h('div', { class: 'yt rise' });
   page.append(wrap);
