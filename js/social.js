@@ -2,15 +2,21 @@
 // with the user's own developer app. Every number shown comes from the account's own data.
 import { h, icon, toast, ago } from './ui.js';
 import { get, put, del } from './store.js';
+import { num, median, chart, bars, card, figures, postBreakdowns, cadence } from './statkit.js';
 
 const soc = () => window.__socialMock || window.native?.social; // __socialMock: UI tests only
 const open = (url) => window.native?.openExternal?.(url);
-const nf = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
-const num = (n) => (n == null || Number.isNaN(+n) ? '—' : nf.format(+n));
-const median = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 export const PLATFORM_LABEL = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram' };
 const cacheKey = (p, id) => `soc_cache:${p}:${id}`;
 const activeKey = (p) => `soc_active:${p}`;
+const histKey = (p, id) => `soc_hist:${p}:${id}`;
+// one snapshot of the account's totals per day (kept for a year), so follower growth can be charted
+async function snapshot(p, id, c) {
+  const list = (await get('kv', histKey(p, id)).catch(() => null)) || [], day = new Date().toDateString(), row = { t: Date.now(), followers: c.followers ?? null, likes: c.likes ?? null, posts: c.posts ?? null, following: c.following ?? null };
+  if (row.followers == null) return list;
+  if (list.length && new Date(list.at(-1).t).toDateString() === day) list[list.length - 1] = row; else list.push(row);
+  const out = list.slice(-366); await put('kv', histKey(p, id), out); return out;
+}
 
 // Every connected TikTok / Instagram account (for the Post dialog's account list)
 export async function socialAccounts() {
@@ -46,19 +52,20 @@ export async function socialPage(wrap, platform, { tabs }) {
       onclick: async () => { if (a.id !== acct.id) { await put('kv', activeKey(platform), a.id); reload(); } } },
       a.avatar ? h('img', { src: a.avatar, alt: '' }) : h('span', { class: 'yt-chip-dot' }), h('span', {}, a.name || a.handle || 'Account'))),
     h('button', { class: 'yt-chip add', onclick: () => connectView(wrap, platform, st, { tabs, onDone: reload, onCancel: render, adding: true }) }, icon('plus', 14), 'Add account'));
-  const render = () => wrap.replaceChildren(tabs, switcher(), ...(data ? statsView(data, { refresh, disconnect }) : []));
+  let hist = (await get('kv', histKey(platform, acct.id)).catch(() => null)) || [];
+  const render = () => wrap.replaceChildren(tabs, switcher(), ...(data ? statsView({ ...data, pub: !!acct.pub }, { refresh, disconnect, hist }) : []));
   async function refresh(btn) {
     btn?.classList.add('loading');
     const r = await soc().load(platform, acct.id).catch((e) => ({ ok: false, error: e.message }));
     btn?.classList.remove('loading');
-    if (r.ok) { data = r.data; await put('kv', cacheKey(platform, acct.id), data); return render(); }
+    if (r.ok) { data = r.data; await put('kv', cacheKey(platform, acct.id), data); hist = await snapshot(platform, acct.id, data.channel || {}).catch(() => hist); return render(); }
     toast(`Couldn’t load ${acct.name || 'this account'}: ${r.error}`, 'error', 5000);
     if (!data) wrap.replaceChildren(tabs, switcher(), h('div', { class: 'empty' }, h('h3', {}, 'Couldn’t load this account'), h('p', {}, r.error),
       h('div', { class: 'row gap-s' }, h('button', { class: 'btn ghost sm', onclick: (e) => refresh(e.currentTarget) }, 'Try again'), h('button', { class: 'btn ghost sm', onclick: disconnect }, 'Disconnect'))));
   }
   async function disconnect() {
     await soc().disconnect(platform, acct.id);
-    await del('kv', cacheKey(platform, acct.id)).catch(() => {}); await del('kv', activeKey(platform)).catch(() => {});
+    await del('kv', cacheKey(platform, acct.id)).catch(() => {}); await del('kv', histKey(platform, acct.id)).catch(() => {}); await del('kv', activeKey(platform)).catch(() => {});
     toast(`${acct.name || 'Account'} disconnected`, 'ok'); reload();
   }
   if (data) { render(); if (Date.now() - data.at > 30 * 60000) refresh(); }
@@ -176,36 +183,85 @@ function manualView(wrap, platform, st, { tabs, onDone, onCancel, adding = false
       form));
 }
 
-function statsView(d, { refresh, disconnect }) {
+function statsView(d, { refresh, disconnect, hist = [] }) {
   const c = d.channel, V = d.videos || [], ig = d.platform === 'instagram';
   const withViews = V.filter((v) => v.views != null);
+  const key = withViews.length ? 'views' : 'likes';
   const typical = median(withViews.map((v) => v.views));
+  const sum = (k, a = V) => a.reduce((x, v) => x + (v[k] || 0), 0);
   const eng = (v) => (v.views ? ((v.likes || 0) + (v.comments || 0) + (v.shares || 0)) / v.views * 100 : null);
+  const rate = (k) => { const vv = sum('views', withViews); return vv ? `${((sum(k, withViews) / vv) * 100).toFixed(2)}%` : '—'; };
+  const daysUp = (v) => Math.max(1, (Date.now() - v.published) / 864e5);
   const dates = V.map((v) => v.published).filter(Boolean).sort((a, b) => b - a), gaps = dates.slice(1).map((t, i) => (dates[i] - t) / 864e5);
   // recent 10 vs the 10 before: the account's own trend, not an outside estimate
   const by = (k) => [...V].sort((a, b) => b.published - a.published).filter((v) => v[k] != null);
-  const trend = (k) => { const s = by(k), a = s.slice(0, 10), b = s.slice(10, 20); if (a.length < 5 || b.length < 5) return null; const ma = median(a.map((v) => v[k])), mb = median(b.map((v) => v[k])); return mb ? (ma / mb - 1) * 100 : null; };
-  const tv = trend(withViews.length >= 10 ? 'views' : 'likes');
+  const trend = (k) => { const s2 = by(k), a = s2.slice(0, 10), b = s2.slice(10, 20); if (a.length < 5 || b.length < 5) return null; const ma = median(a.map((v) => v[k])), mb = median(b.map((v) => v[k])); return mb ? (ma / mb - 1) * 100 : null; };
+  const tv = trend(key);
+  // follower change from clipd's own daily snapshots of this account
+  const since = (days) => { const t = Date.now() - days * 864e5, old = [...hist].reverse().find((x) => x.t <= t + 864e5 / 2); return old && c.followers != null && old.t >= t - 3 * 864e5 ? c.followers - old.followers : null; }; // only when a snapshot from about that day exists
+  const signed = (n) => `${n >= 0 ? '+' : ''}${num(n)}`;
+  const f7 = since(7), f30 = since(30);
   const kpi = (label, value, sub, cls = '') => h('div', { class: 'yt-kpi' }, h('span', { class: 'lbl' }, label), h('strong', {}, value), sub ? h('span', { class: `yt-delta ${cls}` }, sub) : null);
   const head = h('div', { class: 'yt-head' },
     c.thumb ? h('img', { class: 'yt-avatar', src: c.thumb, alt: '' }) : h('div', { class: 'yt-avatar' }),
-    h('div', { class: 'grow' }, h('h1', {}, c.title || c.handle), h('p', { class: 'muted small' }, `${c.handle ? c.handle + ' · ' : ''}${num(c.posts ?? V.length)} posts · updated ${ago(d.at)}`)),
+    h('div', { class: 'grow' }, h('h1', {}, c.title || c.handle, c.verified ? h('span', { class: 'so-verified', title: 'Verified' }, icon('check', 12)) : null),
+      h('p', { class: 'muted small' }, `${c.handle ? c.handle + ' · ' : ''}${num(c.posts ?? V.length)} posts · updated ${ago(d.at)}`),
+      c.bio ? h('p', { class: 'muted small so-bio' }, c.bio) : null),
     c.url ? h('button', { class: 'btn ghost sm', onclick: () => open(c.url) }, icon('external', 14), 'Open') : null,
     h('button', { class: 'btn ghost sm', onclick: (e) => refresh(e.currentTarget) }, icon('history', 14), 'Refresh'),
-    h('button', { class: 'btn ghost sm', onclick: disconnect }, 'Disconnect'));
+    h('button', { class: 'btn ghost sm', onclick: disconnect }, d.pub ? 'Remove' : 'Disconnect'));
   const kpis = h('div', { class: 'yt-kpis six' },
-    kpi('Followers', num(c.followers)),
-    ig ? kpi('Likes · last posts', num(V.reduce((a, v) => a + (v.likes || 0), 0)), `${V.length} posts`) : kpi('Total likes', num(c.likes)),
-    kpi('Typical views', withViews.length ? num(typical) : '—', withViews.length ? 'median per post' : ig ? 'needs the insights permission' : null),
-    kpi('Engagement', withViews.length ? `${median(withViews.map(eng).filter((x) => x != null)).toFixed(1)}%` : '—', 'likes + comments per view'),
-    kpi('Recent trend', tv == null ? '—' : `${tv > 0 ? '+' : ''}${Math.round(tv)}%`, tv == null ? 'needs 10+ posts' : 'last 10 vs the 10 before', tv == null ? '' : tv >= 0 ? 'up' : 'down'),
-    kpi('Posts every', gaps.length ? `${Math.max(1, Math.round(median(gaps)))} d` : '—', dates.length ? `last post ${ago(dates[0])}` : null));
-  const rankKey = withViews.length ? 'views' : 'likes';
-  const top = [...V].sort((a, b) => (b[rankKey] || 0) - (a[rankKey] || 0)).slice(0, 12);
+    kpi('Followers', num(c.followers), f7 != null ? `${signed(f7)} in 7 days${f30 != null ? ` · ${signed(f30)} in 30` : ''}` : 'growth shows after 7 days of tracking', f7 == null ? '' : f7 >= 0 ? 'up' : 'down'),
+    c.following != null ? kpi('Following', num(c.following), c.followers ? `${num(Math.round(c.followers / Math.max(1, c.following)))} followers per follow` : null) : null,
+    c.likes != null ? kpi('Total likes', num(c.likes), c.posts ? `${num(c.likes / c.posts)} per post · ${c.followers ? (c.likes / c.followers).toFixed(1) : '—'} per follower` : null) : kpi('Likes · loaded posts', num(sum('likes')), `${V.length} posts`),
+    kpi(withViews.length ? `Views · ${withViews.length} posts` : 'Posts', withViews.length ? num(sum('views', withViews)) : num(c.posts ?? V.length), withViews.length ? `${num(sum('views', withViews) / withViews.length)} average` : ig ? 'views need the insights permission' : null),
+    kpi('Typical views', withViews.length ? num(typical) : '—', withViews.length && c.followers ? `median · ${((typical / c.followers) * 100).toFixed(0)}% of followers` : 'median per post'),
+    kpi('Engagement', withViews.length ? `${median(withViews.map(eng).filter((x) => x != null)).toFixed(1)}%` : '—', ig ? 'likes + comments per view' : 'likes + comments + shares per view'),
+    kpi('Like rate', rate('likes'), 'likes per view'),
+    kpi('Comment rate', rate('comments'), 'comments per view'),
+    !ig ? kpi('Share rate', rate('shares'), `${num(sum('shares'))} shares`) : kpi('Comments', num(sum('comments')), `${V.length} posts`),
+    kpi('Recent trend', tv == null ? '—' : `${tv > 0 ? '+' : ''}${Math.round(tv)}%`, tv == null ? 'needs 10+ posts' : `${key}: last 10 vs the 10 before`, tv == null ? '' : tv >= 0 ? 'up' : 'down'),
+    kpi('Posts every', gaps.length ? (median(gaps) < 1 ? `${(1 / Math.max(0.05, median(gaps))).toFixed(1)} / day` : `${Math.round(median(gaps))} d`) : '—', dates.length ? `last post ${ago(dates[0])}` : null),
+    kpi('Views per day', withViews.length ? num(Math.round(median(withViews.map((v) => v.views / daysUp(v))))) : '—', 'median per post since posting'));
+  // per-post chart, oldest to newest, with a metric switch
+  const M = [['views', 'Views'], ['likes', 'Likes'], ['comments', 'Comments'], ...(ig ? [] : [['shares', 'Shares']]), ['eng', 'Engagement']].filter(([k]) => k !== 'views' || withViews.length);
+  let metric = M[0][0], sort = key, all = false;
+  const perPost = h('section', { class: 'yt-card' });
+  const drawPerPost = () => {
+    const val = (v) => (metric === 'eng' ? eng(v) ?? 0 : v[metric] || 0);
+    const items = [...V].filter((v) => v.published).sort((a, b) => a.published - b.published).slice(-80).map((v) => ({ v: val(v), label: v.title || 'Post', ref: v }));
+    perPost.replaceChildren(h('div', { class: 'row between wrap gap-s' }, h('h3', {}, 'Every post'), h('div', { class: 'seg' }, ...M.map(([k, l]) => h('button', { class: k === metric ? 'on' : '', onclick: () => { metric = k; drawPerPost(); } }, l)))),
+      h('p', { class: 'muted small' }, `${items.length} posts, oldest to newest — click one to open it`), bars(items, (v) => v?.url && open(v.url), metric === 'eng' ? '% engagement' : metric));
+  };
+  drawPerPost();
+  const growth = hist.length >= 2 ? card('Followers over time', `Tracked by clipd each day you open this page · since ${new Date(hist[0].t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`,
+    chart(hist.map((x) => ({ v: x.followers, label: new Date(x.t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) })), num, 'Followers over time'),
+    hist.some((x) => x.likes != null) ? figures([['Likes gained', signed((c.likes ?? hist.at(-1).likes) - hist[0].likes), 'over this period'], ['Posts added', signed((c.posts ?? hist.at(-1).posts) - hist[0].posts)], ['Followers gained', signed((c.followers ?? 0) - hist[0].followers)]]) : null) : null;
+  const deep = [...postBreakdowns(V, key), cadence(V)].filter(Boolean);
+  // sortable table of every post
+  const COLS = [['views', 'Views', (v) => v.views ?? -1, (v) => num(v.views)], ['likes', 'Likes', (v) => v.likes ?? -1, (v) => num(v.likes)], ['comments', 'Comments', (v) => v.comments ?? -1, (v) => num(v.comments)],
+    ...(ig ? [] : [['shares', 'Shares', (v) => v.shares ?? -1, (v) => num(v.shares)]]), ['eng', 'Engagement', (v) => eng(v) ?? -1, (v) => (eng(v) == null ? '—' : `${eng(v).toFixed(1)}%`)],
+    ['vpd', 'Views / day', (v) => (v.views == null ? -1 : v.views / daysUp(v)), (v) => (v.views == null ? '—' : num(Math.round(v.views / daysUp(v))))], ['dur', 'Length', (v) => v.dur ?? -1, (v) => (v.dur ? `${v.dur}s` : '—')], ['at', 'Posted', (v) => v.published || 0, (v) => (v.published ? ago(v.published) : '—')]].filter(([k]) => (k !== 'views' && k !== 'vpd') || withViews.length);
+  const tbl = h('section', { class: 'yt-card' });
+  const drawTable = () => {
+    const col = COLS.find((x) => x[0] === sort) || COLS[0], list = [...V].sort((a, b) => col[2](b) - col[2](a)), shown = all ? list : list.slice(0, 15);
+    tbl.replaceChildren(h('div', { class: 'row between' }, h('h3', {}, 'All posts'), h('span', { class: 'muted small' }, `${V.length} posts · click a column to sort`)),
+      h('div', { class: 'yt-table', role: 'table', style: `--cols:${COLS.length}` },
+        h('div', { class: 'yt-tr yt-th', role: 'row' }, h('span', {}, 'Post'), ...COLS.map(([k, l]) => h('button', { class: `yt-sort ${k === sort ? 'on' : ''}`, onclick: () => { sort = k; drawTable(); } }, l, k === sort ? ' ↓' : ''))),
+        ...shown.map((v) => h('div', { class: 'yt-tr', role: 'row' },
+          h('button', { class: 'yt-vid', onclick: () => v.url && open(v.url) }, v.thumb ? h('span', { class: 'yt-th-wrap' }, h('img', { src: v.thumb, alt: '', loading: 'lazy' })) : h('span', { class: 'yt-thumb' }),
+            h('span', { class: 'yt-vt' }, v.title || 'Untitled', h('em', {}, `${v.reel ? 'Reel · ' : ''}${withViews.length && v.views > typical * 2 && V.length >= 6 ? 'breakout' : ago(v.published)}`))),
+          ...COLS.map(([k, , , f]) => h('span', { class: k === 'at' ? 'muted' : '' }, f(v)))))),
+      list.length > 15 ? h('button', { class: 'btn ghost sm yt-more', onclick: () => { all = !all; drawTable(); } }, all ? 'Show fewer' : `Show all ${list.length}`) : null);
+  };
+  drawTable();
+  const top = [...V].sort((a, b) => (b[key] || 0) - (a[key] || 0)).slice(0, 12);
   const grid = h('div', { class: 'so-grid' }, ...top.map((v) => h('button', { class: 'so-post', title: v.title, onclick: () => v.url && open(v.url) },
     v.thumb ? h('img', { src: v.thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'so-ph' }, icon(d.platform, 20)),
     h('div', { class: 'so-meta' }, h('strong', {}, v.views != null ? `${num(v.views)} views` : `${num(v.likes)} likes`), h('span', { class: 'muted small' }, `${v.views != null ? `${num(v.likes)} likes · ` : ''}${num(v.comments)} comments · ${ago(v.published)}`)))));
-  return [head, kpis,
-    h('div', { class: 'so-top' }, h('h3', {}, `Your best posts · by ${rankKey}`), V.length ? grid : h('p', { class: 'muted' }, 'No posts yet.')),
-    ig && !withViews.length ? h('p', { class: 'yt-note' }, icon('info', 14), 'Views per post need the instagram_business_manage_insights permission. Add it to your Meta app and generate a new token to see them.') : null].filter(Boolean);
+  return [head, kpis, V.length ? perPost : null, growth,
+    h('div', { class: 'so-top' }, h('h3', {}, `Your best posts · by ${key}`), V.length ? grid : h('p', { class: 'muted' }, 'No posts yet.')),
+    deep.length ? h('div', { class: 'yt-cards' }, ...deep) : null,
+    V.length ? tbl : null,
+    ig && !withViews.length ? h('p', { class: 'yt-note' }, icon('info', 14), d.pub ? 'Instagram doesn’t share views for accounts tracked by @username. Sign in instead to see them.' : 'Views per post need the instagram_business_manage_insights permission. Add it to your Meta app and generate a new token to see them.') : null].filter(Boolean);
 }

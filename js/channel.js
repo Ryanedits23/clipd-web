@@ -3,6 +3,7 @@
 import { h, icon, toast, fmtDur, ago, modal } from './ui.js';
 import { get, put, del } from './store.js';
 import { socialPage, PLATFORM_LABEL } from './social.js';
+import { chart, bars, share, ranked, card, figures, region, cap, postBreakdowns, cadence } from './statkit.js';
 
 const yt = () => window.__ytMock || window.native?.yt; // __ytMock: UI tests only
 const DATA = 'https://www.googleapis.com/youtube/v3/';
@@ -41,6 +42,7 @@ async function api(url, ch = curCh) {
   if (!r.ok) throw new Error(r.error || 'YouTube request failed');
   return r.data;
 }
+const TOTALS = 'views,redViews,estimatedMinutesWatched,estimatedRedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,dislikes,comments,shares,videosAddedToPlaylists,videosRemovedFromPlaylists';
 const rows = (rep) => (rep?.rows || []).map((r) => Object.fromEntries(rep.columnHeaders.map((c, i) => [c.name, r[i]])));
 
 // Pulls everything the page needs in a few calls (≈ 10 quota units of the 10,000 daily free quota).
@@ -68,22 +70,40 @@ export async function loadChannel(acct) {
   const q = (o) => api(ANA + new URLSearchParams({ ids: 'channel==MINE', endDate: end, ...o }));
   // each report on its own: one that isn't available (new channel, too few viewers) leaves the rest
   const safe = (p) => p.catch((e) => ({ error: e.message }));
-  const [daily, perVideo, traffic, demo, geo, device, subStatus, ctype] = await Promise.all([
-    safe(q({ startDate: d(180), metrics: 'views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost,likes,comments,shares', dimensions: 'day', sort: 'day' })),
-    safe(q({ startDate: d(365), metrics: 'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,likes,comments,shares', dimensions: 'video', sort: '-views', maxResults: '200' })),
+  const [daily, perVideo, traffic, demo, geo, device, subStatus, ctype, totals, prevTotals, engaged, thumbs, cards, endscreen, playback, os, sharing, searches, external, subGeo, live, playlists] = await Promise.all([
+    safe(q({ startDate: d(365), metrics: 'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,dislikes,comments,shares,videosAddedToPlaylists', dimensions: 'day', sort: 'day' })),
+    safe(q({ startDate: d(365), metrics: 'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,dislikes,comments,shares,videosAddedToPlaylists', dimensions: 'video', sort: '-views', maxResults: '200' })),
     safe(q({ startDate: d(28), metrics: 'views,estimatedMinutesWatched', dimensions: 'insightTrafficSourceType', sort: '-views' })),
     safe(q({ startDate: d(90), metrics: 'viewerPercentage', dimensions: 'ageGroup,gender', sort: 'gender,ageGroup' })),
-    safe(q({ startDate: d(28), metrics: 'views,estimatedMinutesWatched,averageViewDuration', dimensions: 'country', sort: '-views', maxResults: '10' })),
+    safe(q({ startDate: d(28), metrics: 'views,estimatedMinutesWatched,averageViewDuration', dimensions: 'country', sort: '-views', maxResults: '25' })),
     safe(q({ startDate: d(28), metrics: 'views,estimatedMinutesWatched', dimensions: 'deviceType', sort: '-views' })),
     safe(q({ startDate: d(28), metrics: 'views,estimatedMinutesWatched,averageViewDuration', dimensions: 'subscribedStatus' })),
     safe(q({ startDate: d(28), metrics: 'views,estimatedMinutesWatched,subscribersGained', dimensions: 'creatorContentType', sort: '-views' })),
+    // 28-day totals and the 28 days before, for every core metric YouTube Analytics reports
+    safe(q({ startDate: d(28), metrics: TOTALS })), safe(q({ startDate: d(56), endDate: d(29), metrics: TOTALS })),
+    // newer or optional metrics, each on its own so one YouTube doesn't offer for a channel leaves the rest
+    safe(q({ startDate: d(28), metrics: 'engagedViews' })),
+    safe(q({ startDate: d(28), metrics: 'videoThumbnailImpressions,videoThumbnailImpressionsClickRate' })),
+    safe(q({ startDate: d(28), metrics: 'cardImpressions,cardClicks,cardClickRate,cardTeaserImpressions,cardTeaserClicks,cardTeaserClickRate' })),
+    safe(q({ startDate: d(28), metrics: 'annotationImpressions,annotationClickableImpressions,annotationClicks,annotationClickThroughRate' })),
+    safe(q({ startDate: d(28), metrics: 'views,estimatedMinutesWatched', dimensions: 'insightPlaybackLocationType', sort: '-views' })),
+    safe(q({ startDate: d(28), metrics: 'views,estimatedMinutesWatched', dimensions: 'operatingSystem', sort: '-views', maxResults: '10' })),
+    safe(q({ startDate: d(28), metrics: 'shares', dimensions: 'sharingService', sort: '-shares', maxResults: '10' })),
+    safe(q({ startDate: d(28), metrics: 'views', dimensions: 'insightTrafficSourceDetail', filters: 'insightTrafficSourceType==YT_SEARCH', sort: '-views', maxResults: '20' })),
+    safe(q({ startDate: d(28), metrics: 'views', dimensions: 'insightTrafficSourceDetail', filters: 'insightTrafficSourceType==EXT_URL', sort: '-views', maxResults: '10' })),
+    safe(q({ startDate: d(90), metrics: 'subscribersGained,subscribersLost', dimensions: 'country', sort: '-subscribersGained', maxResults: '10' })),
+    safe(q({ startDate: d(28), metrics: 'views,estimatedMinutesWatched', dimensions: 'liveOrOnDemand' })),
+    safe(q({ startDate: d(28), metrics: 'videosAddedToPlaylists,videosRemovedFromPlaylists,playlistViews,playlistStarts,playlistEstimatedMinutesWatched' })),
   ]);
   const ok = (r) => (r.error ? null : rows(r));
+  const one = (r) => ok(r)?.[0] || null;
   return {
     at: Date.now(),
     channel: { id: ch.id, title: ch.snippet.title, thumb: ch.snippet.thumbnails?.default?.url, subs: +ch.statistics.subscriberCount, hiddenSubs: ch.statistics.hiddenSubscriberCount, views: +ch.statistics.viewCount, videos: +ch.statistics.videoCount, handle: ch.snippet.customUrl || null, since: ch.snippet.publishedAt },
     videos: vids.map((v) => ({ id: v.id, title: v.snippet.title, desc: v.snippet.description || '', at: v.snippet.publishedAt, thumb: v.snippet.thumbnails?.medium?.url || v.snippet.thumbnails?.default?.url, dur: isoSec(v.contentDetails.duration), views: +v.statistics.viewCount || 0, likes: +v.statistics.likeCount || 0, comments: +v.statistics.commentCount || 0, tags: (v.snippet.tags || []).slice(0, 12) })),
     daily: ok(daily), perVideo: ok(perVideo), traffic: ok(traffic), demo: ok(demo), geo: ok(geo), device: ok(device), subStatus: ok(subStatus), ctype: ok(ctype),
+    totals: one(totals), prevTotals: one(prevTotals), extra: { ...one(engaged), ...one(thumbs), ...one(cards), ...one(endscreen), ...one(playlists) },
+    playback: ok(playback), os: ok(os), sharing: ok(sharing), searches: ok(searches), external: ok(external), subGeo: ok(subGeo), live: ok(live),
     analyticsError: daily.error || null,
   };
 }
@@ -188,35 +208,6 @@ const SETUP = [
   ['Create an OAuth client', 'Credentials → Create credentials → OAuth client ID → Application type “Desktop app”. Copy the client ID and secret below.', 'https://console.cloud.google.com/apis/credentials'],
 ];
 
-// Line chart with a hover readout. pts: [{ label, v }]
-function chart(pts, fmt = num, aria = 'Chart') {
-  const W = 640, H = 140, max = Math.max(1, ...pts.map((p) => p.v));
-  const xy = pts.map((p, i) => [(i / Math.max(1, pts.length - 1)) * W, H - 8 - (p.v / max) * (H - 20)]);
-  const line = xy.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
-  const tip = h('div', { class: 'yt-tip', hidden: true }), dot = h('i', { class: 'yt-dot', hidden: true });
-  const el = h('div', { class: 'yt-chart', html: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${aria}"><defs><linearGradient id="ytg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8B6CFF" stop-opacity=".3"/><stop offset="1" stop-color="#8B6CFF" stop-opacity="0"/></linearGradient></defs><path d="${line}L${W},${H}L0,${H}Z" fill="url(#ytg)"/><path d="${line}" fill="none" stroke="#8B6CFF" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>` });
-  el.append(dot, tip);
-  el.onpointermove = (e) => {
-    const r = el.getBoundingClientRect(), i = Math.round(((e.clientX - r.left) / r.width) * (pts.length - 1));
-    const p = pts[Math.max(0, Math.min(pts.length - 1, i))]; if (!p) return;
-    const x = (xy[pts.indexOf(p)][0] / W) * r.width, y = (xy[pts.indexOf(p)][1] / H) * r.height;
-    tip.hidden = dot.hidden = false; tip.replaceChildren(h('b', {}, fmt(p.v)), h('span', {}, p.label));
-    tip.style.transform = `translate(${Math.min(Math.max(x - 60, 0), r.width - 120)}px, ${Math.max(0, y - 52)}px)`; dot.style.transform = `translate(${x - 4}px, ${y - 4}px)`;
-  };
-  el.onpointerleave = () => { tip.hidden = dot.hidden = true; };
-  return el;
-}
-// Bars (public channels: views of each recent upload, oldest to newest)
-function bars(items, onPick) {
-  const max = Math.max(1, ...items.map((x) => x.v));
-  return h('div', { class: 'yt-cols', role: 'list' }, ...items.map((x) => h('button', { class: `yt-col${x.alt ? ' alt' : ''}`, role: 'listitem', title: `${x.label}: ${num(x.v)} views`, onclick: () => onPick?.(x.ref) }, h('i', { style: `--h:${Math.max(2, (x.v / max) * 100).toFixed(1)}%` }))));
-}
-const share = (list, key, label, val = 'views') => {
-  const tot = list.reduce((a, r) => a + (r[val] || 0), 0) || 1;
-  return h('div', { class: 'yt-bars' }, ...list.map((r) => h('div', { class: 'yt-bar' }, h('span', { title: label(r[key]) }, label(r[key])), h('i', { style: `--w:${(((r[val] || 0) / tot) * 100).toFixed(1)}%` }), h('b', {}, `${Math.round(((r[val] || 0) / tot) * 100)}%`))));
-};
-const region = (() => { try { const dn = new Intl.DisplayNames(['en'], { type: 'region' }); return (c) => (c === 'ZZ' ? 'Unknown' : dn.of(c) || c); } catch { return (c) => c; } })();
-const cap = (x) => String(x || '').toLowerCase().replace(/_/g, ' ').replace(/^\w/, (m) => m.toUpperCase());
 
 const TRAFFIC = { YT_SEARCH: 'YouTube search', SHORTS: 'Shorts feed', SUBSCRIBER: 'Subscribers', RELATED_VIDEO: 'Suggested videos', BROWSE: 'Browse / Home', EXT_URL: 'External', PLAYLIST: 'Playlists', NO_LINK_OTHER: 'Direct / unknown', NOTIFICATION: 'Notifications', CHANNEL: 'Channel page', END_SCREEN: 'End screens', YT_OTHER_PAGE: 'Other YouTube', HASHTAGS: 'Hashtags', SOUND_PAGE: 'Sound pages' };
 
@@ -338,7 +329,7 @@ function connectView(wrap, { onDone, onCancel, adding = false } = {}) {
           h('p', { class: 'muted small' }, 'Stored encrypted on this computer. Your browser opens to sign in with Google; come back here when it says connected.'),
           err, h('div', { class: 'row gap-s' }, go, cancel))));
   const handleRow = h('div', { class: 'yt-handle-row' }, handle, showBtn);
-  const more = h('details', { class: 'yt-more', hidden: true }, h('summary', {}, 'No Google sign-in? Track by @handle instead'));
+  const more = h('details', { class: 'yt-handle-more', hidden: true }, h('summary', {}, 'No Google sign-in? Track by @handle instead'));
   // with the hosted sign-in, Connect is the only thing on screen; @handle tracking folds away
   yt().status().then((st) => {
     if (st?.hosted) {
@@ -408,11 +399,13 @@ function statsView(d, { refresh, disconnect, oauth, acctId }) {
       const items = [...V].sort((a, b) => new Date(a.at) - new Date(b.at)).map((v) => ({ v: v.views, label: v.title, alt: isShort(v), ref: v }));
       return items.length ? h('section', { class: 'yt-card' }, h('div', { class: 'row between' }, h('h3', {}, 'Views per upload'), h('span', { class: 'muted small yt-legend' }, h('i'), 'Videos', h('i', { class: 'alt' }), 'Shorts')), h('p', { class: 'muted small' }, 'Your recent uploads, oldest to newest — click one to preview it'), bars(items, open)) : null;
     }
-    const M = { views: ['Views', (r) => r.views || 0, num], watch: ['Watch time', (r) => (r.estimatedMinutesWatched || 0) / 60, (x) => `${num(x)} h`], subs: ['Subscribers', (r) => (r.subscribersGained || 0) - (r.subscribersLost || 0), (x) => `${x >= 0 ? '+' : ''}${num(x)}`], likes: ['Likes', (r) => r.likes || 0, num] };
+    const M = { views: ['Views', (r) => r.views || 0, num], watch: ['Watch time', (r) => (r.estimatedMinutesWatched || 0) / 60, (x) => `${num(x)} h`], subs: ['Subscribers', (r) => (r.subscribersGained || 0) - (r.subscribersLost || 0), (x) => `${x >= 0 ? '+' : ''}${num(x)}`],
+      likes: ['Likes', (r) => r.likes || 0, num], comments: ['Comments', (r) => r.comments || 0, num], shares: ['Shares', (r) => r.shares || 0, num],
+      avd: ['Avg view', (r) => r.averageViewDuration || 0, (x) => fmtDur(x)], ret: ['Avg % viewed', (r) => r.averageViewPercentage || 0, (x) => `${Math.round(x)}%`], pl: ['Playlist adds', (r) => r.videosAddedToPlaylists || 0, num] };
     const [, get, fmt] = M[st.metric];
     const pts = d.daily.slice(-st.range).map((r) => ({ v: get(r), label: new Date(r.day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) }));
     return h('section', { class: 'yt-card' },
-      h('div', { class: 'row between wrap gap-s' }, seg(Object.entries(M).map(([k, m]) => [k, m[0]]), st.metric, (k) => (st.metric = k)), seg([[7, '7 days'], [28, '28 days'], [90, '90 days']], st.range, (k) => (st.range = k))),
+      h('div', { class: 'row between wrap gap-s' }, seg(Object.entries(M).map(([k, m]) => [k, m[0]]), st.metric, (k) => (st.metric = k)), seg([[7, '7 days'], [28, '28 days'], [90, '90 days'], [365, '12 months']], st.range, (k) => (st.range = k))),
       chart(pts, fmt, `Daily ${M[st.metric][0].toLowerCase()}, last ${st.range} days`));
   }
 
@@ -438,13 +431,56 @@ function statsView(d, { refresh, disconnect, oauth, acctId }) {
         share(A, 'k', (k) => `Age ${k}`, 'v')));
     }
     if (d.geo?.length) cards.push(h('section', { class: 'yt-card' }, h('h3', {}, 'Top countries'), h('p', { class: 'muted small' }, 'Last 28 days, share of views'), share(d.geo.slice(0, 8), 'country', region)));
+    if (d.subGeo?.length) cards.push(card('Where subscribers come from', 'Last 90 days, subscribers gained by country', ranked(d.subGeo.map((r) => ({ label: region(r.country), v: r.subscribersGained, sub: `${num(r.subscribersLost)} lost` })))));
+    if (d.playback?.length) cards.push(card('Where people watch', 'Last 28 days', share(d.playback, 'insightPlaybackLocationType', (k) => ({ WATCH: 'YouTube watch page', SHORTS: 'Shorts feed', EMBEDDED: 'Embedded on other sites', CHANNEL: 'Channel page', BROWSE: 'Home / browse', SEARCH: 'Search results', YT_OTHER: 'Other YouTube', EXTERNAL_APP: 'Other apps', MOBILE: 'Mobile' })[k] || cap(k))));
+    if (d.os?.length) cards.push(card('Operating systems', 'Last 28 days', share(d.os, 'operatingSystem', (k) => ({ ANDROID: 'Android', IOS: 'iPhone / iPad', WINDOWS: 'Windows', MACINTOSH: 'Mac', LINUX: 'Linux', SMART_TV: 'Smart TV', PLAYSTATION: 'PlayStation', XBOX: 'Xbox', CHROMECAST: 'Chromecast' })[k] || cap(k))));
+    if (d.live?.length > 1) cards.push(card('Live vs on demand', 'Last 28 days', share(d.live, 'liveOrOnDemand', (k) => ({ LIVE: 'Live', ON_DEMAND: 'On demand' })[k] || cap(k))));
+    if (d.sharing?.length) cards.push(card('Where people share', 'Last 28 days, shares by app', share(d.sharing, 'sharingService', cap, 'shares')));
+    if (d.searches?.length) cards.push(card('Top searches', 'Last 28 days · what people typed in YouTube search before watching', ranked(d.searches.map((r) => ({ label: r.insightTrafficSourceDetail, v: r.views })))));
+    if (d.external?.length) cards.push(card('External sites', 'Last 28 days · views from links outside YouTube', ranked(d.external.map((r) => ({ label: r.insightTrafficSourceDetail, v: r.views })))));
+    if (d.daily?.length >= 28) {
+      const wd = [0, 0, 0, 0, 0, 0, 0], n = [0, 0, 0, 0, 0, 0, 0];
+      for (const r of d.daily.slice(-84)) { const k = new Date(r.day + 'T12:00:00').getDay(); wd[k] += r.views || 0; n[k]++; }
+      cards.push(card('Busiest days', 'Average daily views by weekday, last 12 weeks', ranked(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((l, i) => ({ label: l, v: n[i] ? wd[i] / n[i] : 0 })))));
+    }
     if (d.device?.length) cards.push(h('section', { class: 'yt-card' }, h('h3', {}, 'Devices'), h('p', { class: 'muted small' }, 'Last 28 days'), share(d.device, 'deviceType', (k) => ({ MOBILE: 'Phone', DESKTOP: 'Computer', TABLET: 'Tablet', TV: 'TV', GAME_CONSOLE: 'Games console' })[k] || cap(k))));
     return cards.length ? h('div', { class: 'yt-cards' }, ...cards) : null;
   }
 
+  // every 28-day total YouTube Analytics reports, with the change from the 28 days before
+  function detail() {
+    const t = d.totals, p = d.prevTotals || {}, x = d.extra || {};
+    if (pub || !t) return null;
+    const ch = (k) => (p[k] ? `${pct((t[k] / p[k] - 1) * 100)} vs previous 28 days` : null);
+    const per1k = (k) => (t.views ? `${((t[k] / t.views) * 1000).toFixed(1)} per 1,000 views` : null);
+    return card('Last 28 days in detail', 'Every total YouTube Analytics reports for your channel', figures([
+      ['Views', num(t.views), ch('views')],
+      x.engagedViews != null ? ['Engaged views', num(x.engagedViews), 'Shorts views past the first seconds'] : null,
+      ['Watch time', `${num(t.estimatedMinutesWatched / 60)} h`, ch('estimatedMinutesWatched')],
+      ['Avg view duration', fmtDur(t.averageViewDuration), ch('averageViewDuration')],
+      ['Avg % viewed', `${Math.round(t.averageViewPercentage)}%`, ch('averageViewPercentage')],
+      x.videoThumbnailImpressions != null ? ['Impressions', num(x.videoThumbnailImpressions), 'times a thumbnail was shown'] : null,
+      x.videoThumbnailImpressionsClickRate != null ? ['Click-through rate', `${(+x.videoThumbnailImpressionsClickRate * (x.videoThumbnailImpressionsClickRate < 1 ? 100 : 1)).toFixed(1)}%`, 'of impressions became views'] : null,
+      ['Subscribers gained', num(t.subscribersGained), ch('subscribersGained')],
+      ['Subscribers lost', num(t.subscribersLost), ch('subscribersLost')],
+      ['Net subscribers', `${t.subscribersGained - t.subscribersLost >= 0 ? '+' : ''}${num(t.subscribersGained - t.subscribersLost)}`, t.views ? `${(((t.subscribersGained - t.subscribersLost) / t.views) * 1000).toFixed(2)} per 1,000 views` : null],
+      ['Likes', num(t.likes), per1k('likes')],
+      ['Dislikes', num(t.dislikes), t.likes + t.dislikes ? `${Math.round((t.likes / (t.likes + t.dislikes)) * 100)}% like ratio` : null],
+      ['Comments', num(t.comments), per1k('comments')],
+      ['Shares', num(t.shares), per1k('shares')],
+      ['Added to playlists', num(t.videosAddedToPlaylists), `${num(t.videosRemovedFromPlaylists)} removed`],
+      x.playlistViews != null ? ['Views in your playlists', num(x.playlistViews), x.playlistStarts != null ? `${num(x.playlistStarts)} playlist starts` : null] : null,
+      t.redViews ? ['Premium views', num(t.redViews), `${num(t.estimatedRedMinutesWatched / 60)} h watched by YouTube Premium members`] : null,
+      x.cardImpressions ? ['Card clicks', num(x.cardClicks), `${(+x.cardClickRate * 100).toFixed(1)}% of ${num(x.cardImpressions)} shown`] : null,
+      x.cardTeaserImpressions ? ['Card teaser clicks', num(x.cardTeaserClicks), `${(+x.cardTeaserClickRate * 100).toFixed(1)}% of ${num(x.cardTeaserImpressions)} shown`] : null,
+      x.annotationImpressions ? ['End screen clicks', num(x.annotationClicks), `${(+x.annotationClickThroughRate * 100).toFixed(1)}% of ${num(x.annotationClickableImpressions)} clickable`] : null,
+    ]));
+  }
+
   function table() {
     const S = pub ? [['views', 'Views', (v) => v.views], ['vpd', 'Views / day', (v) => v.views / daysUp(v)], ['likes', 'Likes', (v) => v.likes], ['eng', 'Engagement', eng], ['at', 'Published', (v) => +new Date(v.at)]]
-      : [['views', 'Views', (v) => v.views], ['ret', 'Avg % viewed', (v) => pv.get(v.id)?.averageViewPercentage ?? -1], ['watch', 'Watch time', (v) => pv.get(v.id)?.estimatedMinutesWatched ?? -1], ['subs', 'Subs gained', (v) => pv.get(v.id)?.subscribersGained ?? -1], ['eng', 'Engagement', eng], ['at', 'Published', (v) => +new Date(v.at)]];
+      : [['views', 'Views', (v) => v.views], ['ret', 'Avg % viewed', (v) => pv.get(v.id)?.averageViewPercentage ?? -1], ['avd', 'Avg view', (v) => pv.get(v.id)?.averageViewDuration ?? -1], ['watch', 'Watch time', (v) => pv.get(v.id)?.estimatedMinutesWatched ?? -1], ['subs', 'Subs', (v) => pv.get(v.id)?.subscribersGained ?? -1],
+        ['likes', 'Likes', (v) => v.likes], ['comments', 'Comments', (v) => v.comments], ['shares', 'Shares', (v) => pv.get(v.id)?.shares ?? -1], ['eng', 'Eng. rate', eng], ['at', 'Published', (v) => +new Date(v.at)]];
     const key = S.find((x) => x[0] === st.sort) || S[0], list = [...V].sort((a, b) => key[2](b) - key[2](a)), shown = st.all ? list : list.slice(0, 12);
     const cell = (v, k) => {
       const r = pv.get(v.id);
@@ -452,6 +488,9 @@ function statsView(d, { refresh, disconnect, oauth, acctId }) {
         case 'views': return num(v.views);
         case 'vpd': return num(Math.round(v.views / daysUp(v)));
         case 'likes': return num(v.likes);
+        case 'comments': return num(v.comments);
+        case 'shares': return r ? num(r.shares) : '—';
+        case 'avd': return r ? fmtDur(r.averageViewDuration) : '—';
         case 'eng': return v.views ? `${eng(v).toFixed(1)}%` : '—';
         case 'ret': return r ? `${Math.round(r.averageViewPercentage)}%` : '—';
         case 'watch': return r ? `${num(r.estimatedMinutesWatched / 60)} h` : '—';
@@ -497,7 +536,9 @@ function statsView(d, { refresh, disconnect, oauth, acctId }) {
       campSlot, learnSlot,
       h('section', { class: 'yt-card' }, h('h3', {}, 'Ways to grow'), h('p', { class: 'muted small' }, 'Worked out from your own videos — patterns to test, not guarantees.'),
         h('ul', { class: 'yt-ideas' }, ...ideas.map((i) => h('li', { class: `tone-${i.tone}` }, h('strong', {}, i.title), h('p', {}, i.body))))),
-      audience(), table(),
+      detail(), audience(),
+      ((cs) => (cs.length ? h('div', { class: 'yt-cards' }, ...cs) : null))([...postBreakdowns(V.map((v) => ({ ...v, published: +new Date(v.at) }))), cadence(V.map((v) => ({ published: +new Date(v.at) })))].filter(Boolean)),
+      table(),
     ].filter(Boolean));
   }
   draw();

@@ -781,7 +781,9 @@ body.revealing #view { animation: sp-reveal 700ms cubic-bezier(.2,.8,.2,1) both;
 .yt-mini > div:first-child { border-top: 0; }
 .yt-mini .lbl { font-size: 12.5px; color: var(--text-2); } .yt-mini strong { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .yt-mini em { grid-column: 2; font-style: normal; font-size: 12px; color: var(--text-3); }
-.yt-table .yt-tr, .yt-table.pub .yt-tr { grid-template-columns: minmax(220px, 1fr) repeat(var(--cols, 4), 88px); }
+.yt-table .yt-tr, .yt-table.pub .yt-tr { grid-template-columns: minmax(220px, 1fr) repeat(var(--cols, 4), minmax(64px, 88px)); gap: 8px; }
+.yt-table { overflow-x: auto; }
+.yt-table .yt-tr { min-width: calc(220px + var(--cols, 4) * 72px); }
 .yt-sort { text-align: left; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; border-radius: 6px; transition: color var(--t); }
 .yt-sort:hover, .yt-sort.on { color: var(--text); }
 .yt-th-wrap { position: relative; flex: none; }
@@ -1167,3 +1169,16 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .yt-oneclick { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
 .yt-or { margin-top: 8px; }
 .yt-err:empty { display: none; }
+.yt-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); margin-top: 12px; border: 1px solid var(--line); border-radius: var(--r-m, 10px); overflow: hidden; }
+.yt-cards .yt-figs { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.yt-figs > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); }
+.yt-figs .lbl { font-size: 12px; color: var(--text-2); }
+.yt-figs strong { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.yt-figs em { font-style: normal; font-size: 11.5px; color: var(--text-3); line-height: 1.35; }
+.so-verified { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 8px; vertical-align: middle; border-radius: 50%; background: var(--accent, #8B6CFF); color: #fff; }
+.so-bio { max-width: 60ch; margin-top: 4px; white-space: pre-line; }
+.yt-handle-more { margin-top: 12px; }
+.yt-handle-more > summary { cursor: pointer; color: var(--text-2); font-size: 13px; list-style: none; transition: color .15s ease; }
+.yt-handle-more > summary:hover { color: var(--text); }
+.yt-handle-more > summary::-webkit-details-marker { display: none; }
+.yt-handle-more[open] > summary { margin-bottom: 10px; }
