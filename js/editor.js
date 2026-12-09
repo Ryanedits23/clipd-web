@@ -379,6 +379,8 @@ export async function openEditor(root, project, clipId, nav) {
       c = [h('div', { class: 'panel-title' }, icon('sparkle', 15), 'Why this clip'),
         h('div', { class: 'insp-score' }, ring(s.total, 64, 5), h('div', {}, h('div', { class: 'strong' }, 'Viral potential'), h('div', { class: 'muted small' }, 'Estimate — not a guarantee'))),
         scoreBars(s), h('ul', { class: 'reasons' }, clip.reasons.map((r) => h('li', {}, r))),
+        e.rant ? h('div', { class: 'vr-rules' }, h('div', { class: 'lbl' }, e.rant.ai ? 'Streamer rant · planned by Claude' : 'Streamer rant · on-device rules'),
+          h('ul', { class: 'reasons' }, e.rant.warnings.map((w) => h('li', {}, w)))) : null,
         viralPlan(clip, { onTitle: (t) => change('title bar', () => { const ed = E(), hk = ed.overlays.find((o) => o.type === 'hook'); if (hk) hk.text = t; else ed.overlays.push({ id: uid(), type: 'hook', kind: 'title', text: t, t0: 0, t1: 1e6 }); }) }),
         h('div', { class: 'muted small' }, `Source ${fmtTime(e.segments[0].src0)} – ${fmtTime(e.segments.at(-1).src1)} · ${e.segments.length} cuts · ${STYLES[e.style]?.label || e.style}`)];
     } else if (sel.type === 'seg') {
@@ -409,6 +411,16 @@ export async function openEditor(root, project, clipId, nav) {
     } else if (sel.type === 'sfx') {
       c = [h('div', { class: 'panel-title' }, icon('volume', 15), item.name), slider('Volume', item.volume, 0, 1.5, 0.01, (v) => (item.volume = v), (v) => `${Math.round(v * 100)}%`), del('delete sound', 'sfx')];
     } else if (sel.type === 'overlay') {
+      if (item.type === 'ref') {
+        c = [h('div', { class: 'panel-title' }, icon('image', 15), `Split screen · ${item.text}`),
+          h('div', { class: 'muted small' }, item.key ? 'Streamer on top, your picture below on black, while they talk about it.' : 'No picture yet, so the clip stays full-screen with a bigger caption. Add a picture you’re allowed to use (your own, the stream’s or the campaign’s) to show it split-screen.'),
+          item.source ? h('div', { class: 'muted small' }, `Suggested source: ${item.source}`) : null,
+          h('div', { class: 'row gap-s wrap' },
+            h('button', { class: 'btn ghost sm', onclick: () => pickFile('image/*', async (f) => { const key = 'i_' + uid(); await put('blobs', key, f); change('split picture', () => { item.key = key; item.name = f.name; }); renderInspector(); }) }, icon('upload', 15), item.key ? 'Replace picture' : 'Add picture'),
+            item.key ? h('button', { class: 'btn ghost sm', onclick: () => { change('remove split picture', () => { delete item.key; delete item.name; }); renderInspector(); } }, 'Remove picture') : null),
+          del('delete split screen', 'overlays')];
+        return inspector.replaceChildren(h('div', { class: 'panel-in fade-in' }, c));
+      }
       if (item.type === 'broll') {
         c = [h('div', { class: 'panel-title' }, icon('film', 15), 'B-roll · ' + (item.name || 'video')),
           h('div', { class: 'muted small' }, 'Shown full screen over the clip. Captions stay on top.'),
@@ -513,7 +525,7 @@ export async function openEditor(root, project, clipId, nav) {
       const b = h('div', { class: `blk cap ${sel?.id === c.id ? 'sel' : ''} ${e.captions.enabled ? '' : 'off'}`, style: { left: x(t0), width: w(t1 - t0) } }, h('span', { class: 'blk-l' }, c.words.map((q) => q.w).join(' ')), h('i', { class: 'hr' }));
       dragify(b, 'caption', c); lanes.captions.append(b);
     });
-    e.overlays.forEach((o) => { const b = h('div', { class: `blk ov ${sel?.id === o.id ? 'sel' : ''}`, style: { left: x(o.t0), width: w(o.t1 - o.t0) } }, h('span', { class: 'blk-l' }, o.type === 'text' ? `“${o.text}”` : o.type === 'hook' ? `Hook · “${o.text}”` : o.type === 'ranking' ? 'Ranking list' : o.type === 'headline' ? 'Headline' : o.type === 'ring' ? 'Face ring' : o.type === 'broll' ? `B-roll · ${o.name || 'video'}` : o.name || 'Image'), h('i', { class: 'hl' }), h('i', { class: 'hr' })); dragify(b, 'overlay', o); (o.type === 'broll' ? lanes.broll : lanes.overlays).append(b); });
+    e.overlays.forEach((o) => { const b = h('div', { class: `blk ov ${sel?.id === o.id ? 'sel' : ''}`, style: { left: x(o.t0), width: w(o.t1 - o.t0) } }, h('span', { class: 'blk-l' }, o.type === 'text' ? `“${o.text}”` : o.type === 'hook' ? `Hook · “${o.text}”` : o.type === 'ranking' ? 'Ranking list' : o.type === 'headline' ? 'Headline' : o.type === 'ring' ? 'Face ring' : o.type === 'broll' ? `B-roll · ${o.name || 'video'}` : o.type === 'ref' ? `Split · ${o.text}${o.key ? '' : ' (no picture)'}` : o.name || 'Image'), h('i', { class: 'hl' }), h('i', { class: 'hr' })); dragify(b, 'overlay', o); (o.type === 'broll' ? lanes.broll : lanes.overlays).append(b); });
 
     const labels = h('div', { class: 'tl-labels' }, h('div', { class: 'ruler-pad' }), LANES.map(([id, l, ic]) => h('div', { class: `tl-label lab-${id}` }, icon(ic, 14), l)));
     const area = h('div', { class: 'tl-area', style: { width: `${W}px` } }, ruler, ...LANES.map(([id]) => lanes[id]), playhead);

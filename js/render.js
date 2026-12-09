@@ -8,6 +8,7 @@ import { blobURL, get, state } from './store.js';
 import { SPEAKER_COLORS } from './speakers.js';
 import { clamp, lerp } from './ui.js';
 import { synthBuffer, isBuiltin } from './sfx.js';
+import { FLASH_COLORS } from './rantprompt.js';
 
 // Linear up to 0.8, then eases into a 0.98 ceiling.
 function softCeiling() {
@@ -53,7 +54,7 @@ function zoomRaw(edit, t) {
     const local = t - k.t;
     if (k.kind === 'cut') { z = Math.max(z, k.zoom); continue; }
     if (k.kind === 'push') { push = Math.max(push, lerp(1, k.zoom, (local / k.dur) * (2 - local / k.dur) * 0.5 + (local / k.dur) * 0.5)); continue; }
-    const inT = Math.min(0.12, k.dur / 3), outT = Math.min(0.3, k.dur / 3);
+    const inT = Math.min(k.fast ? 0.075 : 0.12, k.dur / 3), outT = Math.min(0.3, k.dur / 3);
     const p = local < inT ? ease(local / inT) : local > k.dur - outT ? ease((k.dur - local) / outT) : 1;
     z = Math.max(z, lerp(1, k.zoom, p));
   }
@@ -146,7 +147,7 @@ export const TRANSITIONS = {
 };
 export const transitionOf = (edit) => { const k = edit.transition === 'fade' ? 'crossfade' : edit.transition; return TRANSITIONS[k] ? k : 'cut'; };
 
-function drawCrop(ctx, v, cx, cy, zoom, dx, dy, dw, dh, centre = false) {
+function drawCrop(ctx, v, cx, cy, zoom, dx, dy, dw, dh, centre = false, fy = 0.5) {
   const W = v.videoWidth, H = v.videoHeight; if (!W) return;
   const a = dw / dh;
   const size = (z) => { let ch = H / z, cw = ch * a; if (cw > W / z) { cw = W / z; ch = cw / a; } return [cw, ch]; };
@@ -157,7 +158,8 @@ function drawCrop(ctx, v, cx, cy, zoom, dx, dy, dw, dh, centre = false) {
     const need = Math.max(cw / Math.max(room, 1), ch / Math.max(roomY, 1) * 0.6, 1);
     if (need > 1.001) [cw, ch] = size(zoom * Math.min(need, 1.35));
   }
-  const sx = clamp(cx * W - cw / 2, 0, W - cw), sy = clamp(cy * H - ch / 2, 0, H - ch);
+  // fy: where the subject lands vertically (0.5 = centred; the rant style puts the face in the top third)
+  const sx = clamp(cx * W - cw / 2, 0, W - cw), sy = clamp(cy * H - ch * fy, 0, H - ch);
   ctx.drawImage(v, sx, sy, cw, ch, dx, dy, dw, dh);
   lastCrop = { sx: sx / W, sy: sy / H, sw: cw / W, sh: ch / H, dx, dy, dw, dh };
 }
@@ -204,7 +206,7 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
   ctx.save();
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
-  const base = adj.brightness !== 100 || adj.contrast !== 100 || adj.saturation !== 100 ? `brightness(${adj.brightness}%) contrast(${adj.contrast}%) saturate(${adj.saturation}%)` : '';
+  const base = adj.brightness !== 100 || adj.contrast !== 100 || adj.saturation !== 100 || adj.warmth ? `brightness(${adj.brightness}%) contrast(${adj.contrast}%) saturate(${adj.saturation}%)${adj.warmth ? ` sepia(${adj.warmth}%)` : ''}` : '';
   const grade = [base, LOOKS[edit.look] || ''].filter(Boolean).join(' ') || 'none';
   const scale = cw / 1080;
   ctx.filter = grade; // filters are costly per frame: only applied when the clip is graded
@@ -217,8 +219,23 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
   // incoming shot of a transition
   if (tr?.kind === 'zoom') z *= 1 + 0.16 * (1 - e);
   if (tr?.kind === 'whip') ctx.translate(cw * 0.55 * (1 - e), 0);
+  // light camera shake on the loudest words (rant style): a few px, fading over ~5 frames
+  const sh = edit.shakes?.find((s) => t >= s.t && t < s.t + s.dur);
+  if (sh) { const a = (sh.px ?? 3) * scale * (1 - (t - sh.t) / sh.dur); ctx.translate(Math.sin(t * 157) * a, Math.cos(t * 131) * a); z *= 1.01; }
+  const fy = edit.reframe.faceY ?? 0.5;
+  // split-screen reference with the creator's own picture: streamer on top (wider), the picture below on black
+  const ref = layout !== 'fit' && edit.overlays?.find((o) => o.type === 'ref' && o.key && t >= o.t0 && t < o.t1);
+  const refImg = ref ? loadImg(ref.key) : null;
   if (v.readyState >= 2) {
-    if (layout === 'split') {
+    if (refImg?.complete && refImg.naturalWidth) {
+      const top = Math.round(ch * 0.54);
+      drawCrop(ctx, v, x, y, Math.max(1, z * 0.76), 0, 0, cw, top, centre, fy);
+      const f0 = ctx.filter; ctx.filter = 'none';
+      ctx.fillStyle = '#000'; ctx.fillRect(0, top, cw, ch - top);
+      const iw = refImg.naturalWidth, ih = refImg.naturalHeight, k = Math.min((cw * 0.92) / iw, ((ch - top) * 0.9) / ih);
+      ctx.drawImage(refImg, (cw - iw * k) / 2, top + (ch - top - ih * k) / 2, iw * k, ih * k);
+      ctx.filter = f0;
+    } else if (layout === 'split') {
       const sy = edit.reframe.splitY ?? y;
       drawCrop(ctx, v, edit.reframe.splitA ?? 0.27, sy, z * 1.05, 0, 0, cw, ch / 2);
       drawCrop(ctx, v, edit.reframe.splitB ?? 0.73, sy, z * 1.05, 0, ch / 2, cw, ch / 2);
@@ -258,7 +275,7 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
       drawCrop(ctx, v, x, y, z, 0, cy0, cw, vh);
       ctx.restore();
     } else {
-      drawCrop(ctx, v, x, y, z, 0, 0, cw, ch, centre);
+      drawCrop(ctx, v, x, y, z, 0, 0, cw, ch, centre, fy);
     }
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -268,6 +285,13 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
   if (tr?.kind === 'whip' || tr?.kind === 'blur') fastBlur(ctx, ctx.canvas, (1 - e) * (tr.kind === 'whip' ? 40 : 30), cw, ch, tr.kind === 'whip');
   // the picture alone (no captions/overlays) is kept for the next transition
   opts.capture?.(ctx.canvas);
+  // colour flash on a key word (rant style): white overexposure, or a green / red / purple tint, 4-8 frames
+  const fl = edit.flashes?.find((f) => t >= f.t && t < f.t + f.dur);
+  if (fl) {
+    const a = (1 - (t - fl.t) / fl.dur) ** 1.5, white = fl.color === 'white';
+    ctx.save(); ctx.globalCompositeOperation = white ? 'screen' : 'source-over'; ctx.globalAlpha = (white ? 0.72 : 0.36) * a;
+    ctx.fillStyle = FLASH_COLORS[fl.color] || FLASH_COLORS.white; ctx.fillRect(0, 0, cw, ch); ctx.restore();
+  }
   // outgoing shot of a transition
   if (tr && tr.snap) drawOutgoing(ctx, tr, e, cw, ch);
   if (tr?.kind === 'flash') { ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - clamp(tr.p, 0, 1)) ** 2})`; ctx.fillRect(0, 0, cw, ch); }
@@ -429,7 +453,7 @@ function drawRanking(ctx, o, t, cw, ch, edit) {
 
 function drawOverlays(ctx, edit, t, cw, ch) {
   for (const o of edit.overlays) {
-    if (o.type === 'broll') continue; // drawn under the captions, with the picture
+    if (o.type === 'broll' || o.type === 'ref') continue; // drawn with the picture (b-roll over it, a split-screen reference beside it)
     if (o.type === 'ranking') { if (t >= o.t0 && t <= o.t1 + 0.1) drawRanking(ctx, o, t, cw, ch, edit); continue; }
     if (o.type === 'headline') { drawHeadline(ctx, o, cw, ch); continue; }
     if (o.type === 'hook') { if (t >= o.t0 && t <= o.t1) drawHook(ctx, o, t, cw, ch); continue; }
@@ -532,14 +556,14 @@ export function drawCaptions(ctx, edit, src, cw, ch) {
   if (s.mode === 'word') words = words.filter((w) => src >= w.s0 - 0.02).slice(-1);
   else if (s.anim === 'type') words = words.filter((w) => src >= w.s0 - 0.02);
   if (!words.length) return;
-  const size = s.size * scale, age = src - (s.mode === 'word' ? words[0].s0 : item.s0);
+  const size = s.size * scale * (words.some((w) => w.big) ? 1.3 : 1), age = src - (s.mode === 'word' ? words[0].s0 : item.s0);
   // one colour per speaker: replaces the base text colour (or the box colour for dark-text styles)
   const spk = cap.speakers?.enabled && item.speaker != null ? (cap.speakers.colors?.[item.speaker] || SPEAKER_COLORS[item.speaker % SPEAKER_COLORS.length]) : null;
   const darkText = /^#(0|1|2)/.test(s.color);
   const sColor = spk && !darkText && !s.gradient ? spk : s.color, sBg = spk && (darkText || s.bg === 'sticker') ? spk : s.bgColor;
   const sHi = spk && s.highlight.toUpperCase() === spk.toUpperCase() ? '#FFFFFF' : s.highlight;
   let k = 1, dy = 0, dx = 0, alpha = 1;
-  if (s.anim === 'pop') k = age < 0.12 ? 0.82 + 0.18 * ease(age / 0.12) : 1;
+  if (s.anim === 'pop') { const pt = s.popT || 0.12, p0 = s.popFrom ?? 0.82; k = age < pt ? p0 + (1 - p0) * ease(age / pt) : 1; }
   if (s.anim === 'bounce') k = age < 0.28 ? 0.55 + 0.45 * backOut(clamp(age / 0.28, 0, 1)) : 1;
   if (s.anim === 'zoom') k = age < 0.16 ? 1.45 - 0.45 * ease(age / 0.16) : 1;
   if (s.anim === 'slide' || s.anim === 'type') dy = age < 0.18 ? (1 - ease(age / 0.18)) * 24 * scale : 0;
@@ -737,10 +761,11 @@ export class Player {
     this.hp.frequency.value = a.voice ? 100 : a.denoise ? 90 : 10;
     this.lp.frequency.value = a.voice ? 10000 : a.denoise ? 11000 : 20000;
     this.box.gain.value = a.voice ? -4 : 0; this.pres.gain.value = a.voice ? 3 : 0;
-    this.comp.threshold.value = a.normalize ? -26 : 0; this.comp.ratio.value = a.normalize ? 4 : 1;
+    this.comp.threshold.value = a.normalize ? -26 : 0; this.comp.ratio.value = a.normalize ? (a.loud ? 6 : 4) : 1;
     // the browser's compressor already adds ~+11 dB of make-up gain at these settings; this trims speech
     // back to ~-17 dBFS so it never hits the ceiling and the music underneath stays audible
-    this.makeup.gain.value = a.normalize ? 0.55 : 1;
+    // loud (rant style): about +3 dB more, so speech sits near -14 LUFS; the limiter still holds peaks under -1 dB
+    this.makeup.gain.value = a.normalize ? (a.loud ? 0.78 : 0.55) : 1;
     this.dGain.gain.value = a.dialogue;
     this.sfxGain.gain.value = a.sfx ?? 1;
   }

@@ -2,6 +2,7 @@
 // Real media analysis: audio features, laughter likelihood, silence, scene cuts,
 // motion/face tracking, optional transcription and optional LLM humour understanding.
 import { VIRAL_SYSTEM, parseViral } from './viralprompt.js';
+import { RANT_SYSTEM, parseRant, rantUserMessage } from './rantprompt.js';
 import { netFetch } from './store.js';
 import { idle, clamp, fmtTime } from './ui.js';
 import { openVideo, closeVideo, seek, sampleFrames } from './frames.js';
@@ -1335,3 +1336,18 @@ ${transcript}`;
   return moments;
 }
 
+
+// Streamer rant style: Claude plans one clip's edit (zoom track, flashes, split screens, cold open) from its word-timed transcript
+export async function rantPlan({ clip, tr, D, title, settings, campaign = null }) {
+  const user = rantUserMessage({ title, words: tr.words, D, fr: FR, start: clip.start, end: clip.end, peak: clip.peak, campaign });
+  const r = await netFetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': settings.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: settings.claudeModel || 'claude-opus-5-5', max_tokens: 8000, system: RANT_SYSTEM, messages: [{ role: 'user', content: user }] }),
+  });
+  if (!r.ok) throw new Error(`Claude request failed (${r.status}): ${(await r.text()).slice(0, 160)}`);
+  const j = await r.json();
+  const plan = parseRant(j.content?.map((c) => c.text || '').join('') || '', { start: clip.start, end: clip.end, words: tr.words, D, fr: FR });
+  if (!plan) throw new Error('Claude\'s edit plan could not be read');
+  return plan;
+}

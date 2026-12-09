@@ -240,6 +240,14 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
     } catch (e) { if (e?.name === 'AbortError') throw e; onLog?.(`Face tracking skipped: ${e.message}`); }
     check();
   }
+  // Streamer rant format: Claude plans each clip's edit (3 at a time); a clip without a plan uses the same rules on-device
+  if ((project.editFormat || settings.editFormat) === 'rant' && settings.claudeKey && tr?.words?.length) {
+    set('edit', 0.8, 'Planning rant edits');
+    const q = clips.filter((c) => c.type !== 'compilation'); let done = 0, failed = 0;
+    await Promise.all([0, 1, 2].map(async () => { for (let c; (c = q.shift());) { try { c.rantPlan = await AN.rantPlan({ clip: c, tr, D, title: project.title, settings }); } catch (e) { failed++; if (failed === 1) onLog?.(`Rant edit plan: ${e.message}`); } done++; } }));
+    check();
+    onLog?.(`Rant edits planned by Claude for ${done - failed} of ${done} clip${done === 1 ? '' : 's'}${failed ? ' — the rest use the on-device rules' : ''}`);
+  }
   // Mix styles: clips from one video rotate through several caption looks so a batch doesn't all look the same
   const mix = su.mix && (!project.captionPreset || project.captionPreset === 'auto');
   for (const [i, clip] of clips.entries()) {
@@ -271,6 +279,7 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
   if (seoP) {
     set('edit', 0.99, 'Writing titles & hashtags');
     await seoP;
+    for (const c of clips) if (c.rantPlan?.postCaption && c.seo && !c.seo.customDesc) c.seo.description = c.rantPlan.postCaption;
     // hook versions share the original's title and hashtags so the test compares only the opening
     for (const v of clips) if (v.hookOf) { const o = clips.find((c) => c.id === v.hookOf); if (o?.seo) v.seo = structuredClone(o.seo); }
   }

@@ -5,6 +5,7 @@ import { uid, clamp } from './ui.js';
 import { SPEAKER_COLORS } from './speakers.js';
 import { autoSfx } from './sfx.js';
 import { state } from './store.js';
+import { localRantPlan, shoutedWords } from './rantprompt.js';
 
 // Default transition: the one chosen in Settings, otherwise one that suits the editing style
 export function autoTransition(style, pick) {
@@ -19,6 +20,7 @@ export const STYLES = {
   viral: { label: 'Viral', gap: 0.38, keepPause: 0.65, punch: 2, punchZoom: 1.18, captions: 'bold' },
   energy: { label: 'High energy', gap: 0.3, keepPause: 0.5, punch: 3, punchZoom: 1.25, captions: 'word' },
   meme: { label: 'Meme style', gap: 0.35, keepPause: 0.8, punch: 3, punchZoom: 1.35, captions: 'meme' },
+  rant: { label: 'Streamer rant', gap: 0.3, keepPause: 0.3, punch: 3, punchZoom: 1.45, captions: 'word' },
 };
 
 export function autoStyle(clip) {
@@ -49,6 +51,8 @@ export const CAPTION_PRESETS = {
   financeValue: { label: 'Finance value', font: 'Montserrat', size: 70, weight: 800, color: '#FFFFFF', highlight: '#FFFFFF', wordBox: '#12A150', outline: 0, shadow: 16, bg: 'none', anim: 'pop', mode: 'chunk', maxWords: 3, upper: false, money: true },
   // Story headline: one italic word at a time, colours rotate, thick black outline
   storyWord: { label: 'Story word', font: 'Montserrat', size: 64, weight: 900, italic: true, color: '#FFFFFF', highlight: '#FFF000', outline: 10, shadow: 10, bg: 'none', anim: 'pop', mode: 'word', upper: false, hotColor: false, rotate: ['#FFF000', '#39E64B', '#FFFFFF', '#3DE0FF'], tags: true },
+  // Streamer rant: 1-2 huge condensed words at chest height, white with a dark outline, quick 90% → 100% pop
+  rant: { label: 'Rant', font: 'Anton', size: 132, weight: 400, color: '#FFFFFF', highlight: '#FFFFFF', outline: 9, shadow: 10, bg: 'none', anim: 'pop', popFrom: 0.9, popT: 0.1, mode: 'chunk', maxWords: 2, upper: true, hotColor: false },
   names: { label: 'Name tags', font: 'Montserrat', size: 44, weight: 700, color: '#FFFFFF', highlight: '#FFFFFF', outline: 6, shadow: 6, bg: 'none', anim: 'fade', mode: 'line', upper: false, hotColor: false, nameTag: true, labelColor: '#FFE500' },
 };
 // Older saved style names → the closest new style
@@ -65,6 +69,7 @@ export const FORMATS = {
   ranking: { label: 'Top 5 ranking', desc: 'Every clip, plus a countdown compilation with a title and ranked list', caption: 'stream', style: 'viral' },
   clean: { label: 'Clean talk', desc: 'Calm pacing, slow push-ins, name-tag subtitles', caption: 'names', style: 'natural' },
   finance: { label: 'Finance cinematic', desc: 'Warm cinematic grade with glow, tight punch-ins, wide shots on a lit card, money words in green', caption: 'financeBold', style: 'viral', look: 'cinematic', layout: 'finance' },
+  rant: { label: 'Streamer rant', desc: 'Full-screen facecam, hard punch zooms every 1–2 s, 1–2 word captions at chest height, colour flashes on key words', caption: 'rant', style: 'rant' },
   headline: { label: 'Story headline', desc: 'Square video on black, headline on top, one-word colour captions, ring on the speaker', caption: 'storyWord', style: 'viral', look: 'warm', layout: 'band' },
 };
 
@@ -245,6 +250,8 @@ export function segmentsFor(clip, D, style, tr) {
   const sil = D ? D.silences.filter((s) => s[1] > clip.start && s[0] < clip.end && s[1] - s[0] >= st.gap) : [];
   // "um"/"uh" are cut only when word timing is exact (otherwise a real word could be clipped)
   if (tr?.wordLevel && st.punch >= 2) for (const w of tr.words) if (w.t0 > clip.start + 0.3 && w.t1 < clip.end - 0.3 && FILLER.test(bare(w.w)) && w.t1 - w.t0 >= 0.12) sil.push([w.t0 - 0.03, w.t1 + 0.03]);
+  // rant style: every pause over 0.3 s goes, including gaps the transcript shows between words
+  if (style === 'rant' && tr?.words?.length) for (let i = 1; i < tr.words.length; i++) { const a = tr.words[i - 1].t1, b = tr.words[i].t0; if (a > clip.start && b < clip.end && b - a >= 0.4) sil.push([a + 0.05, b - 0.05]); }
   sil.sort((a, b) => a[0] - b[0]);
   const segs = []; let cur = clip.start, left = clip.end - clip.start;
   for (const [a, b] of sil) {
@@ -401,15 +408,23 @@ const HL_COLORS = ['#FFE500', '#3CFF6B', '#3DE0FF'];
 export function buildEdit({ clip, project, A, D, V, tr, style }) {
   const su = project.setup || {};
   const fmt = FORMATS[project.editFormat] ? project.editFormat : 'auto';
-  const F = FORMATS[fmt];
+  const F = FORMATS[fmt], asked = style;
   style = style || (fmt === 'auto' ? autoStyle(clip) : fmt === 'stream' || fmt === 'ranking' ? ((clip.scores?.total ?? 0) >= 72 || clip.type === 'hype' ? 'energy' : 'viral') : F.style);
   const st = STYLES[style];
   const aspect = project.settingsAspect || '9:16';
-  const segments = segmentsFor(clip, D, style, tr);
+  // Streamer rant: an edit plan (Claude's, or the same rules on-device) sets the range, cold open, zooms and flashes
+  // (a project in this format, unless a different pacing was asked for; or the style picked on its own in the editor)
+  const rant = style === 'rant' || (fmt === 'rant' && !asked);
+  if (rant) style = 'rant';
+  const rp = clip.rantPlan;
+  const plan = !rant ? null : rp && rp.clip.start >= clip.start - 0.5 && rp.clip.end <= clip.end + 0.5 ? rp
+    : localRantPlan({ words: tr?.words, D, fr: FR, start: clip.start, end: clip.end, peak: clip.peak, coldOpen: clip.llm?.viral?.coldOpen });
+  const segments = rant ? segmentsFor({ ...clip, start: plan.clip.start, end: plan.clip.end, peak: clamp(clip.peak ?? plan.clip.start, plan.clip.start, plan.clip.end) }, D, style, tr) : segmentsFor(clip, D, style, tr);
+  if (plan?.clip.coldOpen) segments.unshift({ id: uid(), src0: plan.clip.coldOpen.start, src1: plan.clip.coldOpen.end, speed: 1, teaser: true });
   // Hook test "payoff first": the best 2 seconds play up front as a teaser, then the story starts from the top
   // the viral finder's cold open: its strongest later line plays first, then the story starts from the top
   const co = clip.llm?.viral?.coldOpen;
-  if (co && clip.hookVariant !== 'cold' && co.end - co.start >= 1 && segments.reduce((t, s) => t + segDur(s), 0) + (co.end - co.start) <= CLIP_MAX) segments.unshift({ id: uid(), src0: co.start, src1: co.end, speed: 1, teaser: true });
+  if (rant) { /* cold open set by the plan */ } else if (co && clip.hookVariant !== 'cold' && co.end - co.start >= 1 && segments.reduce((t, s) => t + segDur(s), 0) + (co.end - co.start) <= CLIP_MAX) segments.unshift({ id: uid(), src0: co.start, src1: co.end, speed: 1, teaser: true });
   else if (clip.hookVariant === 'cold' && clip.peak != null) {
     const a = Math.max(clip.start, clip.peak - 0.7), b = Math.min(clip.end, a + 2.2);
     if (b - a > 1 && a > clip.start + 2 && segments.reduce((t, s) => t + segDur(s), 0) + (b - a) <= CLIP_MAX) segments.unshift({ id: uid(), src0: a, src1: b, speed: 1, teaser: true });
@@ -491,7 +506,61 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   else if (!edit.overlays.some((o) => o.type === 'headline') && fmt !== 'ranking') edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: clip.llm?.viral?.titles?.length ? 1e6 : 3.2, kind: 'title' });
   edit.progress = !F.simple && su.progress !== false;
   edit.sfx = su.sfx === false || F.simple ? [] : autoSfx(edit, { style, force: su.sfx === true });
+  if (rant) applyRant(edit, clip, plan, { tr, D });
   return edit;
+}
+
+// Streamer rant: turns the plan (source times) into the edit — hard zoom cuts, fast punch-ins, shake,
+// colour flashes, split-screen references, chest-height captions, bright grade, loud clean voice, no music.
+function applyRant(edit, clip, plan, { tr, D }) {
+  // timeline time of a source time in the main body (the cold open teaser is skipped; a cut pause maps to what follows)
+  const tl = (src) => { let acc = 0; for (const s of edit.segments) { const d = segDur(s); if (!s.teaser && !s.freeze) { if (src < s.src0) return acc; if (src <= s.src1) return acc + (src - s.src0) / s.speed; } acc += d; } return null; };
+  const T = timelineDur(edit), teaser = edit.segments[0]?.teaser ? segDur(edit.segments[0]) : 0;
+  const zooms = [];
+  if (teaser) zooms.push({ id: uid(), t: 0, dur: teaser, zoom: 1.4, kind: 'cut' });
+  // hard cuts between scales, never closer than 0.9 s on screen
+  const cuts = []; for (const k of plan.zooms.filter((z) => z.type === 'cut')) { const t = Math.max(teaser, tl(k.at) ?? T); if (t < T - 0.3 && (!cuts.length || t - cuts.at(-1).t >= 0.9)) cuts.push({ t, zoom: k.scale }); }
+  if (!cuts.length || cuts[0].t > teaser + 0.05) cuts.unshift({ t: teaser, zoom: 1.15 });
+  cuts.forEach((c, i) => { const e = cuts[i + 1]?.t ?? T; if (c.zoom > 1.001) zooms.push({ id: uid(), t: c.t, dur: e - c.t, zoom: c.zoom, kind: 'cut' }); });
+  const shakes = [];
+  for (const k of plan.zooms.filter((z) => z.type === 'punch_in')) {
+    const t = tl(k.at); if (t == null || t >= T - 0.2) continue;
+    zooms.push({ id: uid(), t: Math.max(0, t), dur: 0.42, zoom: Math.max(1.4, k.scale), kind: 'punch', fast: true });
+    if (k.shake) shakes.push({ t: Math.max(0, t), dur: 0.17, px: 3 });
+  }
+  edit.zooms = zooms.sort((a, b) => a.t - b.t);
+  edit.zoomStyle = 'snap';
+  edit.shakes = shakes;
+  edit.flashes = plan.flashes.map((f) => ({ t: tl(f.at), dur: f.frames / 30, color: f.color, word: f.word })).filter((f) => f.t != null && f.t < T);
+  // full-screen facecam, face in the top third (when a face was tracked); no gameplay stack, no title bar
+  if (edit.reframe.layout !== 'fit') { edit.reframe.layout = 'single'; if (clip.camera?.length) edit.reframe.faceY = 0.36; }
+  edit.overlays = edit.overlays.filter((o) => o.type !== 'hook' && o.type !== 'headline' && o.type !== 'ring');
+  for (const sp of plan.splits) { const t0 = tl(sp.start), t1 = tl(sp.end); if (t0 != null && t1 != null && t1 - t0 >= 0.8) edit.overlays.push({ id: uid(), type: 'ref', text: sp.reference, source: sp.source || '', t0, t1 }); }
+  // captions: 1-2 words, chest height, shouted words get "!", words of a split without a picture are shown bigger
+  edit.captions.preset = 'rant'; edit.captions.style = { ...CAPTION_PRESETS.rant }; edit.captions.pos = 0.5;
+  // never more than 2 words on screen: longer groups are split in timed pairs
+  edit.captions.items = captionItems(tr, edit, edit.captions.style, D).flatMap((it) => {
+    if (it.tag || it.words.length <= 2) return [it];
+    const out = []; for (let i = 0; i < it.words.length; i += 2) { const ws = it.words.slice(i, i + 2); out.push({ ...it, id: uid(), words: ws, s0: ws[0].s0, s1: it.words[i + 2] ? it.words[i + 2].s0 - 0.01 : it.s1 }); }
+    return out;
+  });
+  const shout = shoutedWords(tr?.words, D, FR, plan.clip.start, plan.clip.end, plan.captionsShout || []);
+  for (const it of edit.captions.items) for (const w of it.words) {
+    if (it.tag) continue;
+    w.w = w.w.replace(/[,.;:…]+$/, '');
+    if (shout.has(w.s0) && !/[!?]$/.test(w.w)) w.w += '!';
+    const ref = plan.splits.find((sp) => w.s0 >= sp.start && w.s0 <= sp.end && sp.reference.toLowerCase().split(/\s+/).includes(bare(w.w).toLowerCase()));
+    if (ref) w.big = true;
+  }
+  edit.adjust = { brightness: 104, contrast: Math.round(100 + plan.grade.contrast * 100), saturation: Math.round(100 + plan.grade.saturation * 100), warmth: Math.round(plan.grade.warmth * 100) };
+  edit.look = '';
+  edit.audio = { ...edit.audio, normalize: true, denoise: true, loud: true };
+  edit.music = null; edit.sfx = []; edit.transition = 'cut';
+  const warn = [...plan.warnings];
+  if (edit.reframe.layout === 'fit') warn.push('No face found in this clip — the whole picture is shown instead of a facecam crop.');
+  if (plan.splits.length) warn.push(`No cleared visuals attached for ${plan.splits.map((s) => `"${s.reference}"`).join(', ')} — kept full-screen with a bigger caption. Add your own picture to a split in the editor to show it.`);
+  warn.push('Stream overlays and chat are cropped out by the tight facecam where possible; check the corners before posting.');
+  edit.rant = { ai: !!plan.ai, warnings: warn, postCaption: plan.postCaption || '' };
 }
 
 // The line for a text hook card: the payoff teased from the clip's own words
