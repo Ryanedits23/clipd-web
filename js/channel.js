@@ -325,18 +325,8 @@ function connectView(wrap, { onDone, onCancel, adding = false } = {}) {
   const oneClick = h('div', { class: 'yt-oneclick', hidden: true },
     h('ol', { class: 'so-how' }, h('li', {}, 'Press Connect'), h('li', {}, 'Pick your channel'), h('li', {}, 'Press Allow')),
     h('div', { class: 'row gap-s so-quick-actions' }, gbtn, gcancel), gerr,
-    h('p', { class: 'muted small' }, 'Shows watch time and retention, and lets clipd upload Shorts. clipd never sees your Google password.'),
-    h('p', { class: 'muted small yt-or' }, 'Or just type your @handle for public numbers:'));
-  yt().status().then((st) => { if (st?.hosted) { oneClick.hidden = false; intro.textContent = 'See your channel’s views, watch time and best videos, and upload Shorts straight from clipd.'; } if (adding && st?.clientId && !st?.hosted) quick.hidden = false; }).catch(() => {});
-  wrap.replaceChildren(
-    h('div', { class: 'yt-simple' },
-      h('div', { class: 'yt-hero-ic' }, icon('youtube', 22)),
-      h('h1', {}, adding ? 'Add another channel' : 'Connect your YouTube channel'),
-      intro,
-      quick, oneClick,
-      h('div', { class: 'yt-handle-row' }, handle, showBtn), herr,
-      onCancel ? h('button', { class: 'btn ghost sm', onclick: onCancel }, 'Cancel') : null),
-    h('details', { class: 'yt-adv' },
+    h('p', { class: 'muted small' }, 'Shows watch time and retention, and lets clipd upload Shorts. clipd never sees your Google password.'));
+  const adv = h('details', { class: 'yt-adv' },
       h('summary', {}, 'Want watch time, retention — or to upload Shorts from clipd? ', h('span', { class: 'muted' }, 'Advanced · about 5 minutes')),
       h('p', { class: 'muted small' }, 'Those numbers are private, so Google only shares them after you sign in through your own free Google Cloud access. clipd never sees your password — you sign in on Google’s own page, and access is read-only.'),
       h('div', { class: 'yt-setup' },
@@ -346,8 +336,28 @@ function connectView(wrap, { onDone, onCancel, adding = false } = {}) {
           h('div', { class: 'field' }, h('label', {}, 'Client ID'), id),
           h('div', { class: 'field' }, h('label', {}, 'Client secret'), secret),
           h('p', { class: 'muted small' }, 'Stored encrypted on this computer. Your browser opens to sign in with Google; come back here when it says connected.'),
-          err, h('div', { class: 'row gap-s' }, go, cancel)))));
-  setTimeout(() => handle.focus(), 50);
+          err, h('div', { class: 'row gap-s' }, go, cancel))));
+  const handleRow = h('div', { class: 'yt-handle-row' }, handle, showBtn);
+  const more = h('details', { class: 'yt-more', hidden: true }, h('summary', {}, 'No Google sign-in? Track by @handle instead'));
+  // with the hosted sign-in, Connect is the only thing on screen; @handle tracking folds away
+  yt().status().then((st) => {
+    if (st?.hosted) {
+      oneClick.hidden = false; more.hidden = false; adv.hidden = true;
+      intro.textContent = 'See your channel’s views, watch time and best videos, and upload Shorts straight from clipd.';
+      more.append(h('p', { class: 'muted small' }, 'Public numbers only — no watch time or uploads.'), handleRow, herr);
+      gbtn.focus();
+    } else if (adding && st?.clientId) quick.hidden = false;
+  }).catch(() => {});
+  wrap.replaceChildren(
+    h('div', { class: 'yt-simple' },
+      h('div', { class: 'yt-hero-ic' }, icon('youtube', 22)),
+      h('h1', {}, adding ? 'Add another channel' : 'Connect your YouTube channel'),
+      intro,
+      quick, oneClick,
+      handleRow, herr, more,
+      onCancel ? h('button', { class: 'btn ghost sm', onclick: onCancel }, 'Cancel') : null),
+    adv);
+  setTimeout(() => { if (more.hidden) handle.focus(); }, 50);
 }
 
 function statsView(d, { refresh, disconnect, oauth, acctId }) {

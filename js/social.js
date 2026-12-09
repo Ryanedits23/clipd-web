@@ -67,6 +67,7 @@ export async function socialPage(wrap, platform, { tabs }) {
 
 // One-click sign-in through clipd's sign-in service; the manual developer-app setup stays as a fallback
 function connectView(wrap, platform, st, opts) {
+  if (platform === 'instagram' && !opts.signin) return igHandleView(wrap, st, opts);
   if (!st.hosted?.[platform] || opts.manual) return manualView(wrap, platform, st, opts);
   const { tabs, onDone, onCancel, adding = false } = opts;
   const tt = platform === 'tiktok', label = PLATFORM_LABEL[platform];
@@ -93,6 +94,33 @@ function connectView(wrap, platform, st, opts) {
       err, h('div', { class: 'row gap-s so-quick-actions' }, go, cancel, onCancel ? h('button', { class: 'btn ghost', onclick: onCancel }, 'Back') : null),
       h('p', { class: 'muted small' }, `clipd never sees your ${label} password. Access is read-only, and you can disconnect at any time.`),
       h('button', { class: 'btn link xs', onclick: () => manualView(wrap, platform, st, opts) }, 'Use my own developer app instead')));
+}
+
+// Instagram by @handle: any public Business or Creator account, no sign-in (Meta's Business Discovery)
+function igHandleView(wrap, st, opts) {
+  const { tabs, onDone, onCancel, adding = false } = opts;
+  const err = h('p', { class: 'yt-err', role: 'alert' });
+  const input = h('input', { placeholder: '@username', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Instagram username', onkeydown: (e) => { if (e.key === 'Enter') go.click(); } });
+  const go = h('button', { class: 'btn primary', onclick: async () => {
+    err.textContent = '';
+    if (!input.value.trim()) { err.textContent = 'Type an Instagram username first.'; return input.focus(); }
+    go.classList.add('loading'); go.textContent = 'Finding account…';
+    const r = await soc().trackInstagram(input.value);
+    go.classList.remove('loading'); go.textContent = 'Track account';
+    if (r.ok) { await put('kv', cacheKey('instagram', r.id), r.data); await put('kv', activeKey('instagram'), r.id); toast(`Tracking @${r.name}`, 'ok'); onDone(); }
+    else { err.textContent = r.error; input.focus(); }
+  } }, 'Track account');
+  wrap.replaceChildren(tabs,
+    h('div', { class: 'yt-simple' },
+      h('div', { class: 'yt-hero-ic' }, icon('instagram', 22)),
+      h('h1', {}, adding ? 'Track another Instagram account' : 'Track an Instagram account'),
+      h('p', { class: 'muted' }, 'Type the @username. clipd shows its followers, posts, likes and comments. No password or sign-in needed.'),
+      h('div', { class: 'yt-handle-row' }, input, go), err,
+      h('p', { class: 'muted small' }, 'Works for Business and Creator accounts. Personal accounts are private, so Instagram doesn’t share them.'),
+      h('div', { class: 'row gap-s' },
+        onCancel ? h('button', { class: 'btn ghost sm', onclick: onCancel }, 'Cancel') : null,
+        h('button', { class: 'btn link xs', onclick: () => connectView(wrap, 'instagram', st, { ...opts, signin: true }) }, 'Sign in instead for views per post'))));
+  setTimeout(() => input.focus(), 50);
 }
 
 function manualView(wrap, platform, st, { tabs, onDone, onCancel, adding = false }) {

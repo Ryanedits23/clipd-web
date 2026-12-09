@@ -1166,3 +1166,4 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .btn.link:hover { color: var(--text); }
 .yt-oneclick { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
 .yt-or { margin-top: 8px; }
+.yt-err:empty { display: none; }
