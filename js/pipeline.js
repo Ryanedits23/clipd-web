@@ -282,6 +282,12 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
     for (const c of clips) if (c.rantPlan?.postCaption && c.seo && !c.seo.customDesc) c.seo.description = c.rantPlan.postCaption;
     // hook versions share the original's title and hashtags so the test compares only the opening
     for (const v of clips) if (v.hookOf) { const o = clips.find((c) => c.id === v.hookOf); if (o?.seo) v.seo = structuredClone(o.seo); }
+    // the caption writer's on-screen hook goes in the title bar, shown for the whole clip
+    for (const c of clips) {
+      const hk = c.seo?.hook?.options; if (!hk?.length || c.hookVariant === 'text') continue;
+      const text = hk[(c.hookIdx || 0) % hk.length];
+      for (const e of [c.edit, ...(c.versions || []).map((v) => v.edit)]) { const o = e?.overlays?.find((x) => x.type === 'hook' && x.kind === 'title'); if (o) Object.assign(o, { text, t1: 1e6 }); }
+    }
   }
   done('edit', `${clips.length} edits${su.seo !== false ? ' · titles & hashtags written' : ''}`);
   const withMusic = clips.filter((c) => c.edit.music).length;

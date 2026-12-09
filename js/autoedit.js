@@ -181,6 +181,9 @@ export function financeHook(clip, tr, k = 0) {
 }
 
 export function payoffHook(clip, tr, k = clip.hookIdx || 0) {
+  // the hook-caption writer's on-screen hooks: version 1 uses the best, versions 2 and 3 the other angles
+  const sh = clip.seo?.hook?.options;
+  if (sh?.length) return sh[k % sh.length];
   // the viral finder's title-bar options: version 1 uses the best, versions 2 and 3 the others
   const vt = clip.llm?.viral?.titles;
   if (vt?.length) return vt[k % vt.length];
@@ -504,7 +507,7 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   }
   // Hook test "text hook": a big question card over the first seconds
   if (clip.hookVariant === 'text') edit.overlays.push({ id: uid(), type: 'hook', text: clip.hookText || hookLine(clip, tr), t0: 0, t1: 2.6 });
-  else if (!edit.overlays.some((o) => o.type === 'headline') && fmt !== 'ranking') edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: clip.llm?.viral?.titles?.length ? 1e6 : 3.2, kind: 'title' });
+  else if (!edit.overlays.some((o) => o.type === 'headline') && fmt !== 'ranking') edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: clip.llm?.viral?.titles?.length || clip.seo?.hook?.options?.length ? 1e6 : 3.2, kind: 'title' });
   edit.progress = !F.simple && su.progress !== false;
   edit.sfx = su.sfx === false || F.simple ? [] : autoSfx(edit, { style, force: su.sfx === true });
   if (rant) applyRant(edit, clip, plan, { tr, D });

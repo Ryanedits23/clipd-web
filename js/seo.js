@@ -30,6 +30,10 @@ const TYPE_HOOK = {
   emotional: 'emotional moment', reaction: 'the reaction', action: 'best moment', compilation: 'best moments ranked',
 };
 
+const CAPTION_ASK = {
+  funny: 'send this to the friend who would do this 😭', reaction: 'how would you react? 😳', hottake: 'agree or disagree?', insight: 'save this for later',
+  story: 'would you have done the same?', emotional: 'send this to someone who needs it', hype: 'how is this even possible? 😱', action: 'how is this even possible? 😱', compilation: 'which one was the best?',
+};
 const clean = (w) => w.toLowerCase().replace(/[’']/g, "'").replace(/^[^\w$#]+|[^\w%]+$/g, '');
 const titleCase = (s) => s.replace(/(?<![\w’'])([a-z])/g, (m) => m.toUpperCase()).replace(/\b(A|An|And|Or|The|Of|To|In|On|At|For|With|Vs)\b(?!$)/g, (m, x, i) => (i ? m.toLowerCase() : m));
 const tagify = (s) => '#' + s.toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -131,59 +135,185 @@ export function localSeo(clip, { project, tr }) {
   if (project?.source?.author) add(project.source.author, 'channel name');
   (TYPE_TAGS[type] || TYPE_TAGS.funny).forEach((t) => add(t, `${type === 'compilation' ? 'ranking' : type} clip`));
   ['shorts', 'viral', 'fyp'].forEach((t) => add(t, 'short-form format tag'));
-  const desc = [Q && `“${Q}”`, vt.length > 4 && `From “${fit(vt, 60)}”${project?.source?.author ? ` by ${project.source.author}` : ''}.`].filter(Boolean).join(' — ');
+  // caption: a comment-inviting first line for the kind of clip, then a short bit of context
+  const ask = clip.genre === 'finance' ? 'save this for later 💰' : CAPTION_ASK[type] || 'thoughts? 👀';
+  const ctx = Q ? `“${fit(Q, 90)}”` : vt.length > 4 ? `from “${fit(vt, 70)}”${project?.source?.author ? ` · ${project.source.author}` : ''}` : '';
+  const desc = [ask, ctx].filter(Boolean).join('\n');
   return { title: titles[0] || clip.title, alts: titles.slice(1, 4), description: desc, tags: tags.slice(0, 14), source: 'local' };
 }
 
-// Claude: one request for all clips of a video.
+// The hook-caption writer's brief (system prompt): an on-screen hook, a post caption, a YouTube title
+// and hashtags for each clip, true to what happens in it, with the campaign's required text kept exactly.
+export const HOOK_SYSTEM = `# SYSTEM PROMPT: VIRAL HOOK CAPTION WRITER
+
+You write viral hook captions for short-form clips (TikTok, Instagram Reels, YouTube Shorts). For every clip the app gives you (transcript, timestamps, content type, people in it, campaign rules, platform), write:
+1. ON-SCREEN HOOK: the text shown at the top of the video for the whole clip
+2. POST CAPTION: the text under the post
+Never ask questions. If info is missing, write the best caption you can from what's available and note it in "warnings".
+
+## 1. Find the hook angle first
+Before writing, identify the clip's strongest angle (pick one):
+- CONTRAST: "Everyone does X, they did Y"
+- HOT TAKE: a bold opinion said in the clip
+- WARNING: "you're not safe", "stop doing this"
+- REVEAL: a price, a number, a surprise, a first look
+- REACTION: someone's shock, laugh or anger
+- CONFLICT: a callout or an awkward moment
+- STORY: something happened with a twist
+- VALUE: a tip, a number, a secret ("nobody tells you this")
+- CURIOSITY: a question the viewer needs answered
+The hook must be TRUE to what happens in the clip. Never promise something the clip doesn't deliver.
+
+## 2. On-screen hook rules
+- 3-7 words, ALL CAPS, max 1 emoji at the end (💀 😭 😳 🔥 🐐 💰 👀)
+- Say what it MEANS, not what happens: an opinion, warning, verdict or tease
+- Use names only if the person is named in the clip or its title
+- No hashtags or links in the on-screen hook
+
+Formulas (adapt, don't copy word for word):
+- "[NAME] HAS REAL TASTE 💀"
+- "HE WASN'T READY FOR THIS 😭"
+- "NOBODY TALKS ABOUT THIS 💰"
+- "STREAMERS AREN'T SAFE ANYMORE 😳"
+- "THIS IS WHY YOU'RE BROKE"
+- "SHE SAID IT TO HIS FACE 😳"
+- "WAIT FOR [NAME]'S REACTION 👀" (only if the reaction is clearly worth it)
+- "HE'S DIFFERENT 🐐"
+- "THE WAY HE SAID THIS 💀"
+
+Bad (descriptive): "Kai talks about copyright" / "Funny stream moment" / "Marlon buys a BMW"
+
+## 3. Post caption rules
+- Line 1 (the hook line, under 80 characters): a question, bold claim or open loop that makes people comment. Examples: "Real taste or nah? 👀" / "Is he right about this?" / "Tag someone who needs to hear this"
+- Line 2 (optional, under 100 characters): a short bit of context only if the clip needs it
+- Line 3: the campaign's required text, @mentions, links and tags, exactly as given
+- Disclosure: add #ad or the platform's paid-partnership label if the campaign or platform requires it
+- Hashtags: 3-5 maximum. 1-2 broad (e.g. #fyp only if allowed), 2-3 specific (creator name, topic, niche). Campaign-required hashtags count first.
+- No spam phrases ("follow for more", "link in bio") unless the campaign requires them
+
+## 4. Content-type style
+- FUNNY: playful, an inside joke, 😭/💀. Caption invites a tag: "send this to the friend who..."
+- DRAMA: neutral but spicy, never take sides unfairly. Caption asks "who's right?"
+- PODCAST / HOT TAKE: quote or paraphrase the take as the hook. Caption: "agree or disagree?"
+- FINANCE: specific number or result, calm tone, no hype emojis except 💰. Caption invites a save: "save this for later". Never promise guaranteed returns.
+- MOTIVATION: identity hook ("if you're stuck, watch this"). Caption invites a save or share.
+- GAMING: skill or disbelief ("1 in a million 😱"). Caption: "how did he do that?"
+- LUXURY: verdict or price contrast. Caption: "worth it or nah?"
+- SPORTS: "he's different 🐐" or debate. Caption: "who's better?"
+- EDUCATION: curiosity question. Caption: "did you know this?"
+
+## 5. Platform tweaks
+- TikTok: casual, lowercase allowed in the post caption, short.
+- Instagram Reels: slightly more polished. A question in line 1 works best.
+- YouTube Shorts: also write a TITLE (under 60 characters) that works as the hook plus the creator name if known. The post caption can be shorter.
+
+## 6. A/B options
+Give 3 on-screen hook options, each using a DIFFERENT angle (e.g. contrast / hot take / curiosity), and pick the best. Give 2 post-caption options.
+
+## 7. Rules
+- Campaign rules always win (required text, tags, links, banned words).
+- No misleading or false claims, fake quotes, or words put in someone's mouth.
+- No hate, slurs, harassment or sexual content. Nothing about minors that could harm them.
+- Don't name people who aren't identified in the clip or its title.
+
+## 8. Output (JSON)
+{
+  "warnings": [],
+  "angle": "",
+  "onscreen_hook_options": ["", "", ""],
+  "best_onscreen_hook": "",
+  "post_caption_options": ["", ""],
+  "best_post_caption": "",
+  "youtube_title": "",
+  "hashtags": [],
+  "required_campaign_text_included": true
+}`;
+
+const PLAT_NAME = { tiktok: 'TikTok', reels: 'Instagram Reels', shorts: 'YouTube Shorts', youtube: 'YouTube Shorts' };
+const TYPE_NAME = { funny: 'FUNNY', hype: 'GAMING / hype', hottake: 'PODCAST / HOT TAKE', insight: 'EDUCATION / MOTIVATION', story: 'STORY', emotional: 'MOTIVATION / emotional', reaction: 'FUNNY / reaction', action: 'GAMING / SPORTS highlight', compilation: 'compilation' };
+const ts = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+// The campaign the user has picked in Earn (if any): its name, required text and banned items.
+async function activeCampaign() {
+  try { const { earnData, requiredBits } = await import('./campaigns.js'); const d = await earnData(); const c = d.campaigns.find((x) => x.chosen); return c ? { c, need: requiredBits(c.f) } : null; } catch { return null; }
+}
+
+// Claude: one request for all clips of a video, written by the hook-caption writer.
 export async function claudeSeo(clips, { project, tr, settings }) {
-  const items = clips.map((c, i) => `#${i} [${c.type}] ${(tr?.segments || []).filter((s) => s.t1 > c.start && s.t0 < c.end).map((s) => s.text).join(' ').slice(0, 1500)}`).join('\n\n');
-  const prompt = `You write titles and hashtags for short vertical clips (TikTok, Reels, YouTube Shorts) cut from the video "${project.title}"${project.source?.author ? ` by ${project.source.author}` : ''}.
-For each clip below, write:
-- "title": the best search-optimised title — main keyword (who/what) in the first 30 characters, 35–60 characters, a hook that makes people want to watch, honest (no claims the clip doesn't support), no ALL CAPS, at most one emoji.
-- "alts": 3 alternative titles in different styles (quote, question, statement).
-- "description": one or two sentences with the main keywords, for the caption box.
-- "tags": 12 hashtags ranked by relevance to THIS clip: specific (people, topics, things named) first, then niche, then broad. Lowercase, no spaces. Do not claim anything is trending.
-Clips:
+  const plat = PLAT_NAME[project.setup?.platform] || 'TikTok';
+  const camp = await activeCampaign();
+  const items = clips.map((c, i) => {
+    const lines = (tr?.segments || []).filter((s) => s.t1 > c.start && s.t0 < c.end).map((s) => `[${ts(Math.max(0, s.t0 - c.start))}]${s.speaker != null ? ` S${s.speaker + 1}:` : ''} ${s.text}`).join('\n').slice(0, 2000);
+    const people = c.people?.length ? `${c.people.length} on camera` : 'unknown';
+    return `### Clip ${i}\nContent type: ${TYPE_NAME[c.type] || c.type || 'unknown'}${c.genre === 'finance' ? ' (FINANCE)' : ''}\nLength: ${Math.round(c.end - c.start)}s · People: ${people}\nWhat the app saw: ${c.title || ''}${c.category ? ` (${c.category})` : ''}\nTranscript:\n${lines || '(no transcript)'}`;
+  }).join('\n\n');
+  const user = `Platform: ${plat}
+Source video title: "${project.title}"${project.source?.author ? `\nCreator / channel: ${project.source.author}` : ''}
+Campaign: ${camp ? `"${camp.c.f.name}"\nRequired text (include exactly, in line 3 of every caption): ${camp.need.join(' ')}${camp.c.f.banned?.length ? `\nBanned: ${camp.c.f.banned.slice(0, 6).join(' / ')}` : ''}${camp.c.raw ? `\nCampaign rules text:\n"""${camp.c.raw.slice(0, 3000)}"""` : ''}` : 'none (no campaign rules; no required text)'}
+
 ${items}
-Return ONLY JSON: {"clips":[{"i":0,"title":"","alts":["","",""],"description":"","tags":["#..."]}]}`;
+
+Write the output for EVERY clip. Return ONLY JSON: {"clips":[{"i":0, ...the fields from section 8}]}`;
   const r = await netFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': settings.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: settings.claudeModel || 'claude-opus-5-5', max_tokens: 4000, messages: [{ role: 'user', content: prompt }] }),
+    body: JSON.stringify({ model: settings.claudeModel || 'claude-opus-5-5', max_tokens: 1200 + 700 * clips.length, system: HOOK_SYSTEM, messages: [{ role: 'user', content: user }] }),
   });
   if (!r.ok) throw new Error(`Claude request failed (${r.status})`);
   const j = await r.json();
   const m = (j.content?.map((c) => c.text || '').join('') || '').match(/\{[\s\S]*\}/);
-  if (!m) throw new Error('No titles returned');
-  return JSON.parse(m[0]).clips || [];
+  if (!m) throw new Error('No captions returned');
+  const out = JSON.parse(m[0]).clips || [];
+  // whatever the model wrote, every caption carries the campaign's required text
+  if (camp) for (const o of out) for (const k of ['best_post_caption']) if (o[k]) { const miss = camp.need.filter((b) => !o[k].toLowerCase().includes(b.toLowerCase())); if (miss.length) { o[k] = `${o[k].trimEnd()}\n${miss.join(' ')}`; o.required_campaign_text_included = false; } }
+  if (camp) for (const o of out) o.post_caption_options = (o.post_caption_options || []).map((t) => { const miss = camp.need.filter((b) => !t.toLowerCase().includes(b.toLowerCase())); return miss.length ? `${t.trimEnd()}\n${miss.join(' ')}` : t; });
+  return out;
 }
+
+// On-screen hook text: caps, no hashtags or links, at most one emoji at the end, 7 words
+export const cleanHook = (t) => {
+  let s = String(t || '').replace(/https?:\/\/\S+|#\S+/g, '').replace(/\s+/g, ' ').trim();
+  const em = s.match(/\p{Extended_Pictographic}/gu) || [];
+  s = s.replace(/[\p{Extended_Pictographic}️‍]/gu, '').trim().split(' ').slice(0, 9).join(' ').toUpperCase();
+  return s ? (em.length ? `${s} ${em.at(-1)}` : s) : '';
+};
 
 // Fills clip.seo for every clip (Claude when a key is set, on-device otherwise). Keeps the user's picks.
 export async function seoForClips(clips, { project, tr, settings }, onLog) {
   for (const c of clips) {
     const prev = c.seo;
     c.seo = localSeo(c, { project, tr });
-    if (prev?.picked?.length) c.seo.picked = prev.picked;
+    if (prev?.picked?.length) { c.seo.picked = prev.picked; c.seo.userPicked = true; }
     if (prev?.custom) { c.seo.title = prev.title; c.seo.custom = true; }
   }
   if (settings?.claudeKey && tr) {
     try {
       const out = await claudeSeo(clips, { project, tr, settings });
       for (const o of out) {
-        const c = clips[o.i]; if (!c || !o.title) continue;
-        const tags = (o.tags || []).map((t) => tagify(t)).filter((t) => t.length > 2).map((tag) => ({ tag, why: 'chosen by Claude for this clip' }));
-        Object.assign(c.seo, { title: c.seo.custom ? c.seo.title : fit(o.title, 70), alts: (o.alts || []).slice(0, 3), description: o.description || c.seo.description, tags: [...tags, ...c.seo.tags.filter((x) => !tags.some((y) => y.tag === x.tag))].slice(0, 16), source: 'claude' });
+        const c = clips[o.i]; if (!c) continue;
+        const best = cleanHook(o.best_onscreen_hook), opts = [best, ...(o.onscreen_hook_options || []).map(cleanHook)].filter((x, k, a) => x && a.indexOf(x) === k).slice(0, 3);
+        const caption = String(o.best_post_caption || '').trim();
+        if (!best && !caption) continue;
+        const tags = (o.hashtags || []).map((t) => tagify(t)).filter((t) => t.length > 2).map((tag) => ({ tag, why: 'chosen by the caption writer for this clip' }));
+        const title = o.youtube_title ? fit(String(o.youtube_title).trim(), 70) : c.seo.title;
+        Object.assign(c.seo, {
+          title: c.seo.custom ? c.seo.title : title, alts: [...new Set([c.seo.title, ...c.seo.alts].filter((t) => t && t !== title))].slice(0, 3),
+          description: c.seo.customDesc ? c.seo.description : caption || c.seo.description, captionAlts: (o.post_caption_options || []).filter(Boolean).slice(0, 2),
+          tags: [...tags, ...c.seo.tags.filter((x) => !tags.some((y) => y.tag === x.tag))].slice(0, 16), source: 'claude',
+          hook: opts.length ? { best: opts[0], options: opts, angle: String(o.angle || '').slice(0, 30) } : null,
+        });
+        if (tags.length && !c.seo.userPicked) c.seo.picked = tags.slice(0, 5).map((t) => t.tag);
+        for (const w of (o.warnings || []).slice(0, 2)) onLog?.(`Captions · clip ${o.i + 1}: ${String(w).slice(0, 140)}`);
       }
     } catch (e) { onLog?.(`Titles: ${e.message} — using on-device titles`); }
   }
   // the viral finder already wrote a comment-inviting post caption for this clip: use it as the description
-  for (const c of clips) if (c.llm?.viral?.postCaption && !c.seo.customDesc) c.seo.description = c.llm.viral.postCaption;
+  for (const c of clips) if (c.llm?.viral?.postCaption && !c.seo.customDesc && !c.seo.hook) c.seo.description = c.llm.viral.postCaption;
   for (const c of clips) if (!c.seo.picked?.length) c.seo.picked = c.seo.tags.slice(0, 3).map((t) => t.tag);
 }
 
 export const seoTitle = (c) => c.seo?.title || c.title;
-export const seoText = (c) => [seoTitle(c), c.seo?.description, (c.seo?.picked || []).join(' ')].filter(Boolean).join('\n\n');
+export const seoText = (c) => { const d = c.seo?.description || '', low = d.toLowerCase(); return [seoTitle(c), d, (c.seo?.picked || []).filter((t) => !low.includes(String(t).toLowerCase())).join(' ')].filter(Boolean).join('\n\n'); };
 
 // Every clip gets its own title, so exports never share a file name or a post title.
 // A clash takes the clip's next unused alternative title; failing that, it is numbered.
