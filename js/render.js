@@ -213,7 +213,8 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
   const tr = opts.trans, e = tr ? ease(clamp(tr.p, 0, 1)) : 1;
   let z = zoomAt(edit, t);
   const x = trackX(edit, src), y = trackY(edit, src);
-  const layout = edit.reframe.layout;
+  // podcast: both people stacked for the opening only, then full screen on whoever talks
+  const layout = edit.reframe.splitUntil != null && t >= edit.reframe.splitUntil ? 'single' : edit.reframe.layout;
   // keep the tracked person/subject centred (auto framing only)
   const centre = edit.reframe.mode === 'auto' && !!edit.reframe.track?.length;
   // incoming shot of a transition
@@ -526,27 +527,32 @@ function linesPath(g, ws, top, lh, r) {
 }
 // Gaming hook (measured from the reference at 1080 wide): one white box with a 2 px black border and 19 px corners,
 // Montserrat ExtraBold 59 px uppercase, tight letters, 62 px line pitch, 28 px side and 33 px top/bottom padding (to the caps)
-function seamCard(text, cw) {
-  const sc = cw / 1080, size = 59 * sc, ls = -0.04 * size, pitch = 62 * sc, cap = 41 * sc, padX = 28 * sc, padY = 33 * sc, bd = 2 * sc, m = 4 * sc;
-  const font = `800 ${size}px ${fontStack('Montserrat')}`;
+// box specs measured from the references: gaming (bordered, on the seam) and podcast (plain white, opening split)
+const CARDS = {
+  seam: { wt: 800, size: 59, ls: -0.04, pitch: 62, cap: 41, padX: 28, padY: 33, bd: 2, r: 19, maxW: 600 },
+  pod: { wt: 900, size: 68, ls: -0.022, pitch: 69, cap: 49, padX: 16, padY: 32, bd: 0, r: 8, maxW: 830 },
+};
+function seamCard(text, cw, kind = 'seam') {
+  const C = CARDS[kind], sc = cw / 1080, size = C.size * sc, ls = C.ls * size, pitch = C.pitch * sc, cap = C.cap * sc, padX = C.padX * sc, padY = C.padY * sc, bd = C.bd * sc, m = 4 * sc;
+  const font = `${C.wt} ${size}px ${fontStack('Montserrat')}`;
   const g0 = document.createElement('canvas').getContext('2d'); g0.font = font; g0.letterSpacing = `${ls}px`;
   const ink = (l) => { const k = g0.measureText(l); return k.actualBoundingBoxLeft + k.actualBoundingBoxRight; };
-  const maxW = 600 * sc, lines = [''];
+  const maxW = C.maxW * sc, lines = [''];
   for (const w of text.split(' ')) { const x = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w; if (ink(x) > maxW && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = x; }
   const bw = Math.max(...lines.map(ink)) + padX * 2, bh = padY * 2 + cap + pitch * (lines.length - 1);
   const c = document.createElement('canvas'); c.width = Math.ceil(bw + m * 2); c.height = Math.ceil(bh + m * 2);
   const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2);
-  g.beginPath(); g.roundRect(-bw / 2 - bd, -bh / 2 - bd, bw + bd * 2, bh + bd * 2, 19 * sc + bd); g.fillStyle = '#000000'; g.fill();
-  g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 19 * sc); g.fillStyle = '#FFFFFF'; g.fill();
+  if (bd) { g.beginPath(); g.roundRect(-bw / 2 - bd, -bh / 2 - bd, bw + bd * 2, bh + bd * 2, C.r * sc + bd); g.fillStyle = '#000000'; g.fill(); }
+  g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, C.r * sc); g.fillStyle = '#FFFFFF'; g.fill();
   g.fillStyle = '#000000'; g.font = font; g.letterSpacing = `${ls}px`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   lines.forEach((l, i) => { const k = g.measureText(l), off = (k.actualBoundingBoxLeft - k.actualBoundingBoxRight) / 2; g.fillText(l, off, -bh / 2 + padY + cap + pitch * i); });
   c.bh = bh;
   return c;
 }
 function hookCard(text, cw, seam) {
-  const key = `${cw}|${seam ? 1 : 0}|${text}`;
+  const key = `${cw}|${seam || 0}|${text}`;
   let c = hookCache.get(key); if (c) return c;
-  if (seam) { c = seamCard(text.toUpperCase(), cw); if (hookCache.size > 40) hookCache.clear(); hookCache.set(key, c); return c; }
+  if (seam) { c = seamCard(text.toUpperCase(), cw, seam === 'pod' ? 'pod' : 'seam'); if (hookCache.size > 40) hookCache.clear(); hookCache.set(key, c); return c; }
   // measured from the reference: Montserrat Black, box 1.12 em per line, 0.33 em side padding,
   // 0.2 em corners, text sitting low (baseline 0.94 em down), lines flush with concave joins, no shadow
   const sc = cw / 1080, size = (seam ? 60 : 84) * sc, padX = size * 0.33, maxW = cw * (seam ? 0.82 : 0.9), m = 8 * sc;
@@ -569,9 +575,10 @@ function hookCard(text, cw, seam) {
 }
 function drawHook(ctx, o, t, cw, ch) {
   if (!o.text) return;
-  const seam = o.kind === 'seam', card = hookCard(o.text, cw, seam);
+  const pod = o.kind === 'pod', seam = o.kind === 'seam' || pod, card = hookCard(o.text, cw, pod ? 'pod' : seam);
   // on screen from the very first frame (the frame people decide on), with a small pop
-  const pin = clamp((t - o.t0) / 0.22, 0, 1), out = clamp((o.t1 - t) / 0.2, 0, 1), k = 0.82 + 0.18 * backOut(pin);
+  // (podcast: static, gone on the cut out of the opening split, as in the reference)
+  const pin = pod ? 1 : clamp((t - o.t0) / 0.22, 0, 1), out = pod ? 1 : clamp((o.t1 - t) / 0.2, 0, 1), k = 0.82 + 0.18 * backOut(pin);
   // seam: centred on the line between facecam and gameplay (gaming format)
   const cx = cw / 2, cy = seam ? ch * (o.y ?? 0.38) : ch * (o.kind === 'title' ? 0.13 : 0.2) + card.bh / 2;
   ctx.save(); ctx.globalAlpha = out; ctx.translate(cx, cy); ctx.scale(k, k); if (o.kind !== 'title' && !seam) ctx.rotate(-0.02);
@@ -676,6 +683,7 @@ export function drawCaptions(ctx, edit, src, cw, ch) {
       const wi = ii * 3 + item.words.indexOf(item.words.find((x) => x.s0 === w.s0) || w);
       if (s.keywords && !item.tag) col = kwColor(w, wi) || sColor;
       if (s.money && !item.tag && !hot && MONEY_V.test(bareW(w.w))) col = '#3CFF6B';
+      if (s.emChunk && !item.tag && !spk) col = item.words.some((x) => x.em) ? sHi : sColor; // podcast: the whole line in gold
       if (s.rotate && !item.tag && !spk) col = s.rotate[Math.abs(wi) % s.rotate.length];
       // the opening line in the highlight colour (split reaction)
       if (s.introT && !spk && item.s0 - (edit.segments?.find((g) => !g.teaser)?.src0 ?? item.s0) < s.introT) col = sHi;

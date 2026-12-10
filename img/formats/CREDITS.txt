@@ -1,1 +1,1 @@
-Format previews on Home use frames from a clip of the streamer Lacy (supplied by the app owner).
+Format previews on Home use frames from clips supplied by the app owner: the streamer Lacy (most tiles) and a podcast host and guest (Podcast tile).

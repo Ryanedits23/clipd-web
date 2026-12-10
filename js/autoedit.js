@@ -59,6 +59,7 @@ export const CAPTION_PRESETS = {
   gameWord: { label: 'Gaming word', font: 'Montserrat', size: 50, weight: 800, color: '#FFFFFF', highlight: '#FFFFFF', outline: 0, shadow: 24, shadowCol: 'rgba(0,0,0,.95)', shadowY: 0, shadowPasses: 5, bg: 'none', anim: 'spring', mode: 'word', upper: false, hotColor: false, tags: false, rotate: ['#37FF00', '#00F5E6', '#FFFFFF', '#FFFF00'], offX: 0.0093, free: true },
   // Split reaction (measured from the reference): Bebas Neue 140 px caps, 1-2 words on the seam, white with a solid
   // 14 px black outline, opening line and key words in cyan, quick pop 80% -> 104% -> 100% in 0.1 s
+  podWord: { label: 'Podcast clean', font: 'Inter', size: 69, weight: 700, color: '#FFFFFF', highlight: '#F9BA3A', outline: 0, shadow: 10, shadowCol: 'rgba(0,0,0,.45)', bg: 'none', anim: 'none', mode: 'chunk', maxWords: 4, upper: false, hotColor: false, emChunk: true, free: true },
   seamWord: { label: 'Seam caps', font: 'Bebas Neue', size: 137, weight: 400, color: '#FFFFFF', highlight: '#00FFF7', outline: 28, shadow: 6, shadowCol: 'rgba(0,0,0,1)', shadowY: 3, bg: 'none', anim: 'spring', popFrom: 0.8, springPeak: 1.04, springT: [0.066, 0.1], mode: 'chunk', maxWords: 2, upper: true, hotColor: false, ls: 0.03, introT: 1.6, free: true },
   names: { label: 'Name tags', font: 'Montserrat', size: 44, weight: 700, color: '#FFFFFF', highlight: '#FFFFFF', outline: 6, shadow: 6, bg: 'none', anim: 'fade', mode: 'line', upper: false, hotColor: false, nameTag: true, labelColor: '#FFE500' },
 };
@@ -79,6 +80,7 @@ export const FORMATS = {
   rant: { label: 'Streamer rant', desc: 'Full-screen facecam, hard punch zooms every 1–2 s, 1–2 word captions at chest height, colour flashes on key words', caption: 'rant', style: 'rant' },
   gaming: { label: 'Gaming', desc: 'Facecam on top, gameplay below, hook box on the seam, one-word yellow captions low on the gameplay', caption: 'gameWord', style: 'natural', layout: 'gaming' },
   react: { label: 'Split reaction', desc: 'Facecam top half, gameplay bottom half, 1–2 word captions on the seam, cyan opening line, white and red flashes', caption: 'seamWord', style: 'natural', layout: 'gaming', camH: 0.5, faceW: 0.22, capPos: 0.5073, noHook: true, flashes: true },
+  podcast: { label: 'Podcast', desc: 'Both people stacked with a hook box for the opening, then full screen on whoever talks, clean captions with key lines in gold', caption: 'podWord', style: 'natural', layout: 'podcast' },
   headline: { label: 'Story headline', desc: 'Square video on black, headline on top, one-word colour captions, ring on the speaker', caption: 'storyWord', style: 'viral', look: 'warm', layout: 'band' },
 };
 
@@ -531,12 +533,24 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
       if (!n && tp != null) edit.overlays.push({ id: uid(), type: 'ring', t0: tp, t1: tp + 1.2 });
     }
   }
+  // podcast (measured): both people stacked for the first 3.9 s with a white hook box just above the seam,
+  // then full screen on whoever talks; no zooms, no progress bar
+  const podcast = F.layout === 'podcast' && aspect === '9:16' && !split;
+  let podOpen = 0;
+  if (podcast) {
+    const T = timelineDur(edit);
+    podOpen = Math.min(3.9, Math.max(2, T * 0.25));
+    if (people.length === 2 && edit.reframe.layout !== 'fit') Object.assign(edit.reframe, { layout: 'split', splitA: people[0].x, splitB: people[1].x, splitY: (people[0].y + people[1].y) / 2, splitUntil: podOpen });
+    edit.zooms = [];
+    edit.captions.pos = 0.6657;
+  }
   // Hook test "text hook": a big question card over the first seconds
   if (clip.hookVariant === 'text') edit.overlays.push({ id: uid(), type: 'hook', text: clip.hookText || hookLine(clip, tr), t0: 0, t1: 2.6 });
+  else if (podcast) edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: podOpen, kind: 'pod', y: 0.4846 });
   else if (gaming && F.noHook) { /* split reaction: no title box */ }
   else if (gaming) edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: 1e6, kind: 'seam', y: seamY });
   else if (!edit.overlays.some((o) => o.type === 'headline') && fmt !== 'ranking') edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: clip.llm?.viral?.titles?.length || clip.seo?.hook?.options?.length ? 1e6 : 3.2, kind: 'title' });
-  edit.progress = !F.simple && !gaming && su.progress !== false;
+  edit.progress = !F.simple && !gaming && !podcast && su.progress !== false;
   edit.sfx = su.sfx === false || F.simple ? [] : autoSfx(edit, { style, force: su.sfx === true });
   if (rant) applyRant(edit, clip, plan, { tr, D });
   return edit;

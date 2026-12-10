@@ -1321,3 +1321,8 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .fa .fa-img.top { bottom: 50%; height: 50%; } .fa .fa-img.bottom { top: 50%; height: 50%; }
 .fa.photo .fa-cap.seamcaps { top: 50%; bottom: auto; transform: translateY(-50%); font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 24px; letter-spacing: .03em; color: #00FFF7; -webkit-text-stroke: 0; text-shadow: none; paint-order: stroke fill; -webkit-text-stroke: 5px #000; }
 .fa-headline.photo .fa-ring { top: 54%; left: 29%; width: 64px; height: 64px; }
+
+/* Podcast tile: host top, guest bottom, plain white hook box just above the seam */
+.fa-podcast .fa-hook.pod { top: 48.5%; transform: translateY(-50%); left: 8%; right: 8%; }
+.fa-podcast .fa-hook.pod > span { display: inline-block; padding: .42em .3em; border-radius: .12em; letter-spacing: -.02em; line-height: 1.02; }
+.fmt-row .fa-podcast .fa-hook.pod { font-size: 12px; left: 4%; right: 4%; }
