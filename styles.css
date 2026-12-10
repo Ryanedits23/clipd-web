@@ -1317,3 +1317,7 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 /* gaming tile, matching the gaming hook: one white box, thin black border, uppercase; caption with a dark halo */
 .fa-gaming .fa-hook.seam > span { display: inline-block; border: 1px solid #000; border-radius: 6px; padding: 5px 7px; text-transform: uppercase; line-height: 1.06; letter-spacing: -0.04em; font-weight: 800; }
 .fa.photo.fa-gaming .fa-cap.low { color: #37FF00; -webkit-text-stroke: 0; text-shadow: 0 0 6px #000, 0 0 10px #000, 0 0 14px rgba(0,0,0,.9); font-weight: 800; bottom: 12%; }
+/* split reaction tile: half and half, caps on the seam (Bebas, cyan, solid black outline) */
+.fa .fa-img.top { bottom: 50%; height: 50%; } .fa .fa-img.bottom { top: 50%; height: 50%; }
+.fa.photo .fa-cap.seamcaps { top: 50%; bottom: auto; transform: translateY(-50%); font-family: "Bebas Neue", sans-serif; font-weight: 400; font-size: 24px; letter-spacing: .03em; color: #00FFF7; -webkit-text-stroke: 0; text-shadow: none; paint-order: stroke fill; -webkit-text-stroke: 5px #000; }
+.fa-headline.photo .fa-ring { top: 54%; left: 29%; width: 64px; height: 64px; }

@@ -135,18 +135,20 @@ function profilesModal() {
 /* ---------------- Home ---------------- */
 // Format tiles on Home: a small, original preview of each edit style (shapes only), so picking a look is one tap
 // five main formats; any other format stays usable if a saved preset or project already uses it
-const FORMAT_TILES = ['simple', 'stream', 'gaming', 'rant', 'headline'];
+const FORMAT_TILES = ['simple', 'react', 'gaming', 'rant', 'headline'];
 const mainFormats = (cur) => Object.entries(FORMATS).filter(([k]) => FORMAT_TILES.includes(k) || k === cur);
 function formatArt(k) {
   const i = (c, t = '') => h('i', { class: c }, t);
   const img = (f, c = 'fa-img') => h('img', { class: c, src: `img/formats/${f}.webp`, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
+  // every preview uses frames of the same streamer, so the formats compare like for like
   const parts = {
-    simple: [img('simple'), i('fa-shade'), i('fa-hook', h('span', {}, 'She didn’t see that coming 😭')), i('fa-cap', 'no way'), i('fa-eq')],
-    stream: [img('stream'), i('fa-shade'), i('fa-hook', h('span', {}, 'He wasn’t ready 💀')), i('fa-cap pop', 'WAIT'), i('fa-tag', '*LAUGHS*')],
-    split: [img('split-a', 'fa-img top'), img('split-b', 'fa-img bottom'), i('fa-seam'), i('fa-cap seam', 'are you serious?')],
-    gaming: [img('stream', 'fa-img cam'), img('gaming', 'fa-img game'), i('fa-cap low', 'team'), i('fa-hook seam', h('span', {}, 'Wait for his reaction 😭'))],
-    rant: [img('rant'), i('fa-shade'), i('fa-flash'), i('fa-cap chest', 'STOP')],
-    headline: [i('fa-head', 'NOBODY TALKS ABOUT THIS 👀'), img('headline', 'fa-img square'), i('fa-ring'), i('fa-cap word', 'THIS')],
+    simple: [img('lacy-simple'), i('fa-shade'), i('fa-hook', h('span', {}, 'He didn’t see that coming 😭')), i('fa-cap', 'no way'), i('fa-eq')],
+    stream: [img('lacy-stream'), i('fa-shade'), i('fa-hook', h('span', {}, 'He wasn’t ready 💀')), i('fa-cap pop', 'WAIT'), i('fa-tag', '*LAUGHS*')],
+    react: [img('lacy-cam1', 'fa-img top'), img('game1', 'fa-img bottom'), i('fa-cap seamcaps', 'CLIX SKIN')],
+    split: [img('lacy-cam1', 'fa-img top'), img('game1', 'fa-img bottom'), i('fa-seam'), i('fa-cap seam', 'are you serious?')],
+    gaming: [img('lacy-cam2', 'fa-img cam'), img('game2', 'fa-img game'), i('fa-cap low', 'team'), i('fa-hook seam', h('span', {}, 'Wait for his reaction 😭'))],
+    rant: [img('lacy-rant'), i('fa-shade'), i('fa-flash'), i('fa-cap chest', 'STOP')],
+    headline: [i('fa-head', 'NOBODY TALKS ABOUT THIS 👀'), img('lacy-head', 'fa-img square'), i('fa-ring'), i('fa-cap word', 'THIS')],
   };
   return h('div', { class: `fa fa-${k} photo`, 'aria-hidden': 'true' }, parts[k] || parts.simple);
 }

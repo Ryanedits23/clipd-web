@@ -57,6 +57,9 @@ export const CAPTION_PRESETS = {
   // measured from the gaming reference: Montserrat ExtraBold 50 px, lowercase, no outline, dense black halo,
   // colours green / yellow / white / cyan in turn, 10 px right of centre, baseline at 87% height, springy pop
   gameWord: { label: 'Gaming word', font: 'Montserrat', size: 50, weight: 800, color: '#FFFFFF', highlight: '#FFFFFF', outline: 0, shadow: 24, shadowCol: 'rgba(0,0,0,.95)', shadowY: 0, shadowPasses: 5, bg: 'none', anim: 'spring', mode: 'word', upper: false, hotColor: false, tags: false, rotate: ['#37FF00', '#00F5E6', '#FFFFFF', '#FFFF00'], offX: 0.0093, free: true },
+  // Split reaction (measured from the reference): Bebas Neue 140 px caps, 1-2 words on the seam, white with a solid
+  // 14 px black outline, opening line and key words in cyan, quick pop 80% -> 104% -> 100% in 0.1 s
+  seamWord: { label: 'Seam caps', font: 'Bebas Neue', size: 137, weight: 400, color: '#FFFFFF', highlight: '#00FFF7', outline: 28, shadow: 6, shadowCol: 'rgba(0,0,0,1)', shadowY: 3, bg: 'none', anim: 'spring', popFrom: 0.8, springPeak: 1.04, springT: [0.066, 0.1], mode: 'chunk', maxWords: 2, upper: true, hotColor: false, ls: 0.03, introT: 1.6, free: true },
   names: { label: 'Name tags', font: 'Montserrat', size: 44, weight: 700, color: '#FFFFFF', highlight: '#FFFFFF', outline: 6, shadow: 6, bg: 'none', anim: 'fade', mode: 'line', upper: false, hotColor: false, nameTag: true, labelColor: '#FFE500' },
 };
 // Older saved style names → the closest new style
@@ -75,6 +78,7 @@ export const FORMATS = {
   finance: { label: 'Finance cinematic', desc: 'Warm cinematic grade with glow, tight punch-ins, wide shots on a lit card, money words in green', caption: 'financeBold', style: 'viral', look: 'cinematic', layout: 'finance' },
   rant: { label: 'Streamer rant', desc: 'Full-screen facecam, hard punch zooms every 1–2 s, 1–2 word captions at chest height, colour flashes on key words', caption: 'rant', style: 'rant' },
   gaming: { label: 'Gaming', desc: 'Facecam on top, gameplay below, hook box on the seam, one-word yellow captions low on the gameplay', caption: 'gameWord', style: 'natural', layout: 'gaming' },
+  react: { label: 'Split reaction', desc: 'Facecam top half, gameplay bottom half, 1–2 word captions on the seam, cyan opening line, white and red flashes', caption: 'seamWord', style: 'natural', layout: 'gaming', camH: 0.5, faceW: 0.22, capPos: 0.5073, noHook: true, flashes: true },
   headline: { label: 'Story headline', desc: 'Square video on black, headline on top, one-word colour captions, ring on the speaker', caption: 'storyWord', style: 'viral', look: 'warm', layout: 'band' },
 };
 
@@ -244,7 +248,7 @@ export function buildCaptions(words, start, end, mode, maxWords) {
   // merge a one-word orphan into the previous group when it belongs to the same sentence and speaker
   for (let i = groups.length - 1; i > 0; i--) {
     const a = groups[i - 1], b = groups[i];
-    if (mode !== 'word' && b.length === 1 && a.length < maxW + 1 && (b[0].sp ?? 0) === (a.at(-1).sp ?? 0) && b[0].t0 - a.at(-1).t1 < 0.25 && !/[.?!]$/.test(a.at(-1).w)) { groups[i - 1] = a.concat(b); groups.splice(i, 1); }
+    if (mode !== 'word' && !(maxWords <= 2) && b.length === 1 && a.length < maxW + 1 && (b[0].sp ?? 0) === (a.at(-1).sp ?? 0) && b[0].t0 - a.at(-1).t1 < 0.25 && !/[.?!]$/.test(a.at(-1).w)) { groups[i - 1] = a.concat(b); groups.splice(i, 1); }
   }
   const items = groups.map((g) => ({ id: uid(), s0: g[0].t0, s1: g.at(-1).t1, speaker: g[0].sp ?? null, words: g.map((w) => ({ w: w.w, s0: w.t0, s1: w.t1, em: EMPH.test(bare(w.w)) || /!$/.test(w.w) })) }));
   // keep each group on screen long enough to read (min 0.45 s, or until the next one starts)
@@ -477,9 +481,11 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   if (gaming) {
     const f = people[0];
     // facecam crop sized from the face: in the reference the face is ~15% of the panel width, ~60% down it
-    const W = project.width || 1920, H = project.height || 1080, camA = tw / (th * 0.38);
-    const camZ = f?.s ? clamp((H * camA * 0.15) / (f.s * W), 1.5, 6) : 3.2;
-    if (f || F.layout !== 'gaming') Object.assign(edit.reframe, { layout: 'gaming', camX: f ? f.x : 0.12, camY: f ? f.y ?? 0.15 : 0.15, camZ, camFy: f?.s ? 0.62 : 0.5 });
+    // (split reaction: half-and-half, face ~22% of the panel width)
+    const camH = F.camH ?? 0.38, W = project.width || 1920, H = project.height || 1080, camA = tw / (th * camH);
+    const camZ = f?.s ? clamp((H * camA * (F.faceW ?? 0.15)) / (f.s * W), 1.2, 6) : 3.2;
+    seamY = camH;
+    if (f || F.layout !== 'gaming') Object.assign(edit.reframe, { layout: 'gaming', camH, camX: f ? f.x : 0.12, camY: f ? f.y ?? 0.15 : 0.15, camZ, camFy: f?.s ? 0.62 : 0.5 });
     else {
       // no facecam found: the whole gameplay frame, hook box sitting on its top edge
       Object.assign(edit.reframe, { layout: 'fit', fitY: 0.56, track: [], noSubject: true });
@@ -488,7 +494,8 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
     }
     // reference look: steady picture, captions low on the gameplay
     edit.zooms = [];
-    edit.captions.pos = 0.8647;
+    edit.captions.pos = F.capPos ?? 0.8647;
+    if (F.flashes) edit.flashes = seamFlashes(edit, clip);
   }
   // music: stream highlights keep the original audio clean unless the library has a strong match
   // a Simple setup keeps music on every version of every clip, whatever the version's own look
@@ -526,12 +533,27 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   }
   // Hook test "text hook": a big question card over the first seconds
   if (clip.hookVariant === 'text') edit.overlays.push({ id: uid(), type: 'hook', text: clip.hookText || hookLine(clip, tr), t0: 0, t1: 2.6 });
+  else if (gaming && F.noHook) { /* split reaction: no title box */ }
   else if (gaming) edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: 1e6, kind: 'seam', y: seamY });
   else if (!edit.overlays.some((o) => o.type === 'headline') && fmt !== 'ranking') edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: clip.llm?.viral?.titles?.length || clip.seo?.hook?.options?.length ? 1e6 : 3.2, kind: 'title' });
   edit.progress = !F.simple && !gaming && su.progress !== false;
   edit.sfx = su.sfx === false || F.simple ? [] : autoSfx(edit, { style, force: su.sfx === true });
   if (rant) applyRant(edit, clip, plan, { tr, D });
   return edit;
+}
+
+// Split reaction flashes (measured): ~1 every 3.5-4 s on key words, white then red in turn; each jumps to its
+// peak (white 40%, red #FF0000 at 40%), holds 0.2 s and fades over 0.3 s
+function seamFlashes(edit, clip) {
+  const T = timelineDur(edit), out = [];
+  const cand = [];
+  for (const it of edit.captions.items) for (const w of it.words) if (w.em && !it.tag) { const t = srcToTl(edit, w.s0); if (t != null) cand.push(t); }
+  const max = Math.max(1, Math.round(T / 3.7)), ok = (t) => t > 0.8 && t < T - 0.4;
+  const add = (t) => { if (ok(t) && (!out.length || Math.abs(t - out.at(-1).t) >= 3.5) && out.length < max) out.push({ t, dur: 0.5, color: out.length % 2 ? 'red' : 'white', hold: 0.2, peak: 0.4, over: true }); };
+  cand.sort((a, b) => a - b).forEach(add);
+  // no usable key word: flash on the clip's peak moment
+  if (!out.length && clip.peak != null) { const t = srcToTl(edit, clip.peak); if (t != null) add(t); }
+  return out;
 }
 
 // Streamer rant: turns the plan (source times) into the edit — hard zoom cuts, fast punch-ins, shake,

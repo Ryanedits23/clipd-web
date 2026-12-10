@@ -242,9 +242,10 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
       ctx.fillStyle = '#0A0A0B'; ctx.fillRect(0, ch / 2 - 2, cw, 4);
     } else if (layout === 'gaming') {
       // facecam: a steady crop sized from the face (webcam fills the panel, face a little below the middle)
-      drawCrop(ctx, v, edit.reframe.camX ?? 0.12, edit.reframe.camY ?? 0.15, edit.reframe.camZ ?? 3.2, 0, 0, cw, ch * 0.38, false, edit.reframe.camFy ?? 0.5);
+      const camH = edit.reframe.camH ?? 0.38;
+      drawCrop(ctx, v, edit.reframe.camX ?? 0.12, edit.reframe.camY ?? 0.15, edit.reframe.camZ ?? 3.2, 0, 0, cw, ch * camH, false, edit.reframe.camFy ?? 0.5);
       // gameplay: centre of the frame (keeps the corner webcam out), full panel below the seam
-      drawCrop(ctx, v, edit.reframe.gameX ?? 0.5, 0.5, z, 0, ch * 0.38, cw, ch * 0.62);
+      drawCrop(ctx, v, edit.reframe.gameX ?? 0.5, 0.5, z, 0, ch * camH, cw, ch * (1 - camH));
     } else if (layout === 'band') {
       // square video band on black (story headline format)
       const bh = Math.min(cw, ch * 0.62), by = (edit.reframe.bandY ?? 0.5) * ch - bh / 2;
@@ -290,8 +291,10 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
   // colour flash on a key word (rant style): white overexposure, or a green / red / purple tint, 4-8 frames
   const fl = edit.flashes?.find((f) => t >= f.t && t < f.t + f.dur);
   if (fl) {
-    const a = (1 - (t - fl.t) / fl.dur) ** 1.5, white = fl.color === 'white';
-    ctx.save(); ctx.globalCompositeOperation = white ? 'screen' : 'source-over'; ctx.globalAlpha = (white ? 0.72 : 0.36) * a;
+    const white = fl.color === 'white', h = fl.hold || 0, el = t - fl.t;
+    // hold-then-fade flashes (split reaction) or the rant's fading pop
+    const a = h ? (el < h ? 1 : Math.max(0, 1 - (el - h) / (fl.dur - h)) ** 2) : (1 - el / fl.dur) ** 1.5;
+    ctx.save(); ctx.globalCompositeOperation = white && !fl.over ? 'screen' : 'source-over'; ctx.globalAlpha = (fl.peak ?? (white ? 0.72 : 0.36)) * a;
     ctx.fillStyle = FLASH_COLORS[fl.color] || FLASH_COLORS.white; ctx.fillRect(0, 0, cw, ch); ctx.restore();
   }
   // outgoing shot of a transition
@@ -614,7 +617,7 @@ export function drawCaptions(ctx, edit, src, cw, ch) {
   let k = 1, dy = 0, dx = 0, alpha = 1;
   if (s.anim === 'pop') { const pt = s.popT || 0.12, p0 = s.popFrom ?? 0.82; k = age < pt ? p0 + (1 - p0) * ease(age / pt) : 1; }
   // spring: in at popFrom, overshoot to 108% at 0.1 s, settle by 0.17 s (measured from the gaming reference)
-  if (s.anim === 'spring') { const p0 = s.popFrom ?? 0.83; k = age < 0.1 ? p0 + (1.08 - p0) * ease(clamp(age / 0.1, 0, 1)) : age < 0.17 ? 1.08 - 0.08 * ease((age - 0.1) / 0.07) : 1; alpha = clamp(age / 0.05, 0, 1); }
+  if (s.anim === 'spring') { const p0 = s.popFrom ?? 0.83, pk = s.springPeak ?? 1.08, [t1, t2] = s.springT || [0.1, 0.17]; k = age < t1 ? p0 + (pk - p0) * ease(clamp(age / t1, 0, 1)) : age < t2 ? pk - (pk - 1) * ease((age - t1) / (t2 - t1)) : 1; alpha = clamp(age / 0.05, 0, 1); }
   if (s.anim === 'bounce') k = age < 0.28 ? 0.55 + 0.45 * backOut(clamp(age / 0.28, 0, 1)) : 1;
   if (s.anim === 'zoom') k = age < 0.16 ? 1.45 - 0.45 * ease(age / 0.16) : 1;
   if (s.anim === 'slide' || s.anim === 'type') dy = age < 0.18 ? (1 - ease(age / 0.18)) * 24 * scale : 0;
@@ -631,6 +634,7 @@ export function drawCaptions(ctx, edit, src, cw, ch) {
   const ii = cap.items.indexOf(item);
   if (s.tilt) ctx.rotate((s.tilt * Math.PI) / 180);
   ctx.font = `${s.italic ? 'italic ' : ''}${s.weight} ${size}px ${fontStack(s.font)}`;
+  ctx.letterSpacing = s.ls ? `${s.ls * size}px` : '0px';
   ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const tx = (w) => (s.upper ? w.w.toUpperCase() : w.w);
   const space = ctx.measureText(' ').width, maxW = cw * (edit.aspect === '9:16' ? 0.8 : 0.84);
@@ -673,6 +677,8 @@ export function drawCaptions(ctx, edit, src, cw, ch) {
       if (s.keywords && !item.tag) col = kwColor(w, wi) || sColor;
       if (s.money && !item.tag && !hot && MONEY_V.test(bareW(w.w))) col = '#3CFF6B';
       if (s.rotate && !item.tag && !spk) col = s.rotate[Math.abs(wi) % s.rotate.length];
+      // the opening line in the highlight colour (split reaction)
+      if (s.introT && !spk && item.s0 - (edit.segments?.find((g) => !g.teaser)?.src0 ?? item.s0) < s.introT) col = sHi;
       if (s.anim === 'karaoke') col = spoken ? (spk || s.highlight) : (s.dim || 'rgba(255,255,255,.45)');
       const t = tx(w), cx = x + w.ww / 2, x0 = x;
       x += (w.ww - w.raw) / 2;
