@@ -53,6 +53,8 @@ export const CAPTION_PRESETS = {
   storyWord: { label: 'Story word', font: 'Montserrat', size: 64, weight: 900, italic: true, color: '#FFFFFF', highlight: '#FFF000', outline: 10, shadow: 10, bg: 'none', anim: 'pop', mode: 'word', upper: false, hotColor: false, rotate: ['#FFF000', '#39E64B', '#FFFFFF', '#3DE0FF'], tags: true },
   // Streamer rant: 1-2 huge condensed words at chest height, white with a dark outline, quick 90% → 100% pop
   rant: { label: 'Rant', font: 'Anton', size: 132, weight: 400, color: '#FFFFFF', highlight: '#FFFFFF', outline: 9, shadow: 10, bg: 'none', anim: 'pop', popFrom: 0.9, popT: 0.1, mode: 'chunk', maxWords: 2, upper: true, hotColor: false },
+  // Gaming: one small heavy word at a time, yellow with a thin black outline, low on the gameplay
+  gameWord: { label: 'Gaming word', font: 'Montserrat', size: 64, weight: 800, color: '#FFF033', highlight: '#FFF033', outline: 6, shadow: 10, bg: 'none', anim: 'pop', mode: 'word', upper: false, hotColor: false, tags: true },
   names: { label: 'Name tags', font: 'Montserrat', size: 44, weight: 700, color: '#FFFFFF', highlight: '#FFFFFF', outline: 6, shadow: 6, bg: 'none', anim: 'fade', mode: 'line', upper: false, hotColor: false, nameTag: true, labelColor: '#FFE500' },
 };
 // Older saved style names → the closest new style
@@ -70,6 +72,7 @@ export const FORMATS = {
   clean: { label: 'Clean talk', desc: 'Calm pacing, slow push-ins, name-tag subtitles', caption: 'names', style: 'natural' },
   finance: { label: 'Finance cinematic', desc: 'Warm cinematic grade with glow, tight punch-ins, wide shots on a lit card, money words in green', caption: 'financeBold', style: 'viral', look: 'cinematic', layout: 'finance' },
   rant: { label: 'Streamer rant', desc: 'Full-screen facecam, hard punch zooms every 1–2 s, 1–2 word captions at chest height, colour flashes on key words', caption: 'rant', style: 'rant' },
+  gaming: { label: 'Gaming', desc: 'Facecam on top, gameplay below, hook box on the seam, one-word yellow captions low on the gameplay', caption: 'gameWord', style: 'natural', layout: 'gaming' },
   headline: { label: 'Story headline', desc: 'Square video on black, headline on top, one-word colour captions, ring on the speaker', caption: 'storyWord', style: 'viral', look: 'warm', layout: 'band' },
 };
 
@@ -467,16 +470,27 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   }
   if (su.zoomStyle) edit.zoomStyle = su.zoomStyle;
   // gaming: facecam on top, gameplay below (facecam placed on the face that was found, if any)
-  if (su.content === 'gaming' && aspect === '9:16' && !split) {
+  const gaming = (su.content === 'gaming' || F.layout === 'gaming') && aspect === '9:16' && !split;
+  let seamY = 0.38;
+  if (gaming) {
     const f = people[0];
-    Object.assign(edit.reframe, { layout: 'gaming', camX: f ? f.x : 0.12, camY: f ? f.y ?? 0.15 : 0.15 });
+    if (f || F.layout !== 'gaming') Object.assign(edit.reframe, { layout: 'gaming', camX: f ? f.x : 0.12, camY: f ? f.y ?? 0.15 : 0.15 });
+    else {
+      // no facecam found: the whole gameplay frame, hook box sitting on its top edge
+      Object.assign(edit.reframe, { layout: 'fit', fitY: 0.56, track: [], noSubject: true });
+      const vh = project.width && project.height ? (th / tw) ** -1 * (project.height / project.width) : 0.32;
+      seamY = Math.max(0.12, 0.56 - vh / 2);
+    }
+    // reference look: steady picture, captions low on the gameplay
+    edit.zooms = [];
+    edit.captions.pos = 0.86;
   }
   // music: stream highlights keep the original audio clean unless the library has a strong match
   // a Simple setup keeps music on every version of every clip, whatever the version's own look
   const simpleAll = F.simple || su.editFormat === 'simple';
   if (su.music !== false && (simpleAll || wantsMusic(clip, style))) {
     // a well-fitting track, rotated so clips don't all share the same background
-    const best = pickTrack(clip, { min: simpleAll ? 0 : fmt === 'stream' ? 0.5 : 0.25, key: style });
+    const best = pickTrack(clip, { min: simpleAll ? 0 : fmt === 'stream' || gaming ? 0.5 : 0.25, key: style });
     // Simple: every clip gets a matching track from the library, kept low under the talking
     if (best) { edit.music = musicFor(best.track, edit, clip, best.why); if (simpleAll) edit.music.volume = 0.3; }
   }
@@ -507,6 +521,7 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   }
   // Hook test "text hook": a big question card over the first seconds
   if (clip.hookVariant === 'text') edit.overlays.push({ id: uid(), type: 'hook', text: clip.hookText || hookLine(clip, tr), t0: 0, t1: 2.6 });
+  else if (gaming) edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: 1e6, kind: 'seam', y: seamY });
   else if (!edit.overlays.some((o) => o.type === 'headline') && fmt !== 'ranking') edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: clip.llm?.viral?.titles?.length || clip.seo?.hook?.options?.length ? 1e6 : 3.2, kind: 'title' });
   edit.progress = !F.simple && su.progress !== false;
   edit.sfx = su.sfx === false || F.simple ? [] : autoSfx(edit, { style, force: su.sfx === true });

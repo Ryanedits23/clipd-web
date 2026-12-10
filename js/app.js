@@ -135,15 +135,16 @@ function profilesModal() {
 /* ---------------- Home ---------------- */
 // Format tiles on Home: a small, original preview of each edit style (shapes only), so picking a look is one tap
 // five main formats; any other format stays usable if a saved preset or project already uses it
-const FORMAT_TILES = ['simple', 'stream', 'split', 'rant', 'headline'];
+const FORMAT_TILES = ['simple', 'stream', 'gaming', 'rant', 'headline'];
 const mainFormats = (cur) => Object.entries(FORMATS).filter(([k]) => FORMAT_TILES.includes(k) || k === cur);
 function formatArt(k) {
   const i = (c, t = '') => h('i', { class: c }, t);
   const img = (f, c = 'fa-img') => h('img', { class: c, src: `img/formats/${f}.webp`, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
   const parts = {
-    simple: [img('simple'), i('fa-shade'), i('fa-hook', 'SHE DIDN’T SEE THAT COMING 😭'), i('fa-cap', 'no way'), i('fa-eq')],
-    stream: [img('stream'), i('fa-shade'), i('fa-hook', 'HE WASN’T READY 💀'), i('fa-cap pop', 'WAIT'), i('fa-tag', '*LAUGHS*')],
+    simple: [img('simple'), i('fa-shade'), i('fa-hook', h('span', {}, 'She didn’t see that coming 😭')), i('fa-cap', 'no way'), i('fa-eq')],
+    stream: [img('stream'), i('fa-shade'), i('fa-hook', h('span', {}, 'He wasn’t ready 💀')), i('fa-cap pop', 'WAIT'), i('fa-tag', '*LAUGHS*')],
     split: [img('split-a', 'fa-img top'), img('split-b', 'fa-img bottom'), i('fa-seam'), i('fa-cap seam', 'are you serious?')],
+    gaming: [img('stream', 'fa-img cam'), img('gaming', 'fa-img game'), i('fa-cap low', 'team'), i('fa-hook seam', h('span', {}, 'Wait for his reaction 😭'))],
     rant: [img('rant'), i('fa-shade'), i('fa-flash'), i('fa-cap chest', 'STOP')],
     headline: [i('fa-head', 'NOBODY TALKS ABOUT THIS 👀'), img('headline', 'fa-img square'), i('fa-ring'), i('fa-cap word', 'THIS')],
   };
@@ -248,7 +249,7 @@ const CONTENT = {
   stream: { label: 'Stream', desc: 'Reactions, chat moments, hype', format: 'stream' },
   podcast: { label: 'Podcast / interview', desc: 'Two people stacked when both are on camera', format: 'split' },
   vlog: { label: 'Vlog / IRL', desc: 'Stories and moments on the go', format: 'simple' },
-  gaming: { label: 'Gaming', desc: 'Facecam on top, gameplay below', format: 'stream' },
+  gaming: { label: 'Gaming', desc: 'Facecam on top, gameplay below', format: 'gaming' },
   motivation: { label: 'Motivation / Finance', desc: 'Cinematic money edits or story headlines', format: 'finance' },
   value: { label: 'Finance value', desc: 'Finds the clips where someone gives advice or useful information', format: 'simple' },
 };

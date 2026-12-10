@@ -5,3 +5,4 @@ split-a.webp   Oladimeji Ajegbile https://unsplash.com/photos/2IJJAIlxsdg
 split-b.webp   Katie Lyke        https://unsplash.com/photos/eHFFnpZhMNU
 rant.webp      Vitaly Gariev     https://unsplash.com/photos/xBwI5HqO9UE
 headline.webp  Fausto Sandoval   https://unsplash.com/photos/Cc-KUNmV1UE
+gaming.webp    Dimitris C        https://unsplash.com/photos/QOmVn5h43hI

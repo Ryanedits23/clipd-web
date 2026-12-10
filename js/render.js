@@ -494,23 +494,49 @@ function drawHeadline(ctx, o, cw, ch) {
 // The hook card is drawn once into its own canvas (text wrap + soft shadow are the costly parts),
 // then each frame only places that image with its pop-in scale and fade.
 const hookCache = new Map();
-function hookCard(text, cw) {
-  const key = `${cw}|${text}`;
+// Outline of the stacked line boxes, centred on x = 0: outer corners rounded, and where a narrower line
+// meets a wider one the narrower box flares into it with a concave curve (one continuous white shape).
+function linesPath(g, ws, top, lh, r) {
+  const n = ws.length, P = [];
+  P.push([-ws[0] / 2, top], [ws[0] / 2, top]);
+  for (let i = 0; i < n; i++) {
+    const b = top + (i + 1) * lh, R = ws[i] / 2;
+    P.push([R, b]);
+    if (i + 1 < n && Math.abs(ws[i + 1] / 2 - R) > 0.5) P.push([ws[i + 1] / 2, b]);
+  }
+  P.push([-ws[n - 1] / 2, top + n * lh]);
+  for (let i = n - 1; i > 0; i--) {
+    const b = top + i * lh, L = -ws[i] / 2, L2 = -ws[i - 1] / 2;
+    if (Math.abs(L2 - L) > 0.5) { P.push([L, b], [L2, b]); }
+  }
+  const Q = P.filter((p, i) => { const q = P[(i + P.length - 1) % P.length]; return Math.abs(p[0] - q[0]) > 0.01 || Math.abs(p[1] - q[1]) > 0.01; });
+  const m = Q.length, d = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]);
+  const last = Q[m - 1], first = Q[0];
+  g.beginPath(); g.moveTo((last[0] + first[0]) / 2, (last[1] + first[1]) / 2);
+  for (let i = 0; i < m; i++) {
+    const p = Q[i], prev = Q[(i + m - 1) % m], next = Q[(i + 1) % m];
+    g.arcTo(p[0], p[1], next[0], next[1], Math.min(r, d(prev, p) / 2, d(p, next) / 2));
+  }
+  g.closePath();
+}
+function hookCard(text, cw, seam) {
+  const key = `${cw}|${seam ? 1 : 0}|${text}`;
   let c = hookCache.get(key); if (c) return c;
-  const sc = cw / 1080, size = 62 * sc, pad = 26 * sc, maxW = cw * 0.8, m = 40 * sc;
+  // measured from the reference: Montserrat Black, box 1.12 em per line, 0.33 em side padding,
+  // 0.2 em corners, text sitting low (baseline 0.94 em down), lines flush with concave joins, no shadow
+  const sc = cw / 1080, size = (seam ? 60 : 84) * sc, padX = size * 0.33, maxW = cw * (seam ? 0.82 : 0.9), m = 8 * sc;
+  const font = `900 ${size}px ${fontStack('Montserrat')}`;
   const g0 = document.createElement('canvas').getContext('2d');
-  g0.font = `800 ${size}px ${fontStack('Montserrat')}`;
+  g0.font = font;
   const lines = [''];
-  for (const w of text.split(' ')) { const x = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w; if (g0.measureText(x).width > maxW - pad * 2 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = x; }
-  const lh = size * 1.18, bw = Math.min(maxW, Math.max(...lines.map((l) => g0.measureText(l).width)) + pad * 2), bh = lines.length * lh + pad * 1.4;
+  for (const w of text.split(' ')) { const x = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w; if (g0.measureText(x).width > maxW - padX * 2 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = x; }
+  const lh = size * 1.12, ws = lines.map((l) => Math.round(g0.measureText(l).width + padX * 2)), bw = Math.max(...ws), bh = lines.length * lh;
   c = document.createElement('canvas'); c.width = Math.ceil(bw + m * 2); c.height = Math.ceil(bh + m * 2);
   const g = c.getContext('2d');
   g.translate(c.width / 2, c.height / 2);
-  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 24 * sc; g.shadowOffsetY = 6 * sc;
-  g.fillStyle = '#FFFFFF'; g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 18 * sc); g.fill();
-  g.shadowColor = 'transparent'; g.fillStyle = '#0A0A0B';
-  g.font = g0.font; g.textAlign = 'center'; g.textBaseline = 'middle';
-  lines.forEach((l, i) => g.fillText(l, 0, -bh / 2 + pad * 0.7 + lh * (i + 0.5)));
+  g.fillStyle = '#FFFFFF'; linesPath(g, ws, -bh / 2, lh, size * 0.2); g.fill();
+  g.fillStyle = '#000000'; g.font = font; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  lines.forEach((l, i) => g.fillText(l, 0, -bh / 2 + lh * i + size * 0.94));
   c.bh = bh;
   if (hookCache.size > 40) hookCache.clear();
   hookCache.set(key, c);
@@ -518,11 +544,12 @@ function hookCard(text, cw) {
 }
 function drawHook(ctx, o, t, cw, ch) {
   if (!o.text) return;
-  const card = hookCard(o.text, cw);
+  const seam = o.kind === 'seam', card = hookCard(o.text, cw, seam);
   // on screen from the very first frame (the frame people decide on), with a small pop
   const pin = clamp((t - o.t0) / 0.22, 0, 1), out = clamp((o.t1 - t) / 0.2, 0, 1), k = 0.82 + 0.18 * backOut(pin);
-  const cx = cw / 2, cy = ch * (o.kind === 'title' ? 0.13 : 0.2) + card.bh / 2;
-  ctx.save(); ctx.globalAlpha = out; ctx.translate(cx, cy); ctx.scale(k, k); if (o.kind !== 'title') ctx.rotate(-0.02);
+  // seam: centred on the line between facecam and gameplay (gaming format)
+  const cx = cw / 2, cy = seam ? ch * (o.y ?? 0.38) : ch * (o.kind === 'title' ? 0.13 : 0.2) + card.bh / 2;
+  ctx.save(); ctx.globalAlpha = out; ctx.translate(cx, cy); ctx.scale(k, k); if (o.kind !== 'title' && !seam) ctx.rotate(-0.02);
   ctx.drawImage(card, -card.width / 2, -card.height / 2);
   ctx.restore();
 }

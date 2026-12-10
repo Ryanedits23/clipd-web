@@ -1,6 +1,6 @@
 // clipd web: works offline once opened. App files: network first, cache as fallback.
 // Big files that never change between versions (models, wasm, fonts) are served from the cache first.
-const CACHE = 'clipd-1.9.10-353f4f5972';
+const CACHE = 'clipd-1.9.11-54a661b21a';
 const STATIC = /\/(vendor|fonts|icons)\//;
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'index.html', 'styles.css', 'mobile.css', 'web.css']))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => e.waitUntil((async () => {

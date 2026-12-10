@@ -1306,3 +1306,11 @@ button.yt-player { display: block; width: 100%; cursor: pointer; padding: 0; }
 .fa-rant .fa-flash { background: linear-gradient(180deg, transparent 50%, rgba(224,96,126,.35)); }
 .fa .fa-eq { z-index: 2; }
 .fa-headline.photo .fa-ring { top: 40%; left: 41%; width: 60px; height: 60px; }
+/* hook boxes: each line on its own white pill that hugs the text */
+.fa .fa-hook, .fa.photo .fa-hook { background: none; padding: 0; box-shadow: none; line-height: 1.12; font-weight: 900; }
+.fa .fa-hook > span { background: #FFFFFF; color: #000; padding: 0 .33em; border-radius: .2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* gaming: facecam top 38%, gameplay below, hook pill on the seam, small yellow word low on the gameplay */
+.fa .fa-img.cam { bottom: 62%; height: 38%; object-position: 50% 30%; } .fa .fa-img.game { top: 38%; height: 62%; }
+.fa-gaming .fa-hook.seam { top: 38%; transform: translateY(-50%); left: 12%; right: 12%; }
+.fa.photo .fa-cap.low { bottom: 10%; color: #FFF033; font-size: 13px; font-weight: 800; text-transform: none; }
+.fmt-row .fa.photo .fa-hook { font-size: 12.5px; left: 7%; right: 7%; } .fmt-row .fa-gaming .fa-hook.seam { left: 6%; right: 6%; font-size: 11.5px; }
