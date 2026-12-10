@@ -241,8 +241,10 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
       drawCrop(ctx, v, edit.reframe.splitB ?? 0.73, sy, z * 1.05, 0, ch / 2, cw, ch / 2);
       ctx.fillStyle = '#0A0A0B'; ctx.fillRect(0, ch / 2 - 2, cw, 4);
     } else if (layout === 'gaming') {
-      drawCrop(ctx, v, edit.reframe.camX ?? 0.12, edit.reframe.camY ?? 0.15, 3.2, 0, 0, cw, ch * 0.38);
-      drawCrop(ctx, v, x, 0.5, z, 0, ch * 0.38, cw, ch * 0.62, centre);
+      // facecam: a steady crop sized from the face (webcam fills the panel, face a little below the middle)
+      drawCrop(ctx, v, edit.reframe.camX ?? 0.12, edit.reframe.camY ?? 0.15, edit.reframe.camZ ?? 3.2, 0, 0, cw, ch * 0.38, false, edit.reframe.camFy ?? 0.5);
+      // gameplay: centre of the frame (keeps the corner webcam out), full panel below the seam
+      drawCrop(ctx, v, edit.reframe.gameX ?? 0.5, 0.5, z, 0, ch * 0.38, cw, ch * 0.62);
     } else if (layout === 'band') {
       // square video band on black (story headline format)
       const bh = Math.min(cw, ch * 0.62), by = (edit.reframe.bandY ?? 0.5) * ch - bh / 2;
@@ -519,9 +521,29 @@ function linesPath(g, ws, top, lh, r) {
   }
   g.closePath();
 }
+// Gaming hook (measured from the reference at 1080 wide): one white box with a 2 px black border and 19 px corners,
+// Montserrat ExtraBold 59 px uppercase, tight letters, 62 px line pitch, 28 px side and 33 px top/bottom padding (to the caps)
+function seamCard(text, cw) {
+  const sc = cw / 1080, size = 59 * sc, ls = -0.04 * size, pitch = 62 * sc, cap = 41 * sc, padX = 28 * sc, padY = 33 * sc, bd = 2 * sc, m = 4 * sc;
+  const font = `800 ${size}px ${fontStack('Montserrat')}`;
+  const g0 = document.createElement('canvas').getContext('2d'); g0.font = font; g0.letterSpacing = `${ls}px`;
+  const ink = (l) => { const k = g0.measureText(l); return k.actualBoundingBoxLeft + k.actualBoundingBoxRight; };
+  const maxW = 600 * sc, lines = [''];
+  for (const w of text.split(' ')) { const x = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w; if (ink(x) > maxW && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = x; }
+  const bw = Math.max(...lines.map(ink)) + padX * 2, bh = padY * 2 + cap + pitch * (lines.length - 1);
+  const c = document.createElement('canvas'); c.width = Math.ceil(bw + m * 2); c.height = Math.ceil(bh + m * 2);
+  const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2);
+  g.beginPath(); g.roundRect(-bw / 2 - bd, -bh / 2 - bd, bw + bd * 2, bh + bd * 2, 19 * sc + bd); g.fillStyle = '#000000'; g.fill();
+  g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 19 * sc); g.fillStyle = '#FFFFFF'; g.fill();
+  g.fillStyle = '#000000'; g.font = font; g.letterSpacing = `${ls}px`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  lines.forEach((l, i) => { const k = g.measureText(l), off = (k.actualBoundingBoxLeft - k.actualBoundingBoxRight) / 2; g.fillText(l, off, -bh / 2 + padY + cap + pitch * i); });
+  c.bh = bh;
+  return c;
+}
 function hookCard(text, cw, seam) {
   const key = `${cw}|${seam ? 1 : 0}|${text}`;
   let c = hookCache.get(key); if (c) return c;
+  if (seam) { c = seamCard(text.toUpperCase(), cw); if (hookCache.size > 40) hookCache.clear(); hookCache.set(key, c); return c; }
   // measured from the reference: Montserrat Black, box 1.12 em per line, 0.33 em side padding,
   // 0.2 em corners, text sitting low (baseline 0.94 em down), lines flush with concave joins, no shadow
   const sc = cw / 1080, size = (seam ? 60 : 84) * sc, padX = size * 0.33, maxW = cw * (seam ? 0.82 : 0.9), m = 8 * sc;
@@ -591,6 +613,8 @@ export function drawCaptions(ctx, edit, src, cw, ch) {
   const sHi = spk && s.highlight.toUpperCase() === spk.toUpperCase() ? '#FFFFFF' : s.highlight;
   let k = 1, dy = 0, dx = 0, alpha = 1;
   if (s.anim === 'pop') { const pt = s.popT || 0.12, p0 = s.popFrom ?? 0.82; k = age < pt ? p0 + (1 - p0) * ease(age / pt) : 1; }
+  // spring: in at popFrom, overshoot to 108% at 0.1 s, settle by 0.17 s (measured from the gaming reference)
+  if (s.anim === 'spring') { const p0 = s.popFrom ?? 0.83; k = age < 0.1 ? p0 + (1.08 - p0) * ease(clamp(age / 0.1, 0, 1)) : age < 0.17 ? 1.08 - 0.08 * ease((age - 0.1) / 0.07) : 1; alpha = clamp(age / 0.05, 0, 1); }
   if (s.anim === 'bounce') k = age < 0.28 ? 0.55 + 0.45 * backOut(clamp(age / 0.28, 0, 1)) : 1;
   if (s.anim === 'zoom') k = age < 0.16 ? 1.45 - 0.45 * ease(age / 0.16) : 1;
   if (s.anim === 'slide' || s.anim === 'type') dy = age < 0.18 ? (1 - ease(age / 0.18)) * 24 * scale : 0;
@@ -600,8 +624,9 @@ export function drawCaptions(ctx, edit, src, cw, ch) {
   if (s.anim === 'shake' && age < 0.3) { const a = (1 - age / 0.3) * 7 * scale; dx = Math.sin(age * 120) * a; dy = Math.cos(age * 97) * a * 0.6; }
   ctx.save();
   // keep captions inside platform-safe area (avoid bottom UI + right action rail on 9:16)
-  const safeY = edit.aspect === '9:16' ? clamp(cap.pos, 0.18, 0.78) : clamp(cap.pos, 0.1, 0.88);
-  ctx.translate(cw / 2 + dx, safeY * ch + dy); ctx.scale(k, k); ctx.globalAlpha = alpha;
+  // (styles placed to match a reference exactly, e.g. gaming, opt out with free: true)
+  const safeY = s.free ? cap.pos : edit.aspect === '9:16' ? clamp(cap.pos, 0.18, 0.78) : clamp(cap.pos, 0.1, 0.88);
+  ctx.translate(cw / 2 + (s.offX || 0) * cw + dx, safeY * ch + dy); ctx.scale(k, k); ctx.globalAlpha = alpha;
   if (blurPx > 0.3) ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
   const ii = cap.items.indexOf(item);
   if (s.tilt) ctx.rotate((s.tilt * Math.PI) / 180);
@@ -657,7 +682,9 @@ export function drawCaptions(ctx, edit, src, cw, ch) {
         ctx.fillStyle = s.wordBox; ctx.beginPath(); ctx.roundRect(x - size * 0.16, y - lh * 0.46, w.raw + size * 0.32, lh * 0.92, size * 0.16); ctx.fill();
       }
       if (s.hard) { ctx.fillStyle = s.hardColor || '#000'; if (s.outline) { ctx.lineWidth = s.outline * scale; ctx.strokeStyle = s.hardColor || '#000'; ctx.strokeText(t, x + s.hard * scale, y + s.hard * scale); } ctx.fillText(t, x + s.hard * scale, y + s.hard * scale); }
-      if (s.shadow) { ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = s.shadow * scale; ctx.shadowOffsetY = 2 * scale; }
+      if (s.shadow) { ctx.shadowColor = s.shadowCol || 'rgba(0,0,0,.65)'; ctx.shadowBlur = s.shadow * scale; ctx.shadowOffsetY = (s.shadowY ?? 2) * scale; }
+      // a denser halo: the shadow drawn more than once (gaming captions)
+      for (let p = 1; p < (s.shadowPasses || 1); p++) { ctx.fillStyle = col; ctx.fillText(t, x, y); }
       if (s.glow) { ctx.shadowColor = s.glow; ctx.shadowBlur = 26 * scale; ctx.shadowOffsetY = 0; }
       if (s.outline) { ctx.lineWidth = s.outline * scale; ctx.strokeStyle = s.hollow ? (hot || w.em ? sHi : s.stroke || '#fff') : (s.stroke || '#000'); ctx.strokeText(t, x, y); if (!s.hollow) { ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; } }
       if (!s.hollow || hot || w.em) {

@@ -54,7 +54,9 @@ export const CAPTION_PRESETS = {
   // Streamer rant: 1-2 huge condensed words at chest height, white with a dark outline, quick 90% → 100% pop
   rant: { label: 'Rant', font: 'Anton', size: 132, weight: 400, color: '#FFFFFF', highlight: '#FFFFFF', outline: 9, shadow: 10, bg: 'none', anim: 'pop', popFrom: 0.9, popT: 0.1, mode: 'chunk', maxWords: 2, upper: true, hotColor: false },
   // Gaming: one small heavy word at a time, yellow with a thin black outline, low on the gameplay
-  gameWord: { label: 'Gaming word', font: 'Montserrat', size: 64, weight: 800, color: '#FFF033', highlight: '#FFF033', outline: 6, shadow: 10, bg: 'none', anim: 'pop', mode: 'word', upper: false, hotColor: false, tags: true },
+  // measured from the gaming reference: Montserrat ExtraBold 50 px, lowercase, no outline, dense black halo,
+  // colours green / yellow / white / cyan in turn, 10 px right of centre, baseline at 87% height, springy pop
+  gameWord: { label: 'Gaming word', font: 'Montserrat', size: 50, weight: 800, color: '#FFFFFF', highlight: '#FFFFFF', outline: 0, shadow: 24, shadowCol: 'rgba(0,0,0,.95)', shadowY: 0, shadowPasses: 5, bg: 'none', anim: 'spring', mode: 'word', upper: false, hotColor: false, tags: false, rotate: ['#37FF00', '#00F5E6', '#FFFFFF', '#FFFF00'], offX: 0.0093, free: true },
   names: { label: 'Name tags', font: 'Montserrat', size: 44, weight: 700, color: '#FFFFFF', highlight: '#FFFFFF', outline: 6, shadow: 6, bg: 'none', anim: 'fade', mode: 'line', upper: false, hotColor: false, nameTag: true, labelColor: '#FFE500' },
 };
 // Older saved style names → the closest new style
@@ -474,7 +476,10 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   let seamY = 0.38;
   if (gaming) {
     const f = people[0];
-    if (f || F.layout !== 'gaming') Object.assign(edit.reframe, { layout: 'gaming', camX: f ? f.x : 0.12, camY: f ? f.y ?? 0.15 : 0.15 });
+    // facecam crop sized from the face: in the reference the face is ~15% of the panel width, ~60% down it
+    const W = project.width || 1920, H = project.height || 1080, camA = tw / (th * 0.38);
+    const camZ = f?.s ? clamp((H * camA * 0.15) / (f.s * W), 1.5, 6) : 3.2;
+    if (f || F.layout !== 'gaming') Object.assign(edit.reframe, { layout: 'gaming', camX: f ? f.x : 0.12, camY: f ? f.y ?? 0.15 : 0.15, camZ, camFy: f?.s ? 0.62 : 0.5 });
     else {
       // no facecam found: the whole gameplay frame, hook box sitting on its top edge
       Object.assign(edit.reframe, { layout: 'fit', fitY: 0.56, track: [], noSubject: true });
@@ -483,7 +488,7 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
     }
     // reference look: steady picture, captions low on the gameplay
     edit.zooms = [];
-    edit.captions.pos = 0.86;
+    edit.captions.pos = 0.8647;
   }
   // music: stream highlights keep the original audio clean unless the library has a strong match
   // a Simple setup keeps music on every version of every clip, whatever the version's own look
@@ -523,7 +528,7 @@ export function buildEdit({ clip, project, A, D, V, tr, style }) {
   if (clip.hookVariant === 'text') edit.overlays.push({ id: uid(), type: 'hook', text: clip.hookText || hookLine(clip, tr), t0: 0, t1: 2.6 });
   else if (gaming) edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: 1e6, kind: 'seam', y: seamY });
   else if (!edit.overlays.some((o) => o.type === 'headline') && fmt !== 'ranking') edit.overlays.push({ id: uid(), type: 'hook', text: payoffHook(clip, tr), t0: 0, t1: clip.llm?.viral?.titles?.length || clip.seo?.hook?.options?.length ? 1e6 : 3.2, kind: 'title' });
-  edit.progress = !F.simple && su.progress !== false;
+  edit.progress = !F.simple && !gaming && su.progress !== false;
   edit.sfx = su.sfx === false || F.simple ? [] : autoSfx(edit, { style, force: su.sfx === true });
   if (rant) applyRant(edit, clip, plan, { tr, D });
   return edit;

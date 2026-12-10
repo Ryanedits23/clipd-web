@@ -234,7 +234,7 @@ export async function openEditor(root, project, clipId, nav) {
           slider('Base zoom', r.zoom, 1, 2.5, 0.01, (v) => (r.zoom = v), (v) => `${v.toFixed(2)}×`),
           r.layout === 'split' ? [slider('Top speaker', r.splitA ?? 0.27, 0, 1, 0.01, (v) => (r.splitA = v)), slider('Bottom speaker', r.splitB ?? 0.73, 0, 1, 0.01, (v) => (r.splitB = v))] : null,
           r.layout === 'fit' || r.noSubject ? [slider('Background blur', r.blur ?? 0.6, 0, 1, 0.01, (v) => (r.blur = v), (v) => (v < 0.01 ? 'Off' : `${Math.round(v * 100)}%`)), slider('Background darkness', r.dim ?? (r.layout === 'fit' ? 0.18 : 0.25), 0, 0.7, 0.01, (v) => (r.dim = v), (v) => `${Math.round(v * 100)}%`)] : null,
-          r.layout === 'gaming' ? [slider('Facecam X', r.camX ?? 0.12, 0, 1, 0.01, (v) => (r.camX = v)), slider('Facecam Y', r.camY ?? 0.15, 0, 1, 0.01, (v) => (r.camY = v))] : null,
+          r.layout === 'gaming' ? [slider('Facecam X', r.camX ?? 0.12, 0, 1, 0.01, (v) => (r.camX = v)), slider('Facecam Y', r.camY ?? 0.15, 0, 1, 0.01, (v) => (r.camY = v)), slider('Facecam zoom', r.camZ ?? 3.2, 1, 6, 0.05, (v) => (r.camZ = v))] : null,
           h('div', { class: 'muted small' }, an.V?.faceDetection ? 'Face tracking active.' : 'Tracking follows motion (face detection unavailable on this system). Drag the preview to reframe.')),
         section('Transitions', h('div', { class: 'style-grid' }, Object.entries(TRANSITIONS).map(([k, tr]) => h('button', { class: `style-btn ${transitionOf(e) === k ? 'on' : ''}`, title: tr.hint, onclick: () => { change('transition', (ed) => { ed.transition = k; }); renderLeft(); } }, tr.label))),
           h('div', { class: 'muted small' }, `${TRANSITIONS[transitionOf(e)].hint}. Applied at every cut.`)),
