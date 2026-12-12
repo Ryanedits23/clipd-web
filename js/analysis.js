@@ -489,11 +489,16 @@ export const ASR_MODELS = {
   best: [['onnx-community/whisper-large-v3-turbo_timestamped', true], ['onnx-community/whisper-large-v3-turbo', false], ['onnx-community/whisper-small_timestamped', true], ['onnx-community/whisper-small', false]],
 };
 
-export function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'auto', resume = null, onBlock, signal, test } = {}, onP, onLog) {
+export async function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'auto', resume = null, onBlock, signal, test } = {}, onP0, onLog) {
   const cores = navigator.hardwareConcurrency || 4;
-  // Auto: Whisper Small on a graphics card or a strong CPU, Whisper Base otherwise (several times faster)
-  if (quality === 'auto' || !ASR_MODELS[quality]) quality = navigator.gpu || cores >= 8 ? 'accurate' : 'fast';
-  if (quality === 'best' && !navigator.gpu) quality = 'accurate';
+  // a real graphics card, not just the WebGPU API (it exists on most computers even when no card can run it)
+  const card = !test && navigator.gpu ? await Promise.race([navigator.gpu.requestAdapter().catch(() => null), new Promise((r) => setTimeout(() => r(null), 3000))]) : null;
+  // Auto: Whisper Small on a graphics card or a strong CPU, Whisper Base otherwise (about 3× faster on the CPU)
+  if (quality === 'auto' || !ASR_MODELS[quality]) quality = card || cores >= 8 ? 'accurate' : 'fast';
+  if (quality === 'best' && !card) quality = 'accurate';
+  // the bar only moves forward (a helper loading the cached model used to pull it back to 24%)
+  let lastP = 0;
+  const onP = (p, n) => { lastP = Math.max(lastP, Math.min(1, p)); onP0?.(lastP, n); };
   const models = ASR_MODELS[quality] || ASR_MODELS.accurate;
   // blocks of about two minutes, split at pauses, shared out between workers as each one frees up
   // (a transcript saved before this change used four-minute blocks: keep those so it resumes)
@@ -526,17 +531,31 @@ export function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'a
     const partial = new Map(); // block → share of it already transcribed
     const share = () => doneLen() + [...partial].reduce((a, [i, f]) => a + (results.has(i) ? 0 : f * (blocks[i][1] - blocks[i][0])), 0);
     const fails = new Map();
-    const end = (err, val) => { if (finished) return; finished = true; clearInterval(dog); workers.forEach((w) => w.terminate()); err ? reject(err) : resolve(val); };
+    const end = (err, val) => { if (finished) return; finished = true; clearInterval(dog); clearInterval(tick); workers.forEach((w) => w.terminate()); err ? reject(err) : resolve(val); };
     const dog = setInterval(() => {
       const now = Date.now();
       for (const w of [...workers]) {
         const sec = w.pieceSec || 30;
+        // (the smooth progress below keeps the bar moving between windows)
         const limit = test?.limit && w.busy ? test.limit
           : w.busy ? (rate ? Math.max(180, sec * rate * 12 + 60) : Math.max(600, sec * 20)) * 1000
           : w.ready ? Infinity : 8 * 60 * 1000;
         if (now - w.seen > limit) drop(w, w.busy ? 'a part stopped responding' : 'the speech model took too long to start', w.cur);
       }
     }, test?.limit ? 200 : 10000);
+    // between windows the bar keeps moving at this computer's measured speed (never past 95% of the window it's on)
+    let label = 'Transcribing on this computer';
+    const tick = setInterval(() => {
+      if (finished) return clearInterval(tick);
+      if (!rate) return;
+      let est = 0;
+      for (const w of workers) {
+        if (!w.busy || !w.pieceAt || w.cur == null || results.has(w.cur) || !w.pieceTotal) continue;
+        const f = Math.min(0.95, (Date.now() - w.pieceAt) / 1000 / Math.max(1, (w.pieceSec || 30) * rate));
+        est += (f / w.pieceTotal) * (blocks[w.cur][1] - blocks[w.cur][0]);
+      }
+      if (est) onP(0.3 + 0.7 * Math.min(1, (share() + est) / total), label);
+    }, test?.limit ? 100 : 700);
     if (signal?.aborted) return end(new DOMException('Cancelled', 'AbortError'));
     signal?.addEventListener('abort', () => end(new DOMException('Cancelled', 'AbortError')), { once: true });
     const next = (w) => {
@@ -574,21 +593,24 @@ export function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'a
         if (finished) return;
         w.seen = Date.now();
         if (m.type === 'download') {
+          // only the first model load counts: helpers that join later read it from the cache
+          if (anyReady) return;
           files[m.file] = [m.loaded, m.total]; const v = Object.values(files), f = v.reduce((a, b) => a + b[0], 0) / v.reduce((a, b) => a + b[1], 0);
-          onP?.(0.3 * f, f > 0.995 ? 'Loading the speech model' : 'Downloading speech model (first time only)');
+          onP(0.3 * f, f > 0.995 ? 'Loading the speech model' : 'Downloading speech model (first time only)');
         } else if (m.type === 'piece') {
           if (m.done) learn(w);
-          w.pieceAt = Date.now(); w.pieceSec = m.sec;
+          w.pieceAt = Date.now(); w.pieceSec = m.sec; w.pieceTotal = m.total;
           partial.set(m.i, m.done / m.total);
           const n = workers.filter((x) => x.busy).length;
-          onP?.(0.3 + 0.7 * Math.min(1, share() / total), `Transcribing on this computer${n > 1 ? ` · ${n} at once` : ''}`);
+          label = `Transcribing on this computer${n > 1 ? ` · ${n} at once` : ''}`;
+          onP(0.3 + 0.7 * Math.min(1, share() / total), label);
         }
         else if (m.type === 'log') { if (first) onLog?.(m.msg); }
         else if (m.type === 'ready') {
           anyReady = true; w.gpu = m.gpu;
           if (first) {
             gpu = m.gpu;
-            onP?.(0.3 + 0.7 * doneLen() / total, m.words ? 'Transcribing with word-level timing' : 'Transcribing on this computer');
+            onP(0.3 + 0.7 * doneLen() / total, m.words ? 'Transcribing with word-level timing' : 'Transcribing on this computer');
             // the graphics card is busy with one; on the CPU the others join in (the model is cached by now)
             if (!gpu) for (let k = 1; k < maxW && todo.length > 1; k++) spawn(false);
           }
@@ -601,7 +623,7 @@ export function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'a
           part.blocks[m.i] = { words: m.words, segments: m.segments };
           onBlock?.(part);
           const n = workers.filter((x) => x.busy).length;
-          onP?.(0.3 + 0.7 * Math.min(1, doneLen() / total), `Transcribing on this computer${n > 1 ? ` · ${n} at once` : ''}`);
+          onP(0.3 + 0.7 * Math.min(1, share() / total), `Transcribing on this computer${n > 1 ? ` · ${n} at once` : ''}`);
           next(w);
         } else if (m.type === 'error') drop(w, m.msg, m.i);
       };
@@ -632,7 +654,7 @@ export function transcribeLocal(pcm16k, D, { quality = 'accurate', language = 'a
       if (mixed) onLog?.('Some parts have phrase timing only');
       end(null, { words, segments, language: language !== 'auto' ? language : null, source: 'local', wordLevel: false });
     };
-    if (!todo.length) { onP?.(1, 'Restored from the last saved point'); return finish(); }
+    if (!todo.length) { onP(1, 'Restored from the last saved point'); return finish(); }
     spawn(true);
   });
 }
