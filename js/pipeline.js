@@ -5,6 +5,9 @@ export const MIX_STYLES = ['stream', 'streamBox', 'bigWord', 'streamDuo', 'story
 import { put, get, del, saveProject, blobURL } from './store.js';
 import { mp4Audio16k } from './mp4audio.js';
 import { uid, fmtTime } from './ui.js';
+import { FEATURES } from './features.js';
+import { findClips } from './finder.js';
+import { blankEdit } from './autoedit.js';
 
 // Bumped when face finding / framing improves: older projects get their framing re-checked once.
 export const FRAMING_V = 2;
@@ -184,12 +187,13 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
   // “Finance value” setup: always look for advice and useful information, whatever the detector thinks
   const forced = su.content === 'value' ? { id: 'finance', label: AN.GENRES.finance.label, confidence: 100, forced: true } : null;
   const genre0 = forced || AN.detectGenre({ A, D, V, tr, duration: meta.duration });
-  const llmP = tr && settings.claudeKey
+  const llmP = FEATURES.autoEdit && tr && settings.claudeKey
     ? AN.llmMoments({ tr, D, V, duration: meta.duration, title: project.title, settings, focus: su.focus, length: su.length, genre: genre0.id }).catch((e) => { onLog?.(e.message); return []; })
     : Promise.resolve([]);
   await scan;
   check();
 
+  if (!FEATURES.autoEdit) return finderFinish(project, { url, meta, A, D, V, tr, set, done, check, onLog, settings, signal, ckKey });
   // 4. Detect
   set('detect', 0.1, 'Scoring every second for laughs, hype, hooks, stories and reactions');
   if (tr && settings.claudeKey) set('detect', 0.3, 'Claude is reading the conversation for the best moments');
@@ -314,6 +318,74 @@ export async function runPipeline(project, { file, subtitleFile, settings, onSta
   project.language = tr?.language || null;
   await put('kv', 'an_' + project.id, { A, D, V, tr });
   await del('kv', ckKey).catch(() => {});
+  await saveProject(project);
+  return project;
+}
+
+// Viral Clip Finder: rank distinct moments across the whole source and hand them to the Manual Editor
+// as plain source ranges. No hook text, captions, crop or effects are applied: the editor decides those.
+export function finderClips(project, res, { tr, D }) {
+  return res.picks.map((pk) => {
+    const clip = { id: uid(), title: `#${pk.rank} · ${pk.label}`, category: 'Finder', type: 'finder', start: pk.start, end: pk.end, peak: pk.payoff, payoffAt: pk.payoff, scores: { total: pk.score }, finder: pk, createdAt: Date.now() };
+    clip.edit = blankEdit({ clip, project, tr, D, aspect: '9:16' });
+    clip.versions = [{ id: uid(), label: 'Source range', at: Date.now(), edit: structuredClone(clip.edit) }];
+    return clip;
+  });
+}
+function finderSummary(res) {
+  return { at: Date.now(), analysed: res.analysed, chunks: res.chunks, note: res.note, scoreLabel: res.scoreLabel, topReason: res.top?.topReason || null };
+}
+async function playbookFor() {
+  try { return (await get('kv', 'playbook'))?.findings?.filter((f) => f.status === 'approved') || []; } catch { return []; }
+}
+async function finderFinish(project, { url, meta, A, D, V, tr, set, done, check, onLog, settings, signal, ckKey }) {
+  set('detect', 0.2, 'Scanning the whole video in overlapping 90 s chunks');
+  const res = findClips({ tr, D, A, V, duration: meta.duration, transcriptSource: tr?.source || null, playbook: await playbookFor() });
+  done('detect', `${res.picks.length} distinct moment${res.picks.length === 1 ? '' : 's'} · ${res.chunks} chunks scanned`);
+  done('score', res.top ? `Post this first: ${res.top.label}` : 'No clear payoff found');
+  const clips = finderClips(project, res, { tr, D });
+  // speaker positions are tracked so the editor can suggest framing; nothing is applied
+  if (clips.length && settings.speakerCamera !== false) {
+    set('edit', 0.05, 'Tracking faces for framing suggestions');
+    try {
+      const { trackSpeakers } = await import('./faces.js');
+      const cams = await trackSpeakers(url, clips, { tr, D, fuse: settings.speakerDetect !== false, signal, lanes: 2 }, (p) => set('edit', 0.05 + p * 0.9, 'Tracking faces for framing suggestions'), onLog);
+      clips.forEach((c) => { const r = cams.get(c.id); if (r?.path?.length) { c.camera = r.path; c.people = r.people; } });
+      project.framingV = FRAMING_V;
+    } catch (e) { if (e?.name === 'AbortError') throw e; onLog?.(`Face tracking skipped: ${e.message}`); }
+    check();
+  }
+  done('edit', `${clips.length} source range${clips.length === 1 ? '' : 's'} ready for the Manual Editor`);
+  done('music', 'Sound is chosen in the editor');
+  const peaks = clips.map((c) => c.finder.opening.t);
+  const thumbs = peaks.length ? await AN.grabThumb(url, peaks, 360).catch(() => []) : [];
+  clips.forEach((c, i) => (c.thumb = thumbs[i] || null));
+  done('preview');
+  check();
+  project.clips = clips;
+  project.finder = finderSummary(res);
+  project.status = 'ready';
+  project.transcriptSource = tr?.source || null;
+  project.language = tr?.language || null;
+  await put('kv', 'an_' + project.id, { A, D, V, tr });
+  await del('kv', ckKey).catch(() => {});
+  await saveProject(project);
+  return project;
+}
+
+// A YouTube link with the user's own SRT/VTT but no original file: the transcript is analysed on its own
+// and every result is labelled transcript-only. Export needs the original, so the clips wait for it.
+export async function runTranscriptOnly(project, subtitleText, fileName = 'captions') {
+  const duration = project.duration || project.source?.duration || 0;
+  const tr = AN.parseSubtitles(subtitleText, null);
+  tr.source = 'file';
+  const dur = duration || Math.ceil(tr.segments.at(-1)?.t1 ?? tr.words.at(-1)?.t1 ?? 0);
+  const res = findClips({ tr, duration: dur, transcriptSource: `captions file (${fileName})`, playbook: await playbookFor() });
+  project.clips = finderClips({ ...project, width: 1920, height: 1080 }, res, { tr, D: null });
+  project.finder = finderSummary(res);
+  project.transcriptSource = 'file';
+  project.duration = project.duration || dur;
+  await put('kv', 'an_' + project.id, { A: null, D: null, V: null, tr });
   await saveProject(project);
   return project;
 }

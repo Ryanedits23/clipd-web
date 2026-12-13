@@ -40,6 +40,8 @@ export const fontStack = (f) => f === 'Impact' ? 'Impact, "Arial Black", sans-se
 // Caption styles modelled on the viral references (stream highlights + ranking compilations).
 // hotColor:false = the spoken word doesn't change colour (emphasised words do). tags = *LAUGHS*-style sound tags.
 export const CAPTION_PRESETS = {
+  // Manual editor default: bold white words, thick black outline, no box behind them
+  outlineBold: { label: 'Bold outline', font: 'Montserrat', size: 84, weight: 900, color: '#FFFFFF', highlight: '#FFFFFF', outline: 12, shadow: 0, bg: 'none', anim: 'none', mode: 'chunk', upper: false, hotColor: false, maxWords: 3 },
   stream: { label: 'Stream pop', font: 'Anton', size: 92, weight: 400, color: '#FFFFFF', highlight: '#FFE500', outline: 7, shadow: 12, bg: 'none', anim: 'pop', mode: 'word', upper: true, hotColor: false, tags: true },
   streamBox: { label: 'Stream box', font: 'Anton', size: 86, weight: 400, color: '#FFE500', highlight: '#FFE500', outline: 0, shadow: 0, bg: 'box', bgColor: 'rgba(10,10,10,.92)', anim: 'pop', mode: 'word', upper: true, hotColor: false, tags: true },
   streamDuo: { label: 'Stream duo', font: 'Anton', size: 84, weight: 400, color: '#FFFFFF', highlight: '#FFE500', outline: 7, shadow: 12, bg: 'none', anim: 'pop', mode: 'chunk', upper: true, hotColor: false, tags: true, maxWords: 2 },
@@ -695,7 +697,7 @@ export function blankEdit({ clip, project, tr, D, aspect = '9:16' }) {
     zooms: [],
     adjust: { brightness: 100, contrast: 100, saturation: 100 },
     transition: 'cut',
-    captions: { enabled: false, preset: 'stream', style: { ...CAPTION_PRESETS.stream }, pos: 0.7, items: [], speakers: { enabled: false, colors: SPEAKER_COLORS.slice(0, 2), names: [] } },
+    captions: { enabled: false, preset: 'outlineBold', style: { ...CAPTION_PRESETS.outlineBold }, pos: 0.7, items: [], speakers: { enabled: false, colors: SPEAKER_COLORS.slice(0, 2), names: [] } },
     music: null, sfx: [], overlays: [],
     audio: { dialogue: 1, normalize: false, denoise: false },
   };

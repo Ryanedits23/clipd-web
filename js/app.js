@@ -1,6 +1,6 @@
 import { h, $, $$, icon, toast, modal, ring, fmtTime, fmtDur, ago, uid, installPointerFX, reducedMotion } from './ui.js';
 import { state, loadAll, saveProject, deleteProject, getSettings, setSettings, netFetch, blobURL, saveTrack, deleteTrack, put, profiles, saveProfiles, activeProfile, dbName } from './store.js';
-import { runPipeline, STAGES } from './pipeline.js';
+import { runPipeline, runTranscriptOnly, STAGES } from './pipeline.js';
 import { openEditor } from './editor.js';
 import { openExport, exportAll, watchExport, exportJob, clipFolder, folderLabel, CATEGORY_ROOT } from './exportui.js';
 import { captionPicker } from './captionui.js';
@@ -22,6 +22,10 @@ import { gate, makePin, checkPin, unlock, signOut } from './gate.js';
 import { installSubmitAlerts, startChannelWatch } from './submitalert.js';
 import { startQueue, queueAdd, queueState } from './postqueue.js';
 import { earnData } from './campaigns.js';
+import { FEATURES } from './features.js';
+import { finderView } from './finderui.js';
+import { analyticsPage } from './analyticsui.js';
+import { researchPage } from './researchui.js';
 
 const view = $('#view');
 let current = null, cleanup = null;
@@ -52,7 +56,7 @@ addEventListener('popstate', (e) => e.state && go(e.state.name, e.state.params, 
 /* ---------------- Shell ---------------- */
 function shell() {
   const nav = h('nav', { class: 'nav' },
-    navBtn('home', 'home', 'Home'), navBtn('clips', 'grid', 'Clips'), navBtn('library', 'music', 'Library'), navBtn('brand', 'badge', 'Brand'), navBtn('channel', 'youtube', 'Channel'), navBtn('earn', 'bolt', 'Earn'));
+    navBtn('home', 'home', 'Home'), navBtn('clips', 'edit', 'Editor'), navBtn('library', 'music', 'Library'), navBtn('brand', 'badge', 'Brand'), navBtn('channel', 'youtube', 'Channel'), navBtn('analytics', 'sliders', 'Analytics'), navBtn('research', 'search', 'Research'), navBtn('earn', 'bolt', 'Earn'));
   $('#titlebar').replaceChildren(
     h('div', { class: 'brand' }, h('span', { class: 'logo', html: `<svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><g class="m-back"><rect x="10" y="12" width="26" height="40" rx="6" transform="rotate(-14 23 32)" fill="#3A2E7A"/></g><g class="m-mid"><rect x="19" y="10" width="26" height="42" rx="6" transform="rotate(-4 32 31)" fill="#6E4BFF"/></g><g class="m-front"><rect x="28" y="10" width="26" height="44" rx="6" transform="rotate(8 41 32)" fill="#B79CFF"/><path d="M37.5 25.5v13.5l11-6.4z" fill="#0A0A0B" transform="rotate(8 41 32)"/></g></svg>` }), h('b', {}, 'clipd')),
     nav,
@@ -61,7 +65,15 @@ function shell() {
 }
 function navBtn(route, ic, label) {
   return h('button', { class: 'nav-btn', 'data-route': route, onclick: () => {
-    if (route === 'clips') { const p = state.projects.find((x) => x.status === 'ready'); return p ? go('discovery', { id: p.id }) : toast('Analyse a video first'); }
+    if (route === 'clips') {
+      // Editor: reopens the clip you edited last, else the top pick of your latest video
+      const last = state.settings.lastEdit, lp = last && state.projects.find((x) => x.id === last.p && x.mediaKey && x.clips?.some((c) => c.id === last.c));
+      if (lp) return go('editor', { id: lp.id, clip: last.c });
+      const p = state.projects.find((x) => x.status === 'ready' && x.mediaKey && x.clips?.length);
+      if (!p) return toast('Add a video first — the Editor opens your clips');
+      const top = p.clips.find((c) => c.finder?.rank === 1) || p.clips[0];
+      return go('editor', { id: p.id, clip: top.id });
+    }
     go(route);
   } }, icon(ic, 16), label);
 }
@@ -170,15 +182,15 @@ async function home(page) {
     h('div', { class: 'ambient soft' }, h('i'), h('i')),
     h('section', { class: 'hero dash rise' },
       h('div', { class: 'dash-head' },
-        h('div', {}, h('h1', {}, `${greeting()}${name ? `, ${name}` : ''}`), h('p', { class: 'lead' }, 'Drop a long video — clipd finds the moments worth posting and edits them for TikTok, Reels and Shorts.')),
+        h('div', {}, h('h1', {}, `${greeting()}${name ? `, ${name}` : ''}`), h('p', { class: 'lead' }, FEATURES.autoEdit ? 'Drop a long video — clipd finds the moments worth posting and edits them for TikTok, Reels and Shorts.' : 'Drop a long video — clipd ranks the moments worth posting, then you edit the best one.')),
         state.projects.length ? h('div', { class: 'dash-stats' },
           h('div', {}, h('b', {}, String(state.projects.length)), h('span', {}, state.projects.length === 1 ? 'video' : 'videos')),
           h('div', {}, h('b', {}, String(state.projects.reduce((a, p) => a + (p.clips?.length || 0), 0))), h('span', {}, 'clips'))) : null),
-      h('div', { class: 'create-grid' }, drop, h('div', { class: 'create-side' }, autopilotSwitch(), liveCard()))),
-    h('section', { class: 'shelf rise', style: { '--d': '90ms' } },
+      h('div', { class: 'create-grid' }, drop, h('div', { class: 'create-side' }, FEATURES.autoEdit ? autopilotSwitch() : linkBox(), liveCard()))),
+    FEATURES.autoEdit ? h('section', { class: 'shelf rise', style: { '--d': '90ms' } },
       h('div', { class: 'shelf-head' }, h('h2', {}, 'Start with a format'), h('span', { class: 'muted small' }, 'Pick a look, then choose your video')),
       h('div', { class: 'fmt-row hscroll' }, FORMAT_TILES.filter((k) => FORMATS[k]).map((k, i) => h('button', { class: `fmt-tile spot ${k === usedFmt ? 'last' : ''}`, style: { '--i': i }, title: FORMATS[k].desc, onclick: () => pickFormat(k) },
-        formatArt(k), h('div', { class: 'fmt-meta' }, h('b', {}, FORMATS[k].label), k === usedFmt ? h('span', { class: 'fmt-last' }, 'Last used') : null)))), fpick),
+        formatArt(k), h('div', { class: 'fmt-meta' }, h('b', {}, FORMATS[k].label), k === usedFmt ? h('span', { class: 'fmt-last' }, 'Last used') : null)))), fpick) : null,
     recentC.length ? h('section', { class: 'shelf rise', style: { '--d': '160ms' } }, h('div', { class: 'shelf-head' }, h('h2', {}, 'Recent clips'), h('button', { class: 'link-btn small', onclick: () => go('clips') }, 'See all')),
       h('div', { class: 'hscroll' }, recentC.map(({ p, c }, i) => h('button', { class: 'mini-clip spot', style: { '--i': i }, onclick: () => go('editor', { id: p.id, clip: c.id }) },
         h('div', { class: 'mini-thumb' }, c.thumb ? h('img', { src: c.thumb, alt: '' }) : h('div', { class: 'thumb-ph' }, icon('film', 20)), h('span', { class: 'score-pill' }, c.scores.total), h('span', { class: 'badge' }, fmtDur(timelineDur(c.edit))),
@@ -191,6 +203,21 @@ async function home(page) {
         h('div', { class: 'grow' }, h('h3', {}, 'Music library'), h('div', { class: 'muted' }, state.music.length ? `${state.music.filter((t) => t.kind !== 'sfx').length} tracks · ${state.music.filter((t) => t.kind === 'sfx').length} sound effects — analysed for mood, tempo and energy` : 'Upload your own music and sound effects. clipd matches them to clips automatically.')),
         icon('chevron'))),
   ].filter(Boolean));
+}
+// YouTube watch, Shorts or youtu.be link: preview + timestamps; analysis needs the original file or your own captions
+function linkBox() {
+  const inp = h('input', { type: 'url', class: 'grow', placeholder: 'Paste a YouTube, Shorts or youtu.be link', 'aria-label': 'YouTube link' });
+  const goLink = async () => {
+    const v = inp.value.trim(), id = ytId(v);
+    if (!id) { toast('That doesn’t look like a YouTube watch, Shorts or youtu.be link', 'error'); return inp.focus(); }
+    const p = state.projects.find((x) => x.source?.ytId === id) || await youtubeProject(v, id);
+    go(p.status === 'ready' ? 'discovery' : 'analysis', { id: p.id });
+  };
+  inp.addEventListener('keydown', (e) => e.key === 'Enter' && goLink());
+  return h('div', { class: 'fd-linkcard' },
+    h('div', { class: 'strong' }, 'Start from a YouTube link'),
+    h('div', { class: 'muted small' }, 'Preview and timestamps. Ranking needs the original video or your own SRT/VTT — Clipd never downloads from YouTube.'),
+    h('div', { class: 'fd-link' }, icon('youtube', 18), inp, h('button', { class: 'btn primary sm', onclick: goLink }, 'Open')));
 }
 async function youtubeProject(v, id) {
   const p = { id: uid(), title: 'YouTube video', createdAt: Date.now(), clips: [], status: 'needs-source', source: { type: 'youtube', url: v, ytId: id } };
@@ -316,7 +343,7 @@ function liveCard() {
           ? (live.error || (live.recording ? `Recording ${live.recording.name} · ${mb(live.recording.size)}` : 'Waiting for your recorder to write a part…'))
           : 'Clip your stream while you’re still live')),
         h('button', { class: `btn ${live.on ? 'ghost' : 'primary'} sm`, onclick: liveToggle }, live.on ? 'Stop' : 'Start')),
-      live.on ? h('div', { class: 'live-stats muted small' }, `${live.parts} part${live.parts === 1 ? '' : 's'} sent to Autopilot${live.busy ? ' · adding one now…' : ''}`, h('span', {}, ' · '), h('button', { class: 'link-btn', onclick: () => { const q = state.projects.filter((x) => x.live).sort((a, b) => b.createdAt - a.createdAt); const r = q.find((x) => x.status === 'ready') || q[0]; if (!r) return toast('No parts yet — clips appear once the first part finishes'); go(r.status === 'ready' ? 'discovery' : 'analysis', { id: r.id }); } }, 'See clips'))
+      live.on ? h('div', { class: 'live-stats muted small' }, `${live.parts} part${live.parts === 1 ? '' : 's'} sent to the Clip Finder${live.busy ? ' · adding one now…' : ''}`, h('span', {}, ' · '), h('button', { class: 'link-btn', onclick: () => { const q = state.projects.filter((x) => x.live).sort((a, b) => b.createdAt - a.createdAt); const r = q.find((x) => x.status === 'ready') || q[0]; if (!r) return toast('No parts yet — clips appear once the first part finishes'); go(r.status === 'ready' ? 'discovery' : 'analysis', { id: r.id }); } }, 'See clips'))
         : h('details', { class: 'live-how muted small' }, h('summary', {}, 'How to set it up'),
           h('div', {}, '1. In OBS: Settings → Output → Recording. Set the format to MP4 or MKV and turn on “Automatic file splitting” (every 5 minutes).'),
           h('div', {}, '2. Start recording when you go live, then press Start here.'),
@@ -380,6 +407,13 @@ async function setup(page, { files = [], id, subs, manual, format }) {
   }
 
   function draw() {
+    if (!FEATURES.autoEdit) {
+      body.replaceChildren(
+        sec(1, 'What happens', 'The Viral Clip Finder scans the whole video and ranks distinct moments',
+          h('ul', { class: 'reasons' }, h('li', {}, 'Every second is checked in overlapping chunks: speech, reactions, motion, faces and pauses.'), h('li', {}, 'You get one “Post this first” pick and every other strong moment — no padding.'), h('li', {}, 'Nothing is edited for you: each clip opens in the Manual Editor as a plain source range.'))),
+        sec(2, 'Options', null, h('div', { class: 'su-toggles' }, toggle('speakerCamera', 'Track faces', 'Used only to suggest framing in the editor'))));
+      return summary();
+    }
     const sfxOk = !(su.editFormat === 'split'), simple = su.editFormat === 'simple';
     body.replaceChildren(
       sec(1, 'Where will you post?', 'Sets the shape of every clip', opts(Object.entries(PLATFORMS), su.platform, (k) => set('platform', k))),
@@ -419,7 +453,8 @@ async function setup(page, { files = [], id, subs, manual, format }) {
   function summary() {
     const n = queue.length;
     sumEl.textContent = [PLATFORMS[su.platform].label + ' · ' + PLATFORMS[su.platform].aspect, CONTENT[su.content].label === 'Auto' ? null : CONTENT[su.content].label, su.count === 'auto' ? 'Every viral moment' : `Up to ${su.count} clips each`, LENGTHS[su.length].label.split(' ·')[0] + ' length', +su.variations > 1 ? `${su.variations} versions of each` : null].filter(Boolean).join(' · ');
-    goBtn.firstChild.textContent = n > 1 ? `Create clips from ${n} videos` : 'Create clips';
+    goBtn.firstChild.textContent = !FEATURES.autoEdit ? (n > 1 ? `Find clips in ${n} videos` : 'Find clips') : n > 1 ? `Create clips from ${n} videos` : 'Create clips';
+    if (!FEATURES.autoEdit) sumEl.textContent = `${n} video${n === 1 ? '' : 's'} · ranked by the Viral Clip Finder · opened in the Manual Editor`;
   }
   async function start() {
     if (!queue.length) return toast('Add a video first', 'error');
@@ -450,12 +485,12 @@ async function setup(page, { files = [], id, subs, manual, format }) {
   page.append(h('div', { class: 'su-layout' },
     h('aside', { class: 'su-side rise' },
       h('div', { class: 'eyebrow' }, h('span', { class: 'dot' }), 'Before processing'),
-      h('h1', { class: 'su-title' }, 'Set up your clips'),
+      h('h1', { class: 'su-title' }, FEATURES.autoEdit ? 'Set up your clips' : 'Find clips'),
       h('p', { class: 'muted' }, 'Choose everything now — clipd processes the video once, exactly how you want it.'),
       h('div', { class: 'psec-title', style: { marginTop: '18px' } }, queue.length > 1 ? 'Videos' : 'Video'), list,
       h('button', { class: 'link-btn su-add', onclick: () => { const i = h('input', { type: 'file', accept: 'video/*,.mkv,.mov', multiple: true }); i.onchange = () => addFiles([...i.files]); i.click(); } }, icon('plus', 14), 'Add more videos — same setup'),
       h('div', { class: 'su-foot' }, sumEl, goBtn, h('button', { class: 'btn ghost sm', onclick: () => history.length > 1 ? history.back() : go('home') }, 'Cancel'))),
-    h('div', { class: 'su-main rise', style: { '--d': '80ms' } }, presetBar, body)));
+    h('div', { class: 'su-main rise', style: { '--d': '80ms' } }, FEATURES.autoEdit ? presetBar : null, body)));
   function addFiles(fs) {
     const add = fs.filter(isVideo).filter((f) => !queue.some((q) => q.name === f.name && q.size === f.size));
     queue.push(...add); drawFiles(); summary();
@@ -463,7 +498,7 @@ async function setup(page, { files = [], id, subs, manual, format }) {
   }
   cleanup = { addFiles };
   drawPresets(); drawFiles(); draw();
-  const auto = autopilot() && !manual;
+  const auto = FEATURES.autoEdit && autopilot() && !manual;
   if (auto) { Object.assign(su, VIRAL_SETUP, { focus: (state.settings.autopilotFocus || '').trim() }, format && FORMATS[format] ? { editFormat: format } : {}); summary(); return start(); }
   page.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) start(); });
 }
@@ -504,7 +539,7 @@ async function runQueue() {
       await Promise.race([job, new Promise((_, rej) => signal.addEventListener('abort', () => rej(new DOMException('Cancelled', 'AbortError')), { once: true }))]);
       delete p.error; delete p.retries; await saveProject(p);
       runner.stats.videos++; runner.stats.clips += p.clips.length;
-      if (p.clips.length && window.native && (p.setup?.autoSave ?? state.settings.autoSave) !== false) exportAll(p, { auto: true });
+      if (FEATURES.autoEdit && p.clips.length && window.native && (p.setup?.autoSave ?? state.settings.autoSave) !== false) exportAll(p, { auto: true });
       emit('done', p);
     } catch (e) {
       if (e.name === 'AbortError' && runner.ctrl.signal.reason === 'deleted') { emit('deleted', p); continue; }
@@ -594,7 +629,12 @@ async function analysis(page, { id }) {
         h('div', { class: 'row gap-s wrap big-choose' },
           h('button', { class: 'btn primary', onclick: () => { const i = h('input', { type: 'file', accept: 'video/*,.mkv,.mov' }); i.onchange = () => i.files[0] && startFiles([i.files[0]], p, subs); i.click(); } }, icon('upload', 16), 'Choose video file'),
           h('button', { class: 'btn ghost', onclick: () => (window.native ? window.native.openExternal('https://studio.youtube.com') : open('https://studio.youtube.com')) }, icon('external', 15), 'Open YouTube Studio')))),
-      dropZone('Or drop it here', 'MP4, MOV, MKV or WebM', 'video/*,.mkv,.mov', (f) => startFiles([f], p, subs), subPick))));
+      dropZone('Or drop it here', 'MP4, MOV, MKV or WebM', 'video/*,.mkv,.mov', (f) => startFiles([f], p, subs), subPick),
+      FEATURES.autoEdit ? null : h('div', { class: 'callout fd-caponly' }, h('div', { class: 'callout-ic' }, icon('captions', 18)), h('div', {},
+        h('h3', {}, 'No video file? Rank from captions'),
+        h('p', { class: 'muted' }, 'Clipd can’t read another channel’s captions. Add your own SRT/VTT (for your video: YouTube Studio → Subtitles → ⋮ → Download) and the Finder ranks moments from what’s said. Results are labelled transcript-only; editing and export need the original file.'),
+        h('div', { class: 'row gap-s wrap' }, h('button', { class: 'btn ghost', onclick: () => { const i = h('input', { type: 'file', accept: '.srt,.vtt' }); i.onchange = async () => { const f = i.files[0]; if (!f) return; try { await runTranscriptOnly(p, await f.text(), f.name); go('discovery', { id: p.id }); } catch (e) { toast(`Couldn’t read that captions file: ${e.message}`, 'error'); } }; i.click(); } }, icon('upload', 15), 'Choose SRT/VTT'),
+          p.finder ? h('button', { class: 'btn ghost', onclick: () => go('discovery', { id: p.id }) }, 'See transcript-only results') : null))))));
     return;
   }
 
@@ -688,6 +728,7 @@ async function checkFraming(p, redraw) {
 async function discovery(page, { id }) {
   const p = state.projects.find((x) => x.id === id);
   if (!p) return go('home');
+  if (!FEATURES.autoEdit && p.finder) return page.append(finderView(p, { go }));
   const url = await blobURL(p.mediaKey);
   const grid = h('div', { class: 'clip-grid' });
   let typeKey = 'all';
@@ -711,7 +752,7 @@ async function discovery(page, { id }) {
     grid);
   draw();
   const onSeo = () => (grid.isConnected ? draw() : document.removeEventListener('clipd:seo', onSeo));
-  checkFraming(p, () => grid.isConnected && draw());
+  if (FEATURES.autoEdit) checkFraming(p, () => grid.isConnected && draw());
   document.addEventListener('clipd:seo', onSeo);
   // older projects: write titles & hashtags once
   if (p.clips.some((c) => !c.seo)) {
@@ -834,7 +875,7 @@ function exportBar(p) {
     });
   };
   if (exportJob(p.id)) bind();
-  const el = h('div', { class: 'export-all rise', style: { '--d': '40ms' } }, h('div', { class: 'grow stack', style: { gap: '8px' } }, label, bar, window.native && !window.native.mobile && !window.native.web ? folder : null), fmtBtn, capBtn, postBtn, btn);
+  const el = h('div', { class: 'export-all rise', style: { '--d': '40ms' } }, h('div', { class: 'grow stack', style: { gap: '8px' } }, label, bar, window.native && !window.native.mobile && !window.native.web ? folder : null), FEATURES.autoEdit ? fmtBtn : null, FEATURES.autoEdit ? capBtn : null, postBtn, btn);
   return el;
 }
 function seoRow(p, c) {
@@ -942,7 +983,7 @@ function clipCard(p, c, i, url) {
       c.manual ? h('div', { class: 'cc-manual muted small' }, icon('edit', 13), 'Made by you — no automatic edits') : h('div', { class: 'cc-scores' }, [['Hook', s.hook], ['Entertain', s.entertainment ?? s.payoff ?? s.comedy], ['Retention', s.retention], ['Surprise', s.unexpected ?? s.replay], ['Share', s.share]].map(([l, v]) => h('div', { class: 'mini-score' }, h('span', {}, l), h('b', {}, v), h('div', { class: 'bar' }, h('i', { style: { '--v': `${v}%` } }))))),
       seoRow(p, c),
       h('div', { class: 'cc-foot' }, h('div', { class: 'cc-music muted small ellipsis', title: music }, music),
-        c.manual || c.type === 'compilation' ? null : h('button', { class: 'icon-btn sm', title: 'Remix — one more version in another style', 'aria-label': 'Remix', onclick: (e) => remix(p, c, e.currentTarget) }, icon('layers', 15)),
+        !FEATURES.autoEdit || c.manual || c.type === 'compilation' ? null : h('button', { class: 'icon-btn sm', title: 'Remix — one more version in another style', 'aria-label': 'Remix', onclick: (e) => remix(p, c, e.currentTarget) }, icon('layers', 15)),
         h('button', { class: 'icon-btn sm', title: 'Skip — remove this clip', 'aria-label': 'Skip clip', onclick: () => skipClip(p, c) }, icon('x', 15))),
       c.manual ? null : h('details', {}, h('summary', {}, 'Why this moment'), why),
       h('div', { class: 'cc-actions' }, h('button', { class: 'btn primary sm', onclick: () => go('editor', { id: p.id, clip: c.id }) }, icon('edit', 15), 'Edit'), h('button', { class: 'btn ghost sm', onclick: () => { notePref(c, 'a'); openExport(p, c); } }, icon('export', 15), 'Export'), h('button', { class: 'btn ghost sm', title: 'Post to one of your channels (Shift-click for more options)', onclick: (e) => { notePref(c, 'a'); if (e.shiftKey) openPost(p, c); else quickPost(p, c, e.currentTarget); } }, icon('upload', 15), 'Post'))));
@@ -996,6 +1037,7 @@ async function editor(page, { id, clip }) {
   const p = state.projects.find((x) => x.id === id);
   if (!p) return go('home');
   page.classList.add('full');
+  if (clip) { state.settings.lastEdit = { p: id, c: clip }; setSettings(state.settings).catch(() => {}); }
   cleanup = await openEditor(page, p, clip, { back: () => go('discovery', { id }) });
 }
 
@@ -1192,18 +1234,18 @@ async function settingsModal() {
     window.native ? h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.notifyDone !== false, onchange: (e) => (s.notifyDone = e.target.checked) }), h('span', { class: 'switch' }), 'Notify me when the queue finishes') : null,
     h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.categoryFolders !== false, onchange: (e) => (s.categoryFolders = e.target.checked) }), h('span', { class: 'switch' }), 'Also sort clips into category folders (Funny, Hype, Insights…) — no extra disk space'),
     h('div', { class: 'psec-title' }, 'Defaults'),
-    h('div', { class: 'field' }, h('label', {}, 'Caption style'), h('select', { onchange: (e) => (s.captionPreset = e.target.value) }, [['auto', 'Auto — best per clip'], ...Object.entries(CAPTION_PRESETS).map(([k, v]) => [k, v.label])].map(([v, l]) => h('option', { value: v, selected: (!s.captionPreset || s.captionPreset === 'auto' ? 'auto' : presetKey(s.captionPreset)) === v }, l)))),
-    h('div', { class: 'field' }, h('label', {}, 'Editing format'), h('select', { onchange: (e) => (s.editFormat = e.target.value) }, mainFormats(s.editFormat || 'auto').map(([v, f]) => h('option', { value: v, selected: (s.editFormat || 'auto') === v }, f.label)))),
-    h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.autoSfx !== false, onchange: (e) => (s.autoSfx = e.target.checked) }), h('span', { class: 'switch' }), 'Add sound effects automatically (whooshes, impacts, pops)'),
+    !FEATURES.autoEdit ? null : h('div', { class: 'field' }, h('label', {}, 'Caption style'), h('select', { onchange: (e) => (s.captionPreset = e.target.value) }, [['auto', 'Auto — best per clip'], ...Object.entries(CAPTION_PRESETS).map(([k, v]) => [k, v.label])].map(([v, l]) => h('option', { value: v, selected: (!s.captionPreset || s.captionPreset === 'auto' ? 'auto' : presetKey(s.captionPreset)) === v }, l)))),
+    !FEATURES.autoEdit ? null : h('div', { class: 'field' }, h('label', {}, 'Editing format'), h('select', { onchange: (e) => (s.editFormat = e.target.value) }, mainFormats(s.editFormat || 'auto').map(([v, f]) => h('option', { value: v, selected: (s.editFormat || 'auto') === v }, f.label)))),
+    !FEATURES.autoEdit ? null : h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.autoSfx !== false, onchange: (e) => (s.autoSfx = e.target.checked) }), h('span', { class: 'switch' }), 'Add sound effects automatically (whooshes, impacts, pops)'),
     h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.speakerCamera !== false, onchange: (e) => (s.speakerCamera = e.target.checked) }), h('span', { class: 'switch' }), 'Speaker camera — keep whoever is talking centred and cut between people'),
-    h('div', { class: 'field' }, h('label', {}, 'Transitions'), h('select', { onchange: (e) => (s.transition = e.target.value) }, [['auto', 'Auto — suits each editing style'], ...Object.entries(TRANSITIONS).map(([v, t]) => [v, `${t.label} — ${t.hint}`])].map(([v, l]) => h('option', { value: v, selected: (s.transition || 'auto') === v }, l)))),
-    h('div', { class: 'field' }, h('label', {}, 'Zoom style'), h('select', { onchange: (e) => (s.zoomStyle = e.target.value) }, Object.entries(ZOOM_STYLES).map(([v, z]) => h('option', { value: v, selected: (s.zoomStyle || 'smooth') === v }, `${z.label} — ${z.hint}`)))),
+    !FEATURES.autoEdit ? null : h('div', { class: 'field' }, h('label', {}, 'Transitions'), h('select', { onchange: (e) => (s.transition = e.target.value) }, [['auto', 'Auto — suits each editing style'], ...Object.entries(TRANSITIONS).map(([v, t]) => [v, `${t.label} — ${t.hint}`])].map(([v, l]) => h('option', { value: v, selected: (s.transition || 'auto') === v }, l)))),
+    !FEATURES.autoEdit ? null : h('div', { class: 'field' }, h('label', {}, 'Zoom style'), h('select', { onchange: (e) => (s.zoomStyle = e.target.value) }, Object.entries(ZOOM_STYLES).map(([v, z]) => h('option', { value: v, selected: (s.zoomStyle || 'smooth') === v }, `${z.label} — ${z.hint}`)))),
     h('div', { class: 'field' }, h('label', {}, 'Default format'), h('select', { onchange: (e) => (s.defaultAspect = e.target.value) }, ['9:16', '16:9', '1:1', '4:5'].map((a) => h('option', { selected: s.defaultAspect === a }, a)))),
     h('div', { class: 'note' }, icon('info', 16), h('span', {}, 'Keys are stored only on this device and sent directly to the provider you configure. Your videos never leave your computer except audio sent for transcription.'))),
   [{ label: 'Cancel' }, { label: 'Save', primary: true, onClick: async () => { await setSettings(s); state.settings = s; window.native?.setStartWithSystem?.(s.startWithSystem !== false); toast('Settings saved', 'ok'); } }]);
 }
 
-const PAGES = { home, setup, analysis, discovery, editor, library, brand: brandPage, clips: discovery, channel: channelPage, earn: earnPage };
+const PAGES = { home, setup, analysis, discovery, editor, library, brand: brandPage, clips: discovery, channel: channelPage, analytics: analyticsPage, research: researchPage, earn: earnPage };
 
 /* ---------------- Boot ---------------- */
 /* ---------------- Drag & drop anywhere ---------------- */

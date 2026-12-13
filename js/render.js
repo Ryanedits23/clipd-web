@@ -227,7 +227,8 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
   // split-screen reference with the creator's own picture: streamer on top (wider), the picture below on black
   const ref = layout !== 'fit' && edit.overlays?.find((o) => o.type === 'ref' && o.key && t >= o.t0 && t < o.t1);
   const refImg = ref ? loadImg(ref.key) : null;
-  if (v.readyState >= 2) {
+  if (opts.crop) { ctx.save(); ctx.beginPath(); ctx.rect(cw * opts.crop.l, ch * opts.crop.t, cw * (1 - opts.crop.l - opts.crop.r), ch * (1 - opts.crop.t - opts.crop.b)); ctx.clip(); }
+  if (v.readyState >= 2 && !opts.blank && !edit.tracks?.video?.hide) {
     if (refImg?.complete && refImg.naturalWidth) {
       const top = Math.round(ch * 0.54);
       drawCrop(ctx, v, x, y, Math.max(1, z * 0.76), 0, 0, cw, top, centre, fy);
@@ -282,8 +283,9 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
       drawCrop(ctx, v, x, y, z, 0, 0, cw, ch, centre, fy);
     }
   }
+  if (opts.crop) ctx.restore();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (opts.broll?.v?.readyState >= 2) drawBroll(ctx, opts.broll.v, cw, ch, opts.broll.a);
+  if (opts.broll?.v?.readyState >= 2 && !edit.tracks?.overlay?.hide) drawBroll(ctx, opts.broll.v, cw, ch, opts.broll.a);
   ctx.filter = 'none';
   if (edit.look) postLook(ctx, edit.look, cw, ch);
   if (tr?.kind === 'whip' || tr?.kind === 'blur') fastBlur(ctx, ctx.canvas, (1 - e) * (tr.kind === 'whip' ? 40 : 30), cw, ch, tr.kind === 'whip');
@@ -302,7 +304,7 @@ export function drawFrame(ctx, v, edit, t, src, cw, ch, opts = {}) {
   if (tr && tr.snap) drawOutgoing(ctx, tr, e, cw, ch);
   if (tr?.kind === 'flash') { ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - clamp(tr.p, 0, 1)) ** 2})`; ctx.fillRect(0, 0, cw, ch); }
   drawOverlays(ctx, edit, t, cw, ch);
-  if (edit.captions.enabled) drawCaptions(ctx, edit, src, cw, ch);
+  if (edit.captions.enabled && !edit.tracks?.captions?.hide && !opts.blank) drawCaptions(ctx, edit, src, cw, ch);
   if (edit.progress) drawProgress(ctx, t, timelineDur(edit), cw, ch);
   if (brandOn(edit)) drawBrand(ctx, cw, ch, edit);
   ctx.restore();
@@ -458,7 +460,9 @@ function drawRanking(ctx, o, t, cw, ch, edit) {
 }
 
 function drawOverlays(ctx, edit, t, cw, ch) {
+  const hideText = edit.tracks?.text?.hide, hideOv = edit.tracks?.overlay?.hide;
   for (const o of edit.overlays) {
+    if ((hideText && (o.type === 'text' || o.type === 'hook')) || (hideOv && o.type === 'image')) continue;
     if (o.type === 'broll' || o.type === 'ref') continue; // drawn with the picture (b-roll over it, a split-screen reference beside it)
     if (o.type === 'ranking') { if (t >= o.t0 && t <= o.t1 + 0.1) drawRanking(ctx, o, t, cw, ch, edit); continue; }
     if (o.type === 'headline') { drawHeadline(ctx, o, cw, ch); continue; }
@@ -471,9 +475,11 @@ function drawOverlays(ctx, edit, t, cw, ch) {
       const img = loadImg(o.key);
       if (img.complete && img.naturalWidth) { const w = o.w * cw, hh = w * (img.naturalHeight / img.naturalWidth); ctx.drawImage(img, o.x * cw - w / 2, o.y * ch - hh / 2, w, hh); }
     } else {
-      ctx.font = `800 ${Math.round(cw * 0.06)}px Inter, system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = cw * 0.008; ctx.strokeStyle = '#000'; ctx.lineJoin = 'round';
-      ctx.strokeText(o.text, o.x * cw, o.y * ch); ctx.fillStyle = '#fff'; ctx.fillText(o.text, o.x * cw, o.y * ch);
+      // text clips: font, size, colour and a thick outline (no box behind the words)
+      ctx.font = `${o.weight || 800} ${Math.round(cw * (o.size || 0.06))}px ${o.font ? fontStack(o.font) : 'Inter, system-ui'}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const ol = o.outline ?? 9;
+      if (ol > 0) { ctx.lineWidth = (ol / 1080) * cw * 2; ctx.strokeStyle = o.outlineColor || '#000'; ctx.lineJoin = 'round'; ctx.miterLimit = 2; ctx.strokeText(o.text, o.x * cw, o.y * ch); }
+      ctx.fillStyle = o.color || '#fff'; ctx.fillText(o.text, o.x * cw, o.y * ch);
     }
     ctx.globalAlpha = 1;
   }
@@ -737,6 +743,7 @@ export class Player {
     this.t = 0; this.playing = false; this.exportMode = exportMode;
     // Two decoders: while one plays, the other is already parked on the next section,
     // so jump cuts switch instantly instead of waiting for a seek.
+    this.url = url;
     const mk = () => { const v = document.createElement('video'); v.src = url; v.preload = 'auto'; v.playsInline = true; v.addEventListener('seeked', () => { if (v !== this.v) return; if (this.pendingSeek != null) { const t = this.pendingSeek; this.pendingSeek = null; return this.seek(t); } if (!this.playing) this.draw(); });
       // counts presented frames, so the preview only redraws when the picture actually changed
       if ('requestVideoFrameCallback' in v) { v._fr = 0; const f = () => { v._fr++; v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f); }
@@ -765,11 +772,24 @@ export class Player {
     }
     return v;
   }
+  // dialogue level: track mute, the clip's own volume, and silence over a blank gap
+  dialogueGain() {
+    const e = this.getEdit(), seg = (this.cur && e.segments.includes(this.cur.seg)) ? this.cur.seg : tlToSrc(e, this.t).seg;
+    if (e.tracks?.video?.mute || seg?.gap) return 0;
+    return e.audio.dialogue * (seg?.vol ?? 1);
+  }
+  // swap the decoders to another file with the same timing (preview proxy ⇄ original)
+  async setSource(url) {
+    if (url === this.url) return;
+    this.url = url; const was = this.playing; if (was) this.pause();
+    await Promise.all(this.vids.map((v) => new Promise((r) => { v.addEventListener('loadeddata', r, { once: true }); v.addEventListener('error', r, { once: true }); v.src = url; })));
+    this.nextFor = null; this.cur = null; this.seek(this.t); if (was) this.play();
+  }
   brollAudio(v) { if (this.ac && !v._src) { v._src = this.ac.createMediaElementSource(v); v._src.connect(this.brGain); } }
   syncBroll(force) {
-    const o = this.brollAt(this.t), a = this.getEdit().audio;
+    const o = this.brollAt(this.t);
     for (const [id, v] of this.brolls) if (!o || id !== o.id) v.pause();
-    if (this.ac) this.dGain.gain.setTargetAtTime(a.dialogue * (o?.sound ? o.duck ?? 0.25 : 1), this.ac.currentTime, 0.06);
+    if (this.ac) { const g = this.dialogueGain() * (o?.sound ? o.duck ?? 0.25 : 1); if (g !== this.dTarget) { this.dTarget = g; this.dGain.gain.setTargetAtTime(g, this.ac.currentTime, 0.02); } }
     if (!o) return;
     const v = this.brollEl(o); v.muted = !o.sound;
     if (this.brGain) this.brGain.gain.value = o.volume ?? 1;
@@ -834,8 +854,9 @@ export class Player {
     // back to ~-17 dBFS so it never hits the ceiling and the music underneath stays audible
     // loud (rant style): about +3 dB more, so speech sits near -14 LUFS; the limiter still holds peaks under -1 dB
     this.makeup.gain.value = a.normalize ? (a.loud ? 0.78 : 0.55) : 1;
-    this.dGain.gain.value = a.dialogue;
-    this.sfxGain.gain.value = a.sfx ?? 1;
+    this.dGain.gain.value = this.dialogueGain(); this.dTarget = undefined;
+    this.mute = { music: !!this.getEdit().tracks?.music?.mute };
+    this.sfxGain.gain.value = this.getEdit().tracks?.sfx?.mute ? 0 : a.sfx ?? 1;
   }
   async setMusic(url) {
     this.musicURL = url;
@@ -908,7 +929,7 @@ export class Player {
     if (wasPlaying) { this.sfxPlaying.forEach((s) => { try { s.stop(); } catch { /* noop */ } }); this.sfxPlaying = []; }
     this.syncVideo(true);
     if (wasPlaying) this.scheduleSfx();
-    this.onTime?.(this.t); this.draw();
+    this.onTime?.(this.t); if (!this.v.seeking || this.playing) this.draw();
   }
   syncVideo(force) {
     const edit = this.getEdit(); const m = tlToSrc(edit, this.t);
@@ -953,7 +974,7 @@ export class Player {
     if (this.playing && this.m.paused) this.m.play().catch(() => {});
   }
   musicGainAt(t, src) {
-    const mu = this.getEdit().music; if (!mu) return 0;
+    const mu = this.getEdit().music; if (!mu || this.getEdit().tracks?.music?.mute) return 0;
     const dur = this.duration, local = t - mu.start;
     if (local < 0) return 0;
     let g = mu.volume;
@@ -961,6 +982,8 @@ export class Player {
     const fo = Math.min(mu.fadeOut || 2, Math.max(0.3, dur / 3));
     g *= clamp(local / (mu.fadeIn || 0.01), 0, 1) * clamp((dur - 0.15 - t) / fo, 0, 1);
     if (mu.duck < 1 && this.speechNear(src)) g *= mu.duck;
+    // silence windows (e.g. a beat of nothing before a payoff), with 80 ms ramps
+    for (const gp of this.getEdit().musicGaps || []) g *= clamp(Math.max(gp.t0 - t, t - gp.t1) / 0.08, 0, 1);
     return g;
   }
   async loadSfx(key) {
@@ -1049,7 +1072,10 @@ export class Player {
     }
     const bo = this.brollAt(this.t);
     const broll = bo ? { v: this.brollEl(bo), a: clamp(Math.min(bo.t0 < 0.05 ? 1 : (this.t - bo.t0) / 0.15, bo.t1 > this.duration - 0.05 ? 1 : (bo.t1 - this.t) / 0.15), 0, 1) } : null;
-    drawFrame(this.ctx, this.v, edit, this.t, src, this.canvas.width, this.canvas.height, { trans, capture, broll });
+    const sg = m.seg; let ed = edit;
+    if (sg?.tf) ed = { ...edit, reframe: { ...edit.reframe, mode: 'manual', x: sg.tf.x ?? 0.5, y: sg.tf.y ?? 0.5, zoom: sg.tf.scale ?? 1 } };
+    const crop = sg?.crop && (sg.crop.l || sg.crop.r || sg.crop.t || sg.crop.b) ? sg.crop : null;
+    drawFrame(this.ctx, this.v, ed, this.t, src, this.canvas.width, this.canvas.height, { trans, capture, broll, blank: !!sg?.gap, crop });
     this.drawn = true;
   }
   destroy() { this.pause(); [...this.vids, ...this.brolls.values()].forEach((v) => { v.removeAttribute('src'); v.load(); }); this.stopMusicSrc(); this.m.removeAttribute('src'); this.ac?.close(); }
