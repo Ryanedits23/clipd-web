@@ -19,7 +19,7 @@ input, textarea, [contenteditable], .modal-body, .cc-why, p { user-select: text;
 .titlebar .nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
   height: var(--tabbar); padding: 6px 6px env(safe-area-inset-bottom);
-  display: grid; grid-template-columns: repeat(6, 1fr); gap: 0;
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; /* one row, however many pages */
   border: 0; border-top: 1px solid var(--line); border-radius: 0;
   background: rgba(10, 10, 11, .86); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
 }
@@ -28,7 +28,8 @@ input, textarea, [contenteditable], .modal-body, .cc-why, p { user-select: text;
   font-size: 10.5px; font-weight: 550; letter-spacing: .01em; border-radius: 12px; background: none; box-shadow: none;
   transition: color .18s ease, transform .15s ease;
 }
-.titlebar .nav-btn svg { width: 22px; height: 22px; }
+.titlebar .nav-btn svg { width: 21px; height: 21px; }
+.titlebar .nav-btn { font-size: 9.5px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .titlebar .nav-btn.on { color: var(--accent-2, #B79CFF); background: none; box-shadow: none; }
 .titlebar .nav-btn:active { transform: scale(.94); }
 

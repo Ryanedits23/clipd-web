@@ -1526,3 +1526,7 @@ a.rs-link:hover span:first-child { color: #B9A8FF; }
 .rs-run { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.04); }
 .rs .link-btn { margin-top: 0; }
 .rs .link-btn.muted { color: #8E8E93; } .rs .link-btn.muted:hover { color: #FF8A8A; }
+.rs-checks { display: flex; flex-direction: column; background: #141416; border: 1px solid rgba(255,255,255,.06); border-radius: 14px; padding: 4px 16px; }
+.rs-chk { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
+.rs-chk:last-child { border-bottom: 0; }
+.rs-chk .rs-dot { margin-top: 5px; animation: none; box-shadow: none; }

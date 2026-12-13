@@ -57,7 +57,8 @@ export async function blobURL(key) {
 export async function getSettings() {
   const def = { claudeKey: '', claudeModel: 'claude-opus-5-5', transcriptionKey: '', transcriptionEndpoint: 'https://api.openai.com/v1/audio/transcriptions', transcriptionModel: 'whisper-1', autoStyle: true, localTranscription: true, defaultAspect: '9:16', captionPreset: 'auto', autoSave: true, transcriptionQuality: 'auto', speechLanguage: 'auto', speakerDetect: true };
   const sk = activeProfile().id === 'main' ? 'clipos.settings' : `clipos.settings.${activeProfile().id}`;
-  const s = window.native ? await window.native.getSettings() : JSON.parse(localStorage.getItem(sk) || '{}');
+  let s = {};
+  try { s = window.native ? await window.native.getSettings() : JSON.parse(localStorage.getItem(sk) || '{}'); } catch { /* damaged saved settings: start from the defaults */ }
   return { ...def, ...s };
 }
 export async function setSettings(s) {

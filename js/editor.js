@@ -350,8 +350,10 @@ export async function openEditor(root, project, clipId, nav) {
     try {
       const r = await netFetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': s.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
         body: JSON.stringify({ model: s.claudeModel, max_tokens: 4000, messages: [{ role: 'user', content: `Translate each caption line into natural, punchy ${lang} for short-form video. Keep slang and humour. Return ONLY a JSON array of strings with exactly ${items.length} entries.\n${JSON.stringify(items.map((i) => i.words.map((w) => w.w).join(' ')))}` }] }) });
-      const j = await r.json(); const arr = JSON.parse((j.content?.[0]?.text || '').match(/\[[\s\S]*\]/)[0]);
-      change('translate captions', () => items.forEach((it, i) => setCaptionText(it, arr[i] || '')));
+      if (!r.ok) throw new Error(`Claude request failed (${r.status})`);
+      const j = await r.json(), mt = (j.content?.[0]?.text || '').match(/\[[\s\S]*\]/); if (!mt) throw new Error('no translation came back');
+      const arr = JSON.parse(mt[0]);
+      change('translate captions', () => items.forEach((it, i) => { if (typeof arr[i] === 'string' && arr[i].trim()) setCaptionText(it, arr[i]); }));
       toast('Captions translated', 'ok');
     } catch (e) { toast(`Translation failed: ${e.message}`, 'error'); }
   }

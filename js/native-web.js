@@ -12,7 +12,7 @@
   if (phone()) document.documentElement.classList.add('mobile');
 
   // ---- network ----
-  const DIRECT = new Set(['api.anthropic.com', 'api.openai.com', 'api.groq.com']);
+  const DIRECT = new Set(['api.anthropic.com', 'api.openai.com', 'api.groq.com', 'lndpsimholnpcdxwulgp.supabase.co']); // + Clipd's own Research Agent / screenshot reader
   const RELAY = /^(www\.)?(youtube\.com|itunes\.apple\.com|contentrewards\.com|whop\.com|docs\.google\.com)$/;
   const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:)/i;
   // hosts without the relay (GitHub Pages) say so in a meta tag; those pages then ask for a paste instead

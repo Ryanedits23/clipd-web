@@ -161,7 +161,8 @@ Return ONLY JSON: {"commands":["..."],"explanation":"short sentence"}.`;
   if (!r.ok) return { ok: false, msg: `Assistant request failed (${r.status}).` };
   const j = await r.json(); const m = (j.content?.[0]?.text || '').match(/\{[\s\S]*\}/);
   if (!m) return { ok: false, msg: 'The assistant could not interpret that request.' };
-  const plan = JSON.parse(m[0]); const msgs = [];
+  let plan; try { plan = JSON.parse(m[0]); } catch { return { ok: false, msg: 'The assistant’s reply was garbled — try again.' }; }
+  const msgs = [];
   for (const c of plan.commands || []) { const res = await runCommand(c, ctx, false); if (res.ok) msgs.push(res.msg); }
   return msgs.length ? { ok: true, msg: (plan.explanation ? plan.explanation + ' ' : '') + msgs.join(' ') } : { ok: false, msg: 'Nothing to change for that request.' };
 }

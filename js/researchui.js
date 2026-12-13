@@ -1,5 +1,5 @@
-// Research Agent: watches the channels you pick, 24/7 on Clipd's server (daily at 06:17 SA time, weekly digest on
-// Mondays), and reports patterns in what did well. Public metadata only (titles, public view counts, upload dates):
+// Research Agent: watches the channels you pick, 24/7 on Clipd's server (every 3 hours, straight away when a channel
+// is added, weekly digest on Mondays), and reports patterns in what did well. Public metadata only (titles, public view counts, upload dates):
 // it never downloads videos, never edits, never posts. Findings are patterns to test, not guarantees.
 import { h, icon, toast, ago, modal, uid } from './ui.js';
 import { netFetch, installKey, HOSTED } from './store.js';
@@ -33,8 +33,8 @@ export function researchPage(page) {
   }
   async function addSource() {
     const url = input.value.trim(); if (!url || busy) return input.focus();
-    busy = true; addBtn.disabled = true; addBtn.lastChild.textContent = 'Adding…';
-    try { const r = await call('addSource', { url }); input.value = ''; toast(`Watching ${r.source.title}`, 'ok'); await load(); }
+    busy = true; addBtn.disabled = true; addBtn.lastChild.textContent = 'Checking…';
+    try { const r = await call('addSource', { url }); input.value = ''; toast(r.check?.added ? `${r.source.title}: ${r.check.added} finding${r.check.added > 1 ? 's' : ''} right away` : `Watching ${r.source.title} — first check done`, 'ok', 5000); await load(); }
     catch (e) { toast(e.message, 'error', 6000); }
     finally { busy = false; addBtn.disabled = false; addBtn.lastChild.textContent = 'Watch'; }
   }
@@ -56,6 +56,21 @@ export function researchPage(page) {
       b.evidence?.length ? h('div', { class: 'rs-ev' }, h('div', { class: 'fd-lbl' }, 'Examples that did well'), b.evidence.map((v) => h('a', { class: 'rs-link', href: v.link, target: '_blank', rel: 'noopener', onclick: (e) => { if (window.native) { e.preventDefault(); window.native.openExternal(v.link); } } }, h('span', {}, v.title), h('span', { class: 'muted mono' }, `${Number(v.viewsPerDay).toLocaleString()}/day`)))) : null,
       b.counterexamples?.length ? h('details', { class: 'rs-more' }, h('summary', {}, 'Counterexamples'), b.counterexamples.map((v) => h('div', { class: 'rs-link' }, h('span', {}, v.title), h('span', { class: 'muted small' }, v.why)))) : null,
       h('div', { class: 'muted small' }, b.caveat));
+  }
+
+  function checkLine(c) {
+    if (c.error) return h('div', { class: 'rs-chk' }, h('span', { class: 'rs-dot err' }), h('div', { class: 'grow' }, h('div', { class: 'strong small' }, c.source), h('div', { class: 'small rs-err' }, c.error)));
+    const nums = [`${c.compared} Short${c.compared === 1 ? '' : 's'} compared of ${c.uploads} recent uploads`, c.fresh ? `${c.fresh} new pattern${c.fresh > 1 ? 's' : ''}` : c.patterns ? `${c.patterns} pattern${c.patterns > 1 ? 's' : ''} (already shown)` : null, c.standouts ? `${c.standouts} standout video${c.standouts > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ');
+    const note = c.compared < 6 ? (c.compared ? `Needs 6 Shorts older than 2 days to compare — it keeps checking as new ones come out.` : 'No Shorts older than 2 days in the latest uploads yet — it keeps checking as new ones come out.')
+      : !c.patterns ? 'No title pattern separates the stronger Shorts from the weaker ones yet.' : null;
+    return h('div', { class: 'rs-chk' }, h('span', { class: `rs-dot ${c.fresh || c.newStandouts ? 'idle' : 'ok'}` }), h('div', { class: 'grow' }, h('div', { class: 'strong small' }, c.source), h('div', { class: 'muted small' }, nums), note ? h('div', { class: 'muted small' }, note) : null));
+  }
+  function latestCheck(runs) {
+    const r = runs.find((x) => x.report?.length);
+    if (!r) return null;
+    const label = String(r.period).startsWith('add:') ? 'First check' : r.kind === 'manual' ? 'Run now' : 'Scheduled check';
+    return h('section', { class: 'rs-sec' }, h('div', { class: 'shelf-head' }, h('h2', {}, 'Latest check'), h('span', { class: 'muted small' }, `${label} · ${ago(Date.parse(r.finished_at || r.started_at))}`)),
+      h('div', { class: 'rs-checks' }, r.report.map(checkLine)));
   }
 
   function draw() {
@@ -82,13 +97,15 @@ export function researchPage(page) {
       // digest
       s.digest ? h('section', { class: 'rs-sec' }, h('div', { class: 'shelf-head' }, h('h2', {}, `Weekly digest · ${s.digest.week}`), h('span', { class: 'muted small' }, ago(Date.parse(s.digest.created_at)))),
         s.digest.body?.findings?.length ? h('ol', { class: 'rs-digest' }, s.digest.body.findings.map((f) => h('li', {}, h('b', {}, f.source ? `${f.source}: ` : ''), f.title, f.next ? h('div', { class: 'muted small' }, f.next) : null))) : h('div', { class: 'muted small' }, s.digest.body?.note || 'No new patterns this week.')) : null,
+      // the most recent check, per channel, straight after it ran
+      latestCheck(runs),
       // findings
       h('section', { class: 'rs-sec' }, h('div', { class: 'shelf-head' }, h('h2', {}, 'Findings'), h('span', { class: 'muted small' }, `${s.findings.length}`)),
         s.findings.length ? h('div', { class: 'stack' }, s.findings.map(findingCard))
-          : h('div', { class: 'empty small' }, icon('search', 24), h('p', { class: 'muted' }, s.sources.length ? 'No patterns yet. The agent compares each channel’s stronger and weaker Shorts every day and reports what the stronger ones have in common.' : 'Add a channel above, then press Run now or let the agent check tomorrow morning.'))),
+          : h('div', { class: 'empty small' }, icon('search', 24), h('p', { class: 'muted' }, s.sources.length ? 'No patterns yet. The agent compares each channel’s stronger and weaker Shorts every 3 hours and reports what the stronger ones have in common.' : 'Add a channel above — the agent checks it straight away.'))),
       // history + data
       h('section', { class: 'rs-sec' }, h('details', { class: 'rs-more' }, h('summary', {}, `Run history (${runs.length})`),
-        runs.length ? h('div', { class: 'rs-runs' }, runs.map((r) => h('div', { class: 'rs-run' }, h('span', { class: `rs-dot ${r.status === 'ok' ? 'ok' : r.status === 'error' ? 'err' : 'idle'}` }), h('span', {}, r.kind === 'manual' ? 'Run now' : r.kind === 'weekly' ? `Weekly ${r.period}` : `Daily ${r.period}`), h('span', { class: 'muted small grow' }, r.error || `${r.new_findings ?? 0} new`), h('span', { class: 'muted small' }, ago(Date.parse(r.started_at))))))
+        runs.length ? h('div', { class: 'rs-runs' }, runs.map((r) => h('div', { class: 'rs-run' }, h('span', { class: `rs-dot ${r.status === 'ok' ? 'ok' : r.status === 'error' ? 'err' : 'idle'}` }), h('span', {}, String(r.period).startsWith('add:') ? `First check · ${r.report?.[0]?.source || 'new channel'}` : r.kind === 'manual' ? 'Run now' : r.kind === 'weekly' ? `Weekly ${r.period}` : 'Scheduled check'), h('span', { class: 'muted small grow' }, r.error || `${r.new_findings ?? 0} new`), h('span', { class: 'muted small' }, ago(Date.parse(r.started_at))))))
           : h('div', { class: 'muted small' }, 'No runs yet.')),
         h('div', { class: 'row gap-s', style: { marginTop: '10px' } }, h('button', { class: 'link-btn muted', onclick: () => modal('Delete research data', h('p', { class: 'muted' }, 'Removes your watched channels, findings and alerts from Clipd’s server. This can’t be undone.'),
           [{ label: 'Cancel' }, { label: 'Delete everything', primary: true, onClick: async () => { await call('deleteAll'); toast('Research data deleted', 'ok'); st = null; await load(); } }]) }, 'Delete my research data'))),
@@ -99,7 +116,7 @@ export function researchPage(page) {
     h('div', { class: 'fd-head rise' }, h('div', {},
       h('div', { class: 'eyebrow' }, h('span', { class: 'dot' }), 'Research Agent · runs 24/7'),
       h('h1', {}, 'What’s working in your niche'),
-      h('div', { class: 'muted small' }, 'The agent checks the channels you pick every morning — even when Clipd is closed — and tells you what their best Shorts have in common, with examples and one thing to test. It uses public titles and view counts only; it never downloads, edits or posts anything.'))),
+      h('div', { class: 'muted small' }, 'The agent checks the channels you pick as soon as you add them, then every 3 hours — even when Clipd is closed — and tells you what their best Shorts have in common, with examples and one thing to test. It uses public titles and view counts only; it never downloads, edits or posts anything.'))),
     body));
   body.replaceChildren(h('div', { class: 'muted small' }, 'Connecting to the agent…'));
   load(true);

@@ -618,7 +618,7 @@ async function resumeProject(p) {
 }
 
 // Title-bar pill: what's processing, from any page
-const qpill = h('button', { class: 'qpill', hidden: true, onclick: () => runner.p && go('analysis', { id: runner.p.id }) }, h('i', { class: 'spin' }), h('span'), h('b', { class: 'mono' }));
+const qpill = h('button', { class: 'qpill', hidden: true, 'aria-label': 'Open the video being processed', onclick: () => runner.p && go('analysis', { id: runner.p.id }) }, h('i', { class: 'spin' }), h('span'), h('b', { class: 'mono' }));
 function updateQueuePill() {
   const p = runner.p; qpill.hidden = !p || current?.name === 'analysis';
   if (!p) return;
