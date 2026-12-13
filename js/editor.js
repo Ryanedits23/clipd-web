@@ -642,9 +642,19 @@ export async function openEditor(root, project, clipId, nav) {
     });
     if (last) { multi.clear(); select(last.type, last.id); toast('Duplicated'); }
   }
+  // A new item goes into the first free gap on its track at or after t, so it never hides under an existing one.
+  // If the track is full to the end, it goes at t (overlapping) as before.
+  function freeSpot(o, kind) {
+    const d = o.t1 - o.t0, lane = laneOf('overlay', o), busy = E().overlays.filter((x) => laneOf('overlay', x) === lane).sort((a, b) => a.t0 - b.t0);
+    let t = o.t0;
+    for (const x of busy) if (x.t1 > t + 0.01 && x.t0 < t + d - 0.01) t = x.t1;
+    if (t + Math.min(d, 0.5) > player.duration + 0.01) return;
+    if (t !== o.t0) { o.t0 = t; o.t1 = Math.min(Math.max(player.duration, t + 0.5), t + d); toast(`Added at ${fmtTime(t)}, after the ${kind} already there`); }
+  }
   function addTextAt(t, preset = {}) {
     if (trk('text').lock) return toast('The text track is locked');
     const o = { id: uid(), type: 'text', text: preset.text || 'Your text', t0: t, t1: Math.min(Math.max(player.duration, t + 0.5), t + (preset.dur || 3)), x: 0.5, y: preset.y ?? 0.22, w: 0.6, font: preset.font || 'Montserrat', size: preset.size || 0.075, color: preset.color || '#FFFFFF', outline: preset.outline ?? 12, outlineColor: '#000000', weight: preset.weight || 900 };
+    freeSpot(o, 'text');
     change('add text', (ed) => ed.overlays.push(o), { noRetime: true });
     select('overlay', o.id);
   }
@@ -903,7 +913,7 @@ export async function openEditor(root, project, clipId, nav) {
     if (m.kind === 'text') return addTextAt(t, m.preset);
     if (m.kind === 'sfx') { if (trk('sfx').lock) return toast('The sound track is locked'); const s = { id: uid(), key: m.key, trackId: m.trackId, name: m.name, t, dur: m.dur || 1, volume: m.volume ?? 0.8 }; change('add sound effect', (ed) => ed.sfx.push(s), { noRetime: true }); return select('sfx', s.id); }
     if (m.kind === 'music') { const tr = state.music.find((x) => x.id === m.trackId); if (!tr) return; change('add music', (ed) => { ed.music = { ...musicFor(tr, ed, clip, 'Added by you'), start: t }; delete ed.platformSound; }, { noRetime: true }); await loadMusic(); renderLeft(); return select('music', 'music'); }
-    if (m.kind === 'image') { const o = { id: uid(), type: 'image', key: m.key, t0: t, t1: Math.min(player.duration, t + 3), x: 0.5, y: 0.3, w: 0.4, name: m.name }; change('add image', (ed) => ed.overlays.push(o), { noRetime: true }); return select('overlay', o.id); }
+    if (m.kind === 'image') { const o = { id: uid(), type: 'image', key: m.key, t0: t, t1: Math.min(player.duration, t + 3), x: 0.5, y: 0.3, w: 0.4, name: m.name }; freeSpot(o, 'overlay'); change('add image', (ed) => ed.overlays.push(o), { noRetime: true }); return select('overlay', o.id); }
     if (m.kind === 'video') return addBrollKey(m, t);
   }
 
@@ -1088,6 +1098,7 @@ export async function openEditor(root, project, clipId, nav) {
     if (trk('overlay').lock) return toast('The overlay track is locked');
     const t1 = Math.min(player.duration, t + Math.min(m.dur || 4, 4));
     const o = { id: uid(), type: 'broll', key: m.key, t0: t, t1, in: 0, name: m.name, sound: false, duck: 0.25, volume: 1 };
+    freeSpot(o, 'overlay');
     change('add video overlay', (ed) => ed.overlays.push(o), { noRetime: true }); select('overlay', o.id);
   }
   function pickFile(accept, cb) { const i = h('input', { type: 'file', accept }); i.onchange = () => i.files[0] && cb(i.files[0]); i.click(); }

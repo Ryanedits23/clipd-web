@@ -3,7 +3,7 @@
 // Rules: platforms never mix; unclear or missing values stay marked (never guessed); public numbers never
 // stand in for private ones; a handful of posts is never treated as proof.
 
-export const PLATFORMS = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram' };
+export const PLATFORMS = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', other: 'Other' }; // Other: Facebook, Snapchat, X, Kick…
 export const KINDS = { post: 'Post metrics', retention: 'Retention chart', overview: 'Channel / account overview' };
 
 // Metrics each platform shows. `pct` values are 0–100.
@@ -19,6 +19,10 @@ export const METRICS = {
   instagram: [
     ['views', 'Views'], ['reach', 'Accounts reached'], ['skipRate', 'Skip rate', 'pct'], ['avgWatchTime', 'Average watch time (s)'], ['likes', 'Likes'],
     ['comments', 'Comments'], ['shares', 'Shares'], ['saves', 'Saves'], ['follows', 'Follows'],
+  ],
+  other: [
+    ['views', 'Views'], ['reach', 'Reach'], ['impressions', 'Impressions'], ['avgWatchTime', 'Average watch time (s)'], ['watchedFull', 'Completion rate', 'pct'],
+    ['likes', 'Likes / reactions'], ['comments', 'Comments'], ['shares', 'Shares'], ['saves', 'Saves'], ['follows', 'Follows'],
   ],
 };
 export const metricLabel = (platform, key) => METRICS[platform]?.find((m) => m[0] === key)?.[1] || key;
@@ -36,6 +40,9 @@ export function parseNumber(raw) {
   if (!s || /^[-–—?]+$/.test(s)) return null;
   let m = s.match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
   if (m) return m[3] != null ? +m[1] * 3600 + +m[2] * 60 + +m[3] : +m[1] * 60 + +m[2];
+  // "8.1s", "1m 5s", "2min", "1h 4m" → seconds
+  m = s.toLowerCase().match(/^(?:(\d+(?:\.\d+)?)h(?:ours?|rs?)?)?(?:(\d+(?:\.\d+)?)m(?:in(?:utes?|s)?)?)?(?:(\d+(?:\.\d+)?)s(?:ec(?:onds?|s)?)?)?$/);
+  if (m && (m[1] || m[2] || m[3])) return Math.round(((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0)) * 10) / 10;
   m = s.replace(/,/g, '').match(/^(\d+(?:\.\d+)?)([KkMmBb]?)%?$/);
   if (!m) return null;
   return +m[1] * ({ k: 1e3, m: 1e6, b: 1e9 }[m[2].toLowerCase()] || 1);
@@ -44,7 +51,8 @@ export function parseNumber(raw) {
 // Normalises an extraction (from Claude or blank for manual entry) into a reviewable record.
 // Every metric the platform has is listed: read values are 'ok', unreadable ones 'unclear', absent ones 'missing'.
 export function toRecord(x = {}, { blurry = false, source = 'manual' } = {}) {
-  const platform = PLATFORMS[x.platform] ? x.platform : 'youtube';
+  const platform = PLATFORMS[x.platform] ? x.platform : x.platform ? 'other' : 'youtube';
+  if (platform === 'other' && x.platform && x.platform !== 'other' && !x.platformName) x.platformName = String(x.platform).replace(/^./, (c) => c.toUpperCase());
   const metrics = {};
   for (const [key] of METRICS[platform]) {
     const m = x.metrics?.[key];
@@ -58,8 +66,12 @@ export function toRecord(x = {}, { blurry = false, source = 'manual' } = {}) {
     : null;
   return {
     platform, kind: KINDS[x.kind] ? x.kind : 'post',
-    channel: x.channel || '', post: x.post || '', dateRange: x.dateRange || '', postedAt: x.postedAt || '',
+    channel: x.channel || '', post: x.post || '', dateRange: x.dateRange || '',
     metrics, retention: retention?.length >= 3 ? retention : null,
+    // everything else printed on the screenshot (traffic sources, audience, comparisons…), kept as read
+    extra: (Array.isArray(x.extra) ? x.extra : []).filter((e) => e && e.label && e.raw != null).slice(0, 60)
+      .map((e) => ({ label: String(e.label).slice(0, 80), raw: String(e.raw).slice(0, 40), value: blurry || e.unclear ? null : parseNumber(e.raw), group: e.group ? String(e.group).slice(0, 40) : '' })),
+    platformName: x.platformName || '', videoLength: parseNumber(x.videoLength) || null, postedAt: x.postedAt || '',
     blurry, notes: x.notes || '', source,
   };
 }
@@ -142,6 +154,97 @@ export function diagnose(rec, history = []) {
       evidence: `${L('skipRate')} ${val(rec, 'skipRate')}%`, test: 'Test one new first-second hook on the same clip, then compare skip rate.', metric: 'skipRate', needs: rec.retention ? null : 'retention' };
   }
   return { finding: 'This screenshot has no retention data, so it can’t show where viewers leave.', evidence: null, test: 'Add the post’s retention chart (the “watched” curve) as a screenshot.', needs: 'retention' };
+}
+
+/* ---------- full read-out: what works, what to fix, what to do on the next video ---------- */
+// Every point is tied to a number on the screenshot. Your own past posts are the yardstick when there are 3+;
+// otherwise a few rough guides are used and labelled as such (they are rules of thumb, not platform data).
+const GUIDE = { stayed: 70, apv: 70, completion: 30, skip: 50, sharePerK: 5, savePerK: 5, commentPerK: 3, likePct: 4, followPerK: 2, feed: 50 };
+const pct1 = (x) => `${Math.round(x * 10) / 10}%`;
+const perK = (n, v) => (v ? (n / v) * 1000 : null);
+const TRAFFIC_FEED = /for you|shorts feed|browse features|explore|reels( tab)?|suggested|feed|recommended|home/i;
+export function improve(rec, history = []) {
+  const v = (k) => (rec.metrics[k]?.status === 'ok' ? rec.metrics[k].value : null);
+  const same = history.filter((h) => h.platform === rec.platform && h.kind !== 'overview' && h.id !== rec.id);
+  const mine = (fn) => { const a = same.map(fn).filter((x) => x != null && Number.isFinite(x)); return a.length >= 3 ? { med: median(a), n: a.length } : null; };
+  const vOf = (h, k) => (h.metrics?.[k]?.status === 'ok' ? h.metrics[k].value : null);
+  const views = v('views') ?? v('reach');
+  const out = { working: [], fix: [], next: [], missing: [], numbers: [] };
+  const judge = (area, val, own, guide, lowIsBad, txt) => {
+    const ref = own ? { x: own.med, how: `your median ${own.n} posts: ${typeof txt.fmt === 'function' ? txt.fmt(own.med) : Math.round(own.med)}` } : { x: guide, how: `rough guide ${typeof txt.fmt === 'function' ? txt.fmt(guide) : guide}` };
+    const good = lowIsBad ? val >= ref.x : val <= ref.x;
+    const ev = `${txt.label} ${typeof txt.fmt === 'function' ? txt.fmt(val) : val} (${ref.how})`;
+    out.numbers.push({ area, label: txt.label, value: typeof txt.fmt === 'function' ? txt.fmt(val) : String(val), ref: ref.how, good });
+    if (good) out.working.push({ area, text: txt.good, evidence: ev });
+    else out.fix.push({ area, title: txt.bad, evidence: ev, how: txt.how, prio: txt.prio });
+  };
+  // 1 · the hook (first 1–3 seconds)
+  const st = v('stayedToWatch');
+  if (st != null) judge('Hook', st, mine((h) => vOf(h, 'stayedToWatch')), Math.max(GUIDE.stayed, 0), true, { label: 'Stayed to watch', fmt: pct1, prio: 1,
+    good: 'Your opening stops the scroll — most viewers stay past the first seconds.',
+    bad: `${pct1(100 - st)} swipe away in the first seconds — the hook is the biggest lever.`,
+    how: ['Open on the most surprising frame or the payoff itself — no intro, no “so…”.', 'Put a 3–6 word text hook on screen in the first second that creates a question.', 'Start mid-sentence or mid-action; cut the first 0.5–1 s of dead air.', 'Make the first frame readable at a glance: one face, big expression, high contrast.'] });
+  const skip = v('skipRate');
+  if (skip != null) judge('Hook', skip, mine((h) => vOf(h, 'skipRate')), GUIDE.skip, false, { label: 'Skip rate', fmt: pct1, prio: 1,
+    good: 'Skip rate is low — the first frame and hook are working.',
+    bad: `${pct1(skip)} skip the Reel — the first frame/hook isn’t stopping the scroll.`,
+    how: ['Lead with the payoff or the reaction, then rewind to the setup.', 'Bold on-screen hook text in the first second.', 'Remove logos, intros and slow pans from the start.'] });
+  const d = earlyDrop(rec.retention);
+  if (d && d.drop >= 25 && d.at <= 3) out.fix.push({ area: 'Hook', prio: 1, title: `Retention falls ${Math.round(d.drop)} points in the first ${d.at.toFixed(1)} s.`, evidence: `Retention ${Math.round(d.from)}% → ${Math.round(d.to)}% at ${d.at.toFixed(1)} s`, how: ['Change only the first 2 seconds: new first frame + hook text, same clip.'] });
+  // 2 · hold (watch time / completion)
+  const apv = v('avgPctViewed');
+  const len = rec.videoLength;
+  const awt = v('avgViewDuration') ?? v('avgWatchTime');
+  const held = apv ?? (awt != null && len ? Math.min(150, (awt / len) * 100) : null);
+  if (held != null) judge('Watch time', Math.round(held * 10) / 10, mine((h) => vOf(h, 'avgPctViewed') ?? ((vOf(h, 'avgViewDuration') ?? vOf(h, 'avgWatchTime')) != null && h.videoLength ? ((vOf(h, 'avgViewDuration') ?? vOf(h, 'avgWatchTime')) / h.videoLength) * 100 : null)), GUIDE.apv, true, { label: apv != null ? 'Average % viewed' : 'Watched on average', fmt: pct1, prio: 2,
+    good: held >= 100 ? 'People watch it more than once — rewatches are a strong signal. Keep the loop.' : 'Viewers stay for most of the video.',
+    bad: 'Viewers leave before the end — the middle is too slow or the payoff comes too late.',
+    how: ['Cut the setup: get to the turn/payoff in under 5–7 s.', 'Remove pauses, “um”s and repeated lines (jump cuts every 1–3 s).', 'Add captions and a visual change (zoom, angle, b-roll) every few seconds.', 'Shorten: if the average is 12 s, a 15–20 s cut usually holds better than 40 s.'] });
+  else if (awt != null) out.numbers.push({ area: 'Watch time', label: 'Average watch time', value: `${awt}s`, ref: len ? '' : 'add the video length to judge it', good: null });
+  const full = v('watchedFull');
+  if (full != null) judge('Ending', full, mine((h) => vOf(h, 'watchedFull')), GUIDE.completion, true, { label: 'Watched full video', fmt: pct1, prio: 3,
+    good: 'A large share watch to the end — the ending and pacing work.',
+    bad: 'Few people reach the end.',
+    how: ['End right on the payoff/reaction — cut everything after it.', 'Make the last frame flow into the first so the video loops.', 'Tease the ending early (“wait for it”, a question on screen) so viewers stay.'] });
+  // 3 · shareability and engagement per 1,000 views
+  if (views) {
+    const rate = (k, label, guide, txt, prio) => { const n = v(k); if (n == null) return; const r = perK(n, views); judge('Engagement', Math.round(r * 10) / 10, mine((h) => { const hv = vOf(h, 'views') ?? vOf(h, 'reach'); const x = vOf(h, k); return hv && x != null ? perK(x, hv) : null; }), guide, true, { label: `${label} per 1,000 views`, fmt: (x) => (Math.round(x * 10) / 10).toString(), prio, ...txt }); };
+    rate('shares', 'Shares', GUIDE.sharePerK, { good: 'People share it — sharing is what pushes a video to new viewers.', bad: 'Low shares — it isn’t something people send to a friend yet.', how: ['Pick moments people would tag a friend in: relatable, shocking, funny, or useful.', 'Make the point land without context so it works when forwarded.', 'Say or show “send this to…” only when it fits naturally.'] }, 3);
+    rate('saves', 'Saves', GUIDE.savePerK, { good: 'People save it to come back to — a strong quality signal.', bad: 'Few saves — nothing to come back to.', how: ['Add value people want to keep: steps, a list, a tip, a quote.', 'Put the key takeaway as on-screen text.'] }, 4);
+    rate('comments', 'Comments', GUIDE.commentPerK, { good: 'It sparks conversation.', bad: 'Few comments — nothing invites a reply.', how: ['End on an open question or a debatable take.', 'Pin a comment that asks viewers to pick a side.'] }, 4);
+    const likes = v('likes');
+    if (likes != null) judge('Engagement', Math.round((likes / views) * 1000) / 10, mine((h) => { const hv = vOf(h, 'views') ?? vOf(h, 'reach'); const x = vOf(h, 'likes'); return hv && x != null ? (x / hv) * 100 : null; }), GUIDE.likePct, true, { label: 'Like rate', fmt: pct1, prio: 5,
+      good: 'Viewers like what they see.', bad: 'Low like rate — the payoff isn’t landing strongly.', how: ['Make the payoff bigger and clearer: punch-in zoom, sound effect, caption on the key line.'] });
+    const fol = v('subscribers') ?? v('newFollowers') ?? v('follows');
+    if (fol != null) judge('Growth', Math.round(perK(fol, views) * 10) / 10, mine((h) => { const hv = vOf(h, 'views') ?? vOf(h, 'reach'); const x = vOf(h, 'subscribers') ?? vOf(h, 'newFollowers') ?? vOf(h, 'follows'); return hv && x != null ? perK(x, hv) : null; }), GUIDE.followPerK, true, { label: 'Follows per 1,000 views', fmt: (x) => (Math.round(x * 10) / 10).toString(), prio: 5,
+      good: 'Viewers follow after watching — they want more of this.', bad: 'Views aren’t turning into followers.', how: ['Post this kind of clip as a series (Part 1/2/3) so there’s a reason to follow.', 'Keep one recognisable style: same caption look, same hook format.'] });
+  }
+  // 4 · distribution: how much came from the feed (algorithm) vs elsewhere
+  const traffic = (rec.extra || []).filter((e) => e.value != null && (/traffic|source/i.test(e.group) || TRAFFIC_FEED.test(e.label) || /search|profile|following|external|sound|hashtag|channel pages|direct/i.test(e.label)) && /%/.test(e.raw));
+  if (traffic.length >= 2) {
+    const feed = traffic.filter((e) => TRAFFIC_FEED.test(e.label)).reduce((a, e) => a + e.value, 0);
+    judge('Distribution', Math.round(feed * 10) / 10, null, GUIDE.feed, true, { label: 'Views from the feed', fmt: pct1, prio: 2,
+      good: 'The platform is pushing it to new viewers through the feed.', bad: 'Most views didn’t come from the feed — the algorithm isn’t testing it widely yet.',
+      how: ['The feed rewards the first seconds and watch time: fix the hook and length first.', 'Post when your audience is online (check the “When your viewers are on” card).'] });
+  }
+  const nonFol = (rec.extra || []).find((e) => /non-?followers|not following|new viewers/i.test(e.label) && e.value != null);
+  if (nonFol) out.numbers.push({ area: 'Audience', label: nonFol.label, value: nonFol.raw, ref: '', good: nonFol.value >= 50 });
+  // what's missing for a fuller read
+  if (st == null && skip == null && !rec.retention && rec.platform !== 'other') out.missing.push(rec.platform === 'youtube' ? 'The “Viewed vs swiped away” card (Stayed to watch)' : 'The retention / watch-time chart');
+  if (held == null) out.missing.push(apv == null && awt != null ? 'The video length (type it in) so watch time can be judged' : 'Average watch time or average % viewed');
+  if (v('shares') == null && views) out.missing.push('Shares (from the engagement section)');
+  if (!traffic.length) out.missing.push('Traffic sources (where views came from)');
+  // order: hook → distribution → watch time → ending → engagement → growth
+  out.fix.sort((a, b) => a.prio - b.prio);
+  const top = out.fix[0];
+  out.headline = top ? `Biggest fix: ${top.title}` : out.working.length ? 'Nothing below your yardstick — repeat this format and test one change at a time.' : 'Not enough numbers on this screenshot to judge it yet.';
+  // next-video checklist: the first concrete step of each fix, then keep what works
+  out.next = [...new Set(out.fix.slice(0, 4).map((f) => f.how[0]))];
+  if (out.working.some((w) => w.area === 'Hook')) out.next.push('Keep this hook style — it works for you.');
+  if (out.working.some((w) => w.area === 'Watch time')) out.next.push('Keep this length and pacing.');
+  out.next.push('Change one thing per video so you can tell what made the difference.');
+  out.basis = same.length >= 3 ? `Compared with your ${same.length} other ${PLATFORMS[rec.platform]} posts where available` : 'Few of your own posts logged yet — rough guides are used; they’re rules of thumb, not guarantees';
+  return out;
 }
 
 /* ---------- experiments: clip, hook, change, metric; 24h / 7d / 30d snapshots ---------- */

@@ -1,8 +1,8 @@
 // Analytics tab: review screenshots from YouTube Studio, TikTok and Instagram, keep an experiment log,
 // and get one specific test at a time. Screenshots stay on this device and can be deleted.
 import { h, icon, toast, modal, ago, uid } from './ui.js';
-import { state, get, put, del, netFetch } from './store.js';
-import { PLATFORMS, KINDS, METRICS, HOOK_TARGET, WINDOWS, toRecord, correct, unresolved, sharpness, BLUR_LIMIT, diagnose, compare, nextTest, metricLabel, parseNumber } from './analytics.js';
+import { state, get, put, del, netFetch, installKey, HOSTED } from './store.js';
+import { PLATFORMS, KINDS, METRICS, HOOK_TARGET, WINDOWS, toRecord, correct, unresolved, sharpness, BLUR_LIMIT, diagnose, improve, compare, nextTest, metricLabel, parseNumber } from './analytics.js';
 
 const KEY = 'analytics_v1';
 const load = async () => (await get('kv', KEY).catch(() => null)) || { records: [], experiments: [] };
@@ -27,16 +27,16 @@ export async function analyticsPage(page) {
     const shown = METRICS[r.platform].filter(([k]) => r.metrics[k]?.status !== 'missing');
     return h('article', { class: 'an2-card rise' },
       h('div', { class: 'row between' },
-        h('div', {}, h('div', { class: 'strong' }, r.post || r.channel || KINDS[r.kind]), h('div', { class: 'muted small' }, [KINDS[r.kind], r.dateRange, r.source === 'api' ? 'from YouTube Analytics (read-only)' : r.source === 'claude' ? 'read from screenshot, reviewed' : 'typed by you', `saved ${ago(r.savedAt)}`].filter(Boolean).join(' · '))),
+        h('div', {}, h('div', { class: 'strong' }, r.post || r.channel || KINDS[r.kind]), h('div', { class: 'muted small' }, [KINDS[r.kind], r.dateRange, r.source === 'api' ? 'from YouTube Analytics (read-only)' : r.source === 'claude' ? 'read by Claude, reviewed' : r.source === 'ocr' ? 'read on this device, reviewed' : 'typed by you', r.platform === 'other' && r.platformName ? r.platformName : null, `saved ${ago(r.savedAt)}`].filter(Boolean).join(' · '))),
         h('div', { class: 'row gap-xs' },
           r.blobKey ? h('button', { class: 'btn ghost xs', onclick: () => viewShot(r) }, 'Screenshot') : null,
           h('button', { class: 'btn ghost xs', onclick: () => review(r, true) }, 'Edit'),
           h('button', { class: 'icon-btn sm', title: 'Delete record and screenshot', 'aria-label': 'Delete', onclick: () => removeRecord(r) }, icon('trash', 14)))),
       h('div', { class: 'an2-metrics' }, shown.map(([k, l]) => { const m = r.metrics[k]; return h('div', { class: `an2-m ${m.status}` }, h('span', {}, l), h('b', {}, m.status === 'ok' ? fmtV(r.platform, k, m.value) : 'unclear'), m.source === 'corrected' ? h('i', { title: `Read as ${m.read}` }, 'corrected') : null); })),
       r.retention ? h('div', { class: 'muted small' }, `Retention: ${r.retention.length} points read from the chart's labels`) : null,
+      r.extra?.length ? h('details', { class: 'an2-more' }, h('summary', {}, `Everything else read (${r.extra.length})`), h('div', { class: 'an2-metrics' }, r.extra.map((e) => h('div', { class: 'an2-m ok' }, h('span', {}, e.group ? `${e.group} · ${e.label}` : e.label), h('b', {}, e.raw))))) : null,
+      reportView(improve(r, db.records)),
       h('div', { class: 'an2-diag' },
-        h('div', {}, h('span', { class: 'fd-lbl' }, 'Diagnosis'), h('div', {}, d.finding)),
-        d.evidence ? h('div', { class: 'muted small' }, 'Based on: ', h('b', {}, d.evidence)) : null,
         h('div', { class: 'an2-test' }, icon('bolt', 14), h('span', {}, h('b', {}, 'Test: '), d.test)),
         d.metric ? h('button', { class: 'btn ghost xs', onclick: () => logExperiment({ platform: r.platform, metric: d.metric, change: '', clip: r.post }) }, icon('plus', 13), 'Log this test') : null));
   }
@@ -102,17 +102,22 @@ export async function analyticsPage(page) {
 
   /* ---------- screenshots ---------- */
   async function addImages(files) {
-    for (const f of files.filter((x) => x.type.startsWith('image/'))) {
+    for (const f of files.filter((x) => x.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(x.name || ''))) {
+      let info;
+      try { info = await inspect(f); } catch { toast(`“${f.name || 'image'}” can’t be opened here. Save it as PNG or JPG (iPhone: Settings › Camera › Formats › Most Compatible) and add it again.`, 'error', 8000); continue; }
       const blobKey = 'as_' + uid();
       await put('blobs', blobKey, f);
-      const { blurry, score, dataURL } = await inspect(f);
+      const { blurry, score, tiles, ocrCanvas } = info;
       let rec;
-      if (state.settings.claudeKey) {
-        const t = toast('Reading the screenshot…', 'info', 30000);
-        try { rec = toRecord(await extract(dataURL), { blurry, source: 'claude' }); for (const m of Object.values(rec.metrics)) if (m.source === 'claude') m.source = 'extracted'; }
+      const t = toast('Reading every number on the screenshot…', 'info', 120000);
+      // 1 · your own Claude key (Settings)  2 · Clipd's hosted reader  3 · on-device reading (always available)
+      try { const x = state.settings.claudeKey ? await extract(tiles) : await extractHosted(tiles); if (x) { rec = toRecord(x, { blurry, source: 'claude' }); for (const m of Object.values(rec.metrics)) if (m.source === 'claude') m.source = 'extracted'; } }
+      catch (e) { if (e.message !== 'not-configured') toast(`Claude couldn’t read it (${e.message}) — reading it on this device instead`, 'info', 5000); }
+      if (!rec) {
+        try { const { readScreenshot } = await import('./ocr.js'); rec = toRecord(await readScreenshot(ocrCanvas), { blurry, source: 'ocr' }); for (const m of Object.values(rec.metrics)) if (m.source === 'ocr') m.source = 'extracted'; }
         catch (e) { toast(`Couldn’t read it automatically (${e.message}). Type the numbers instead.`, 'error', 6000); }
-        t?.remove?.();
       }
+      t?.remove?.();
       if (!rec) rec = toRecord({ platform: tab }, { blurry, source: 'manual' });
       Object.assign(rec, { blobKey, sharp: Math.round(score) });
       await review(rec, false);
@@ -128,15 +133,20 @@ export async function analyticsPage(page) {
       const txt = (key, ph) => h('input', { value: r[key] || '', placeholder: ph, oninput: (e) => (r[key] = e.target.value) });
       fields.replaceChildren(
         r.blurry ? h('div', { class: 'fd-flag' }, icon('info', 14), 'This screenshot looks blurry, so nothing read from it is trusted. Every value is marked unclear: type the ones you can read, or add a sharper screenshot.') : null,
-        r.source === 'manual' && r.blobKey && !state.settings.claudeKey ? h('div', { class: 'muted small' }, 'Automatic reading needs a Claude key in Settings. Type the numbers you can see; leave the rest blank.') : null,
+        r.source === 'ocr' ? h('div', { class: 'fd-flag' }, icon('info', 14), 'Read on this device. Check each number against the screenshot before saving — fix any misread digit. A Claude key in Settings reads charts and odd layouts more reliably.') : null,
         h('div', { class: 'grid2' }, h('div', { class: 'field' }, h('label', {}, 'Platform'), sel('platform', PLATFORMS)), h('div', { class: 'field' }, h('label', {}, 'Screenshot of'), sel('kind', KINDS))),
         h('div', { class: 'grid2' }, h('div', { class: 'field' }, h('label', {}, 'Channel / account'), txt('channel', '@handle')), h('div', { class: 'field' }, h('label', {}, 'Post'), txt('post', 'Title or link'))),
-        h('div', { class: 'field' }, h('label', {}, 'Date range'), txt('dateRange', 'e.g. First 7 days')),
+        h('div', { class: 'grid2' }, h('div', { class: 'field' }, h('label', {}, 'Date range'), txt('dateRange', 'e.g. First 7 days')),
+          h('div', { class: 'field' }, h('label', {}, 'Video length (s)'), h('input', { class: 'mono', value: r.videoLength ?? '', placeholder: 'e.g. 24', onchange: (e) => { r.videoLength = parseNumber(e.target.value) || null; } }))),
+        r.platform === 'other' ? h('div', { class: 'field' }, h('label', {}, 'Which platform'), txt('platformName', 'e.g. Facebook, Snapchat, X')) : null,
         h('div', { class: 'an2-mgrid' }, METRICS[r.platform].map(([k, l, unit]) => {
           const m = r.metrics[k];
           const inp = h('input', { class: `mono ${m.status}`, value: m.value ?? '', placeholder: m.status === 'unclear' ? (m.read ? `read “${m.read}”?` : 'unclear') : 'not shown', onchange: (e) => { correct(r, k, e.target.value.trim()); drawFields(); } });
           return h('div', { class: 'field' }, h('label', {}, l, unit === 'pct' ? ' (%)' : '', h('span', { class: `an2-st ${m.status}` }, { ok: m.source === 'corrected' ? 'corrected' : m.source === 'api' ? 'API' : 'read', unclear: 'unclear', missing: 'missing' }[m.status])), inp);
         })),
+        r.extra?.length ? h('div', { class: 'field' }, h('label', {}, `Everything else on the screenshot (${r.extra.length})`), h('div', { class: 'an2-extra' }, r.extra.map((e, i) => h('div', { class: 'an2-x' }, h('span', {}, e.group ? `${e.group} · ${e.label}` : e.label),
+          h('input', { class: 'mono', value: e.raw, onchange: (ev) => { e.raw = ev.target.value.trim(); e.value = parseNumber(e.raw); } }),
+          h('button', { class: 'icon-btn sm', title: 'Remove', 'aria-label': 'Remove', onclick: () => { r.extra.splice(i, 1); drawFields(); } }, icon('x', 12)))))) : null,
         r.platform === 'youtube' ? h('div', { class: 'muted small' }, `Your hook target is ${HOOK_TARGET}% “Stayed to watch”. It's a target to test, separate from “Average percentage viewed”.`) : null);
     };
     drawFields();
@@ -165,7 +175,7 @@ export async function analyticsPage(page) {
   addEventListener('paste', onPaste);
   page.append(h('div', { class: 'an2' },
     h('div', { class: 'fd-head rise' }, h('div', {}, h('div', { class: 'eyebrow' }, h('span', { class: 'dot' }), 'Analytics'), h('h1', {}, 'What your numbers say'),
-      h('div', { class: 'muted small' }, 'Paste or upload screenshots from YouTube Studio, TikTok or Instagram. You review every number before it’s saved. Screenshots stay on this device.')),
+      h('div', { class: 'muted small' }, 'Paste or upload any analytics screenshot — YouTube, TikTok, Instagram, Facebook and more. Clipd reads every number, you check them, then it tells you what’s working and what to fix for your next video. Screenshots stay on this device.')),
       h('button', { class: 'btn primary sm', onclick: () => fileIn.click() }, icon('upload', 15), 'Add screenshot')),
     tabs, body, fileIn));
   drawTabs(); draw();
@@ -173,30 +183,63 @@ export async function analyticsPage(page) {
 }
 
 /* ---------- helpers ---------- */
+function reportView(rp) {
+  const fixes = rp.fix.slice(0, 5);
+  return h('div', { class: 'an2-report' },
+    h('div', { class: 'an2-head' }, icon('bolt', 16), h('b', {}, rp.headline)),
+    rp.working.length ? h('div', { class: 'an2-col good' }, h('div', { class: 'fd-lbl' }, 'What’s working'), rp.working.map((w) => h('div', { class: 'an2-pt' }, h('div', {}, w.text), h('div', { class: 'muted small mono' }, w.evidence)))) : null,
+    fixes.length ? h('div', { class: 'an2-col fix' }, h('div', { class: 'fd-lbl' }, 'What to improve'), fixes.map((f, i) => h('div', { class: 'an2-pt' },
+      h('div', {}, h('span', { class: 'an2-n' }, String(i + 1)), h('b', {}, f.area), ' — ', f.title), h('div', { class: 'muted small mono' }, f.evidence),
+      h('ul', { class: 'an2-how' }, f.how.map((x) => h('li', {}, x)))))) : null,
+    rp.next.length ? h('div', { class: 'an2-col' }, h('div', { class: 'fd-lbl' }, 'Your next video'), h('ol', { class: 'an2-how' }, rp.next.map((x) => h('li', {}, x)))) : null,
+    rp.missing.length ? h('div', { class: 'muted small' }, 'For a fuller read, add: ', rp.missing.join(' · ')) : null,
+    h('div', { class: 'muted small' }, `${rp.basis}. Estimates to guide your next test — not a promise of views.`));
+}
 async function inspect(file) {
   const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  // reading copy: up to 1600 px wide (tall phone screenshots keep their full height for the reader)
+  const k = Math.min(1, 1600 / bmp.width, 12000 / bmp.height);
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  const ctx = c.getContext('2d'); ctx.drawImage(bmp, 0, 0, c.width, c.height);
-  // sharpness on a ≤800 px grey copy (screens scaled the same way score alike)
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  // blur: strongest edges (99.5th percentile of the Laplacian) — dark, mostly-empty app screens still score as sharp
   const s = Math.min(1, 800 / Math.max(c.width, c.height)), w = Math.max(3, Math.round(c.width * s)), hh = Math.max(3, Math.round(c.height * s));
   const g = document.createElement('canvas'); g.width = w; g.height = hh; const gx = g.getContext('2d'); gx.drawImage(c, 0, 0, w, hh);
   const px = gx.getImageData(0, 0, w, hh).data, grey = new Float32Array(w * hh);
   for (let i = 0; i < grey.length; i++) grey[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
   const score = sharpness(grey, w, hh);
-  return { blurry: score < BLUR_LIMIT, score, dataURL: c.toDataURL('image/png') };
+  const lap = []; for (let y = 1; y < hh - 1; y += 1) for (let x = 1; x < w - 1; x += 1) { const i = y * w + x; lap.push(Math.abs(4 * grey[i] - grey[i - 1] - grey[i + 1] - grey[i - w] - grey[i + w])); }
+  lap.sort((a, b) => a - b); const peak = lap[Math.floor(lap.length * 0.995)] || 0;
+  const blurry = score < BLUR_LIMIT && peak < 90;
+  // tiles for the vision model: tall screenshots are cut into overlapping pieces so the text stays legible
+  const tiles = [], th = Math.round(c.width * 1.8), step = Math.round(th * 0.85);
+  for (let y = 0; y < c.height; y += step) {
+    const hgt = Math.min(th, c.height - y); if (hgt < 40 && y) break;
+    const t = document.createElement('canvas'); const ks = Math.min(1, 1568 / Math.max(c.width, hgt)); t.width = Math.round(c.width * ks); t.height = Math.round(hgt * ks);
+    t.getContext('2d').drawImage(c, 0, y, c.width, hgt, 0, 0, t.width, t.height);
+    tiles.push(t.toDataURL('image/jpeg', 0.9));
+    if (y + hgt >= c.height || tiles.length >= 8) break;
+  }
+  return { blurry, score: Math.max(score, peak), tiles, ocrCanvas: c };
 }
-export const EXTRACT_PROMPT = `You read analytics screenshots from YouTube Studio, TikTok or Instagram. Return only JSON:
-{"platform":"youtube|tiktok|instagram","kind":"post|retention|overview","channel":"","post":"","dateRange":"","metrics":{"<key>":{"raw":"<text exactly as shown>","unclear":false}},"retention":[{"t":<seconds>,"pct":<percent>}]|null,"notes":""}
-Metric keys — youtube: views, engagedViews, stayedToWatch ("Viewed" share in "Viewed vs swiped away"), avgPctViewed, avgViewDuration, likes, comments, shares, subscribers. tiktok: views, avgWatchTime, watchedFull, likes, comments, shares, saves, newFollowers. instagram: views, reach, skipRate, avgWatchTime, likes, comments, shares, saves, follows.
-Rules: copy only numbers printed on screen. If a number is cut off, blurry or ambiguous, set "unclear": true. Leave out metrics that are not shown. Never estimate values from the shape of a graph; give retention points only where the chart prints labelled values, else null. Don't add a metric from another platform.`;
-async function extract(dataURL) {
+export const EXTRACT_PROMPT = `You read social-media analytics screenshots from any platform (YouTube Studio, TikTok, Instagram, Facebook, Snapchat, X, Kick, Twitch, LinkedIn…) and any screen (one post, retention, traffic sources, audience, account overview). Several images may be pieces of one tall screenshot, top to bottom. Return only JSON:
+{"platform":"youtube|tiktok|instagram|other","platformName":"","kind":"post|retention|overview","channel":"","post":"","dateRange":"","postedAt":"","videoLength":"<duration as shown or empty>","metrics":{"<key>":{"raw":"<text exactly as shown>","unclear":false}},"extra":[{"group":"<section heading, e.g. Traffic source, Audience, Gender, Age, Top countries>","label":"<label as shown>","raw":"<value exactly as shown>","unclear":false}],"retention":[{"t":<seconds>,"pct":<percent>}]|null,"notes":""}
+Metric keys — youtube: views, engagedViews, stayedToWatch ("Viewed" share in "Viewed vs swiped away"), avgPctViewed, avgViewDuration, likes, comments, shares, subscribers. tiktok: views, avgWatchTime, watchedFull, likes, comments, shares, saves, newFollowers. instagram: views, reach, skipRate, avgWatchTime, likes, comments, shares, saves, follows. other: views, reach, impressions, avgWatchTime, watchedFull (completion rate), likes (or reactions), comments, shares, saves, follows.
+Put EVERY other number on screen in "extra" (traffic sources with %, audience splits, followers vs non-followers, top countries, age, gender, comparisons like "vs your typical", playlist/sound/search terms, watch time hours, revenue if shown). Don't repeat a value already in metrics.
+Rules: copy only what is printed. If a number is cut off, blurry or ambiguous, set "unclear": true. Leave out what isn't shown. Never estimate values from the shape of a graph; give retention points only where the chart prints labelled values, else null. Use keys of the detected platform only.`;
+async function extractHosted(tiles) {
+  const r = await netFetch(`${HOSTED}/vision`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-clipd-owner': await installKey() }, body: JSON.stringify({ tiles: tiles.map((d) => d.split(',')[1]) }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 503) throw new Error('not-configured');
+  if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j.data;
+}
+async function extract(tiles) {
   const s = state.settings;
   const r = await netFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': s.claudeKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: s.claudeModel || 'claude-opus-5-5', max_tokens: 2000, system: EXTRACT_PROMPT,
-      messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: dataURL.split(',')[1] } }, { type: 'text', text: 'Read this screenshot.' }] }] }),
+    body: JSON.stringify({ model: s.claudeModel || 'claude-opus-5-5', max_tokens: 4000, system: EXTRACT_PROMPT,
+      messages: [{ role: 'user', content: [...tiles.map((d) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1] } })), { type: 'text', text: tiles.length > 1 ? `These ${tiles.length} images are one screenshot, top to bottom. Read all of it.` : 'Read this screenshot.' }] }] }),
   });
   if (!r.ok) throw new Error(`request failed (${r.status})`);
   const txt = (await r.json()).content?.map((c) => c.text || '').join('') || '';

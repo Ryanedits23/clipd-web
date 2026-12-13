@@ -210,14 +210,19 @@ function linkBox() {
   const goLink = async () => {
     const v = inp.value.trim(), id = ytId(v);
     if (!id) { toast('That doesn’t look like a YouTube watch, Shorts or youtu.be link', 'error'); return inp.focus(); }
-    const p = state.projects.find((x) => x.source?.ytId === id) || await youtubeProject(v, id);
-    go(p.status === 'ready' ? 'discovery' : 'analysis', { id: p.id });
+    btn.disabled = true; btn.textContent = 'Opening…';
+    try {
+      const p = state.projects.find((x) => x.source?.ytId === id) || await youtubeProject(v, id);
+      const ranked = p.status === 'ready' || !!p.finder || await ownCaptions(p, (t) => (btn.textContent = t));
+      go(ranked ? 'discovery' : 'analysis', { id: p.id });
+    } finally { btn.disabled = false; btn.textContent = 'Find clips'; }
   };
+  const btn = h('button', { class: 'btn primary sm', onclick: goLink }, 'Find clips');
   inp.addEventListener('keydown', (e) => e.key === 'Enter' && goLink());
   return h('div', { class: 'fd-linkcard' },
     h('div', { class: 'strong' }, 'Start from a YouTube link'),
-    h('div', { class: 'muted small' }, 'Preview and timestamps. Ranking needs the original video or your own SRT/VTT — Clipd never downloads from YouTube.'),
-    h('div', { class: 'fd-link' }, icon('youtube', 18), inp, h('button', { class: 'btn primary sm', onclick: goLink }, 'Open')));
+    h('div', { class: 'muted small' }, 'Your own videos: Clipd reads your captions through YouTube’s official API and ranks the moments. Other channels: preview and timestamps — Clipd never downloads from YouTube.'),
+    h('div', { class: 'fd-link' }, icon('youtube', 18), inp, btn));
 }
 async function youtubeProject(v, id) {
   const p = { id: uid(), title: 'YouTube video', createdAt: Date.now(), clips: [], status: 'needs-source', source: { type: 'youtube', url: v, ytId: id } };
@@ -229,13 +234,37 @@ async function youtubeProject(v, id) {
   await saveProject(p);
   return p;
 }
+// A video on one of your connected channels: fetch its captions (official API, owner-only) and run the Finder on them
+const isoSecs = (d) => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ''); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
+async function ownCaptions(p, onStep = () => {}) {
+  if (!window.native?.yt?.captions || !p.source?.ytId) return false;
+  const st = await window.native.yt.status().catch(() => null);
+  if (!st?.connected) return false;
+  onStep('Checking your channel…');
+  const r = await window.native.yt.captions(p.source.ytId);
+  p.source.caps = r.ok ? 'own' : r.reason;
+  if (r.title && p.title === 'YouTube video') p.title = r.title;
+  if (r.duration) p.duration = p.source.duration = isoSecs(r.duration) || p.duration;
+  if (!r.ok) {
+    if (r.reason === 'reconnect') toast('This is your video — reconnect your channel on the Channel page so Clipd may read its captions', 'error', 7000);
+    else if (r.reason === 'no-captions') toast('Your video has no captions yet. YouTube adds automatic ones a little after upload — or add your own SRT', 'error', 7000);
+    else if (r.reason === 'error') toast(`Couldn’t get captions: ${r.error}`, 'error', 6000);
+    await saveProject(p); return false;
+  }
+  onStep('Finding clips…');
+  try { await runTranscriptOnly(p, r.srt, `your YouTube captions${r.kind === 'auto' ? ', automatic' : ''}`); }
+  catch (e) { toast(`Couldn’t read those captions: ${e.message}`, 'error'); return false; }
+  toast(`Ranked from your ${r.kind === 'auto' ? 'automatic ' : ''}YouTube captions — add the original file to edit and export`, 'ok', 6000);
+  return true;
+}
 // Other pages (Earn → Clip ideas) ask for a YouTube link to be analysed; reuses a project for the same video
 addEventListener('clipd:analyse', async ({ detail: { url, onProject } }) => {
   const id = ytId(url || '');
   if (!id) return toast('That doesn’t look like a YouTube link', 'error');
   const p = state.projects.find((x) => x.source?.ytId === id) || await youtubeProject(url, id);
+  const ranked = p.status === 'ready' || !!p.finder || await ownCaptions(p);
   await onProject?.(p);
-  go(p.status === 'ready' ? 'earn' : 'analysis', p.status === 'ready' ? {} : { id: p.id });
+  go(ranked ? 'earn' : 'analysis', ranked ? {} : { id: p.id });
 });
 function ytId(u) {
   const m = u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})/);
@@ -632,6 +661,8 @@ async function analysis(page, { id }) {
       dropZone('Or drop it here', 'MP4, MOV, MKV or WebM', 'video/*,.mkv,.mov', (f) => startFiles([f], p, subs), subPick),
       FEATURES.autoEdit ? null : h('div', { class: 'callout fd-caponly' }, h('div', { class: 'callout-ic' }, icon('captions', 18)), h('div', {},
         h('h3', {}, 'No video file? Rank from captions'),
+        p.source?.caps === 'not-yours' ? h('p', { class: 'note small' }, `This video is on ${p.source.author || 'another channel'}, not a channel you’ve connected. YouTube only lets a video’s owner read its captions, so Clipd can’t rank it without the file or captions from the creator.`)
+          : p.source?.type === 'youtube' && window.native?.yt?.captions ? h('div', { class: 'row gap-s wrap' }, h('button', { class: 'btn primary sm', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; const okk = await ownCaptions(p, (t) => (b.textContent = t)).catch(() => false); if (okk) go('discovery', { id: p.id }); else { b.disabled = false; b.textContent = 'Get captions from my channel'; if (!p.source.caps) { toast('Connect your YouTube channel first', 'error'); go('channel'); } else if (p.source.caps === 'not-yours' || p.source.caps === 'reconnect') go('analysis', { id: p.id }, { replace: true }); } } }, icon('youtube', 15), 'Get captions from my channel')) : null,
         h('p', { class: 'muted' }, 'Clipd can’t read another channel’s captions. Add your own SRT/VTT (for your video: YouTube Studio → Subtitles → ⋮ → Download) and the Finder ranks moments from what’s said. Results are labelled transcript-only; editing and export need the original file.'),
         h('div', { class: 'row gap-s wrap' }, h('button', { class: 'btn ghost', onclick: () => { const i = h('input', { type: 'file', accept: '.srt,.vtt' }); i.onchange = async () => { const f = i.files[0]; if (!f) return; try { await runTranscriptOnly(p, await f.text(), f.name); go('discovery', { id: p.id }); } catch (e) { toast(`Couldn’t read that captions file: ${e.message}`, 'error'); } }; i.click(); } }, icon('upload', 15), 'Choose SRT/VTT'),
           p.finder ? h('button', { class: 'btn ghost', onclick: () => go('discovery', { id: p.id }) }, 'See transcript-only results') : null))))));
@@ -1193,6 +1224,17 @@ async function library(page, params = {}) {
 }
 
 /* ---------------- Settings ---------------- */
+// Hardware video decoding (desktop): applied at the next start; turns itself off if the graphics driver keeps crashing.
+function gpuRow() {
+  const box = h('input', { type: 'checkbox', checked: true, disabled: true });
+  const note = h('div', { class: 'muted small' }, 'Faster preview and scrubbing. Clipd falls back to software decoding if the graphics driver crashes. Takes effect after a restart.');
+  window.native.gpu().then((g) => {
+    box.checked = g.hw; box.disabled = false;
+    if (g.auto && !g.hw) note.textContent = 'Turned off automatically after the graphics driver crashed. Turn it back on to try again — takes effect after a restart.';
+  }).catch(() => {});
+  box.onchange = async () => { await window.native.gpu(box.checked); toast('Restart Clipd to apply', 'info'); };
+  return h('div', {}, h('label', { class: 'switch-row' }, box, h('span', { class: 'switch' }), 'Use the graphics card for video decoding'), note);
+}
 async function settingsModal() {
   const s = { ...(await getSettings()) };
   const baseLbl = h('input', { class: 'grow', readonly: true, value: window.native ? await window.native.clipsBase() : '' });
@@ -1231,6 +1273,7 @@ async function settingsModal() {
     window.native ? h('div', { class: 'psec-title' }, 'Background processing') : null,
     window.native ? h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.keepAwake !== false, onchange: (e) => (s.keepAwake = e.target.checked) }), h('span', { class: 'switch' }), window.native.mobile ? 'Keep the screen on while videos are processing (phones pause apps in the background)' : 'Keep the computer awake while videos are processing') : null,
     window.native?.setStartWithSystem ? h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.startWithSystem !== false, onchange: (e) => (s.startWithSystem = e.target.checked) }), h('span', { class: 'switch' }), `Start with ${window.native.platform === 'darwin' ? 'macOS' : 'Windows'} and finish any unfinished videos`) : null,
+    window.native?.gpu ? gpuRow() : null,
     window.native ? h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.notifyDone !== false, onchange: (e) => (s.notifyDone = e.target.checked) }), h('span', { class: 'switch' }), 'Notify me when the queue finishes') : null,
     h('label', { class: 'switch-row' }, h('input', { type: 'checkbox', checked: s.categoryFolders !== false, onchange: (e) => (s.categoryFolders = e.target.checked) }), h('span', { class: 'switch' }), 'Also sort clips into category folders (Funny, Hype, Insights…) — no extra disk space'),
     h('div', { class: 'psec-title' }, 'Defaults'),

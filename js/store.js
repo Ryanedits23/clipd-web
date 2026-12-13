@@ -132,3 +132,13 @@ export async function deleteTrack(t) {
   await del('music', t.id); await del('blobs', t.blobKey);
   state.music = state.music.filter((x) => x.id !== t.id);
 }
+
+// Random per-install id for Clipd's hosted services (research agent, screenshot reader). Never tied to an account.
+let instKey = null;
+export async function installKey() {
+  if (instKey) return instKey;
+  instKey = await get('kv', 'installKey');
+  if (!instKey) { instKey = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join(''); await put('kv', 'installKey', instKey); }
+  return instKey;
+}
+export const HOSTED = 'https://lndpsimholnpcdxwulgp.supabase.co/functions/v1';
