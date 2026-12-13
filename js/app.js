@@ -26,6 +26,7 @@ import { FEATURES } from './features.js';
 import { finderView } from './finderui.js';
 import { analyticsPage } from './analyticsui.js';
 import { researchPage } from './researchui.js';
+import { aiPage } from './aiui.js';
 
 const view = $('#view');
 let current = null, cleanup = null;
@@ -56,7 +57,7 @@ addEventListener('popstate', (e) => e.state && go(e.state.name, e.state.params, 
 /* ---------------- Shell ---------------- */
 function shell() {
   const nav = h('nav', { class: 'nav' },
-    navBtn('home', 'home', 'Home'), navBtn('clips', 'edit', 'Editor'), navBtn('library', 'music', 'Library'), navBtn('brand', 'badge', 'Brand'), navBtn('channel', 'youtube', 'Channel'), navBtn('analytics', 'sliders', 'Analytics'), navBtn('research', 'search', 'Research'), navBtn('earn', 'bolt', 'Earn'));
+    navBtn('home', 'home', 'Home'), navBtn('clips', 'edit', 'Editor'), navBtn('library', 'music', 'Library'), navBtn('brand', 'badge', 'Brand'), navBtn('channel', 'youtube', 'Channel'), navBtn('analytics', 'sliders', 'Analytics'), navBtn('research', 'search', 'Research'), navBtn('ai', 'sparkle', 'AI'), navBtn('earn', 'bolt', 'Earn'));
   $('#titlebar').replaceChildren(
     h('div', { class: 'brand' }, h('span', { class: 'logo', html: `<svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><g class="m-back"><rect x="10" y="12" width="26" height="40" rx="6" transform="rotate(-14 23 32)" fill="#3A2E7A"/></g><g class="m-mid"><rect x="19" y="10" width="26" height="42" rx="6" transform="rotate(-4 32 31)" fill="#6E4BFF"/></g><g class="m-front"><rect x="28" y="10" width="26" height="44" rx="6" transform="rotate(8 41 32)" fill="#B79CFF"/><path d="M37.5 25.5v13.5l11-6.4z" fill="#0A0A0B" transform="rotate(8 41 32)"/></g></svg>` }), h('b', {}, 'clipd')),
     nav,
@@ -1256,6 +1257,7 @@ async function settingsModal() {
   modal('Settings', h('div', { class: 'stack' },
     h('div', { class: 'psec-title' }, 'Moment understanding'),
     f('Claude API key', 'claudeKey', 'password', 'sk-ant-…', 'Optional. Lets clipd read the transcript for jokes, insights, stories and hot takes, power the assistant and translate captions.'),
+    f('OpenAI API key (AI page)', 'openaiKey', 'password', 'sk-…', 'Optional. Lets the AI page use OpenAI with your own key when Clipd’s server isn’t set up for it.'),
     h('div', { class: 'field' }, h('label', {}, 'Model'), h('select', { onchange: (e) => (s.claudeModel = e.target.value) }, [['claude-opus-5-5', 'Claude Opus 5.5 — best understanding'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 — faster'], ['claude-haiku-5-5', 'Claude Haiku 5.5 — fastest']].map(([v, l]) => h('option', { value: v, selected: s.claudeModel === v }, l)))),
     h('div', { class: 'psec-title' }, 'Transcription'),
     sttBox,
@@ -1288,7 +1290,7 @@ async function settingsModal() {
   [{ label: 'Cancel' }, { label: 'Save', primary: true, onClick: async () => { await setSettings(s); state.settings = s; window.native?.setStartWithSystem?.(s.startWithSystem !== false); toast('Settings saved', 'ok'); } }]);
 }
 
-const PAGES = { home, setup, analysis, discovery, editor, library, brand: brandPage, clips: discovery, channel: channelPage, analytics: analyticsPage, research: researchPage, earn: earnPage };
+const PAGES = { home, setup, analysis, discovery, editor, library, brand: brandPage, clips: discovery, channel: channelPage, analytics: analyticsPage, research: researchPage, ai: aiPage, earn: earnPage };
 
 /* ---------------- Boot ---------------- */
 /* ---------------- Drag & drop anywhere ---------------- */

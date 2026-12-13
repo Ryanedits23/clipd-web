@@ -27,7 +27,7 @@ async function readUploads(cid, onCount) {
     const ids = (pl.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean);
     if (ids.length) {
       const vj = await api(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&id=${ids.join(',')}`);
-      for (const v of vj.items || []) out.push({ id: v.id, title: v.snippet?.title || '', published: v.snippet?.publishedAt, views: +v.statistics?.viewCount || 0, likes: v.statistics?.likeCount ?? null, comments: v.statistics?.commentCount ?? null, duration: isoSec(v.contentDetails?.duration) || null });
+      for (const v of vj.items || []) out.push({ id: v.id, title: v.snippet?.title || '', published: v.snippet?.publishedAt, views: +v.statistics?.viewCount || 0, likes: v.statistics?.likeCount ?? null, comments: v.statistics?.commentCount ?? null, duration: isoSec(v.contentDetails?.duration) || null, description: (v.snippet?.description || '').slice(0, 5000), tags: v.snippet?.tags || [] });
     }
     onCount?.(out.length);
     tok = pl.nextPageToken;
@@ -156,6 +156,52 @@ export function researchPage(page) {
       h('div', { class: 'rs-checks' }, r.report.map(checkLine)));
   }
 
+  /* ---------- niche playbook: hashtags, titles, length and posting time across every watched channel ---------- */
+  const copy = async (text, what) => { try { await navigator.clipboard.writeText(text); toast(`${what} copied`, 'ok'); } catch { toast('Couldn’t copy', 'error'); } };
+  const lift = (x, good) => h('span', { class: `rs-lift ${good ? 'up' : 'down'}` }, `${x}×`);
+  const grid = (rows, best) => h('div', { class: 'rs-lens' }, rows.map((l) => h('div', { class: `rs-len ${best && best.label === l.label ? 'on' : ''}`, title: `${l.n} Shorts` }, h('span', { class: 'small' }, l.label.split(' (')[0]), h('span', { class: 'mono small' }, l.x != null ? `${l.x}×` : '—'))));
+  // one input for the whole visit, so a redraw never wipes what's being typed
+  let nicheDirty = false;
+  const niche = h('input', { type: 'text', class: 'grow', maxlength: 80, placeholder: 'Your niche — e.g. podcast clips, gaming, fitness', 'aria-label': 'Your niche', oninput: () => { nicheDirty = true; } });
+  const save = h('button', { class: 'btn ghost sm', onclick: async () => {
+    save.disabled = true;
+    try { await call('setNiche', { niche: niche.value }); nicheDirty = false; toast('Niche saved — playbook rebuilt', 'ok'); await load(); }
+    catch (er) { toast(er.message, 'error'); } finally { save.disabled = false; }
+  } }, 'Save');
+  niche.addEventListener('keydown', (e) => e.key === 'Enter' && save.click());
+  function playbookSec(s) {
+    const pb = s.playbook;
+    if (!nicheDirty) niche.value = s.niche || '';
+    const head = h('div', { class: 'shelf-head' }, h('h2', {}, 'Niche playbook'), h('span', { class: 'muted small' }, pb?.updated ? `Updated ${ago(Date.parse(pb.updated))} · rebuilt on the server every 3 hours` : 'Rebuilt on the server every 3 hours'));
+    const nicheRow = h('div', { class: 'fd-link rs-add' }, icon('badge', 16), niche, save);
+    if (!pb || pb.note) return h('section', { class: 'rs-sec' }, head, nicheRow, h('div', { class: 'muted small rs-note' }, pb?.note || 'Add channels in your niche — the playbook shows the hashtags, titles, length and posting time that do best across them.'));
+    const tags = pb.hashtags || {}, t = pb.titles || {}, p = pb.posting || {};
+    const chip = (x, good) => h('button', { class: `rs-tag ${good ? 'up' : 'down'}`, title: `${x.n} Shorts · ${x.channels || 1} channel${(x.channels || 1) > 1 ? 's' : ''}`, onclick: () => copy(x.tag, x.tag) }, h('span', {}, x.tag), h('span', { class: 'mono' }, `${x.lift}×`));
+    const card = (title, ...kids) => h('div', { class: 'rs-col' }, h('div', { class: 'fd-lbl' }, title), ...kids);
+    return h('section', { class: 'rs-sec' }, head, nicheRow,
+      h('article', { class: 'rs-card rs-report rise' },
+        h('div', { class: 'muted small' }, `${pb.shorts} Shorts from ${pb.channels} channel${pb.channels > 1 ? 's' : ''} · ${pb.window}`),
+        pb.checklist?.length ? h('div', { class: 'rs-check' }, h('div', { class: 'row between' }, h('div', { class: 'fd-lbl' }, 'For your next Short'), h('button', { class: 'link-btn', onclick: () => copy(pb.checklist.join('\n'), 'Checklist') }, 'Copy')),
+          h('ul', {}, pb.checklist.map((c) => h('li', { class: 'small' }, c)))) : null,
+        h('div', { class: 'rs-cols' },
+          card('Hashtags to use',
+            tags.use?.length ? h('div', { class: 'rs-tags' }, tags.use.map((x) => chip(x, true))) : h('div', { class: 'muted small' }, 'No hashtag clearly beats the usual yet.'),
+            tags.use?.length ? h('button', { class: 'btn ghost xs', onclick: () => copy(tags.use.map((x) => x.tag).join(' '), 'Hashtags') }, icon('copy', 12), 'Copy hashtags') : null,
+            h('div', { class: 'muted small' }, `${tags.coverage ?? 0}% of these Shorts use hashtags${tags.noHashtags != null ? ` · Shorts with none: ${tags.noHashtags}× the usual` : ''}`)),
+          card('Hashtags below the usual',
+            tags.skip?.length ? h('div', { class: 'rs-tags' }, tags.skip.map((x) => chip(x, false))) : h('div', { class: 'muted small' }, 'None clearly below the usual.'),
+            pb.keywords?.length ? h('div', {}, h('div', { class: 'fd-lbl', style: { marginTop: '8px' } }, 'Keyword tags that do well'), h('div', { class: 'rs-tags' }, pb.keywords.map((x) => chip(x, true)))) : null)),
+        h('div', { class: 'rs-cols' },
+          card('Titles that work', t.works?.length ? h('ul', { class: 'rs-pats' }, t.works.map((x) => h('li', { class: 'rs-pat' }, h('div', { class: 'row between' }, h('span', { class: 'strong small' }, x.label), lift(x.lift, true)), h('div', { class: 'small rs-try' }, h('b', {}, 'Try: '), x.next)))) : h('div', { class: 'muted small' }, 'No title pattern clearly beats the usual yet.')),
+          card('Titles below the usual', t.doesnt?.length ? h('ul', { class: 'rs-pats' }, t.doesnt.map((x) => h('li', { class: 'rs-pat' }, h('div', { class: 'row between' }, h('span', { class: 'strong small' }, x.label), lift(x.lift, false))))) : h('div', { class: 'muted small' }, 'Nothing clearly underperforms.'))),
+        h('div', { class: 'fd-lbl' }, 'Title length'), grid(t.lengths || [], t.best),
+        h('div', { class: 'fd-lbl' }, 'Short length'), grid(pb.length?.lengths || [], pb.length?.best),
+        h('div', { class: 'fd-lbl' }, `Best day · ${p.zone || 'South Africa time'}`), grid(p.days || [], p.bestDay),
+        h('div', { class: 'fd-lbl' }, 'Best time'), grid(p.times || [], p.bestTime),
+        t.examples?.length ? h('details', { class: 'rs-more' }, h('summary', {}, 'Top Shorts to learn from'), t.examples.map((v) => vidLink({ ...v, title: `${v.title} — ${v.channel}` }))) : null,
+        h('div', { class: 'muted small' }, pb.caveat)));
+  }
+
   function draw() {
     const s = st, runs = s.runs || [];
     const health = s.paused ? ['paused', 'Paused'] : s.lastError && (!s.lastSuccess || Date.parse(s.lastErrorAt) > Date.parse(s.lastSuccess)) ? ['err', 'Last run had a problem'] : s.lastSuccess ? ['ok', 'Running'] : ['idle', s.sources.length ? 'Waiting for first run' : 'Add a channel to start'];
@@ -164,7 +210,7 @@ export function researchPage(page) {
       // status strip
       h('section', { class: 'rs-status rise' },
         h('div', { class: `rs-dot ${health[0]}` }), h('div', { class: 'grow' }, h('div', { class: 'strong' }, health[1]),
-          h('div', { class: 'muted small' }, s.paused ? 'The agent won’t check your channels until you resume it.' : `Next check ${when(s.nextRun)} · last success ${s.lastSuccess ? ago(Date.parse(s.lastSuccess)) : 'never'} · source: ${s.via}`),
+          h('div', { class: 'muted small' }, s.paused ? 'The agent won’t check your channels until you resume it.' : `Runs on Clipd’s server — your laptop and phone can be off · next check ${when(s.nextRun)} · last success ${s.lastSuccess ? ago(Date.parse(s.lastSuccess)) : 'never'} · source: ${s.via}`),
           health[0] === 'err' ? h('div', { class: 'small rs-err' }, s.lastError) : null),
         runBtn,
         h('button', { class: 'btn ghost sm', onclick: async () => { await call(s.paused ? 'resume' : 'pause'); await load(); } }, icon(s.paused ? 'play' : 'pause', 13), s.paused ? 'Resume' : 'Pause')),
@@ -177,6 +223,7 @@ export function researchPage(page) {
         s.sources.length ? h('div', { class: 'rs-sources' }, s.sources.map((c) => h('div', { class: 'rs-src' }, h('div', { class: 'grow' }, h('div', { class: 'strong small' }, c.title), h('div', { class: 'muted small' }, c.handle || c.channel_id)),
           h('button', { class: 'icon-btn sm', title: 'Stop watching', 'aria-label': `Stop watching ${c.title}`, onclick: async () => { await call('removeSource', { channelId: c.channel_id }); toast(`Stopped watching ${c.title}`); await load(); } }, icon('x', 14)))))
           : h('div', { class: 'muted small' }, 'Add creators in your niche (and your own channel). The agent researches their Shorts only — it needs at least 6 Shorts per channel to compare.')),
+      playbookSec(s),
       // digest
       s.digest ? h('section', { class: 'rs-sec' }, h('div', { class: 'shelf-head' }, h('h2', {}, `Weekly digest · ${s.digest.week}`), h('span', { class: 'muted small' }, ago(Date.parse(s.digest.created_at)))),
         s.digest.body?.findings?.length ? h('ol', { class: 'rs-digest' }, s.digest.body.findings.map((f) => h('li', {}, h('b', {}, f.source ? `${f.source}: ` : ''), f.title, f.next ? h('div', { class: 'muted small' }, f.next) : null))) : h('div', { class: 'muted small' }, s.digest.body?.note || 'No new patterns this week.')) : null,
