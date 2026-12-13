@@ -1,4 +1,4 @@
-// Research Agent: watches the channels you pick, 24/7 on Clipd's server (every 3 hours, straight away when a channel
+// Research Agent: analyses every video on the channels you pick (Shorts and long videos apart) and watches them, 24/7 on Clipd's server (every 3 hours, straight away when a channel
 // is added, weekly digest on Mondays), and reports patterns in what did well. Public metadata only (titles, public view counts, upload dates):
 // it never downloads videos, never edits, never posts. Findings are patterns to test, not guarantees.
 import { h, icon, toast, ago, modal, uid } from './ui.js';
@@ -12,19 +12,62 @@ async function call(action, body = {}) {
 }
 const CONF = { medium: 'Medium confidence', low: 'Low confidence — a hint to test' };
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+const fmt = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}K` : String(Math.round(n || 0)));
+const isoSec = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || '') || []; return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0); };
+const STALE = 24 * 36e5, MAX = 5000;
+
+// Every upload on a public channel, read with the user's own YouTube sign-in through the official Data API
+// (uploads playlist + video details: title, date, public counts, length). Metadata only; nothing is downloaded.
+async function canScan() { try { return !!(await window.native?.yt?.status?.())?.connected; } catch { return false; } }
+async function readUploads(cid, onCount) {
+  const api = async (u) => { const r = await window.native.yt.api(u); if (!r.ok) throw new Error(r.error || `YouTube API: HTTP ${r.status}`); return r.data; };
+  const out = []; let tok = '';
+  do {
+    const pl = await api(`https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId=UU${cid.slice(2)}${tok ? `&pageToken=${tok}` : ''}`);
+    const ids = (pl.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean);
+    if (ids.length) {
+      const vj = await api(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&id=${ids.join(',')}`);
+      for (const v of vj.items || []) out.push({ id: v.id, title: v.snippet?.title || '', published: v.snippet?.publishedAt, views: +v.statistics?.viewCount || 0, likes: v.statistics?.likeCount ?? null, comments: v.statistics?.commentCount ?? null, duration: isoSec(v.contentDetails?.duration) || null });
+    }
+    onCount?.(out.length);
+    tok = pl.nextPageToken;
+  } while (tok && out.length < MAX);
+  return out;
+}
 
 export function researchPage(page) {
   const body = h('div', { class: 'rs-body' });
   const input = h('input', { type: 'url', class: 'grow', placeholder: 'Paste a channel link — youtube.com/@name or /channel/UC…', 'aria-label': 'Channel link' });
   const addBtn = h('button', { class: 'btn primary sm', onclick: () => addSource() }, icon('plus', 14), 'Watch');
   input.addEventListener('keydown', (e) => e.key === 'Enter' && addSource());
-  let st = null, busy = false;
+  let st = null, busy = false, scanOk = false, autoDone = false;
+  const tabOf = {}, scanning = {};
+  canScan().then((v) => { scanOk = v; if (st) { draw(); autoScan(); } });
+
+  // read every upload, hand it to the agent, which rebuilds the report and findings
+  async function scan(c, quiet) {
+    if (scanning[c.channel_id]) return;
+    scanning[c.channel_id] = 'Reading uploads…'; if (st) draw();
+    try {
+      const videos = await readUploads(c.channel_id, (n) => { scanning[c.channel_id] = `Reading uploads… ${n.toLocaleString()}`; const el = body.querySelector(`[data-scan="${c.channel_id}"]`); if (el) el.textContent = scanning[c.channel_id]; });
+      scanning[c.channel_id] = `Analysing ${videos.length.toLocaleString()} videos…`; draw();
+      const r = await call('ingest', { channelId: c.channel_id, videos });
+      if (!quiet || r.added) toast(`${c.title}: analysed ${r.stored.toLocaleString()} videos${r.added ? ` · ${r.added} new finding${r.added > 1 ? 's' : ''}` : ''}`, 'ok', 5000);
+    } catch (e) { if (!quiet) toast(`${c.title}: ${e.message}`, 'error', 6000); }
+    finally { delete scanning[c.channel_id]; }
+    await load();
+  }
+  // once per visit: channels never scanned in full, or not in the last 24 hours
+  async function autoScan() {
+    if (autoDone || !scanOk || !st) return; autoDone = true;
+    for (const c of st.sources.filter((x) => !x.full_scan_at || Date.now() - Date.parse(x.full_scan_at) > STALE)) await scan(c, true);
+  }
 
   async function load(first) {
     try {
       try { st = await call('status'); }
       catch (e) { if (e.status !== 404) throw e; await call('register'); st = await call('status'); }
-      draw();
+      draw(); autoScan();
     } catch (e) {
       body.replaceChildren(h('div', { class: 'empty' }, icon('info', 24), h('h3', {}, 'Can’t reach the Research Agent'), h('p', { class: 'muted' }, /^net|fetch|Failed/i.test(e.message) ? 'Check your internet connection and try again.' : e.message),
         h('button', { class: 'btn ghost sm', onclick: () => load() }, 'Try again')));
@@ -34,9 +77,11 @@ export function researchPage(page) {
   async function addSource() {
     const url = input.value.trim(); if (!url || busy) return input.focus();
     busy = true; addBtn.disabled = true; addBtn.lastChild.textContent = 'Checking…';
-    try { const r = await call('addSource', { url }); input.value = ''; toast(r.check?.added ? `${r.source.title}: ${r.check.added} finding${r.check.added > 1 ? 's' : ''} right away` : `Watching ${r.source.title} — first check done`, 'ok', 5000); await load(); }
+    let added = null;
+    try { const r = await call('addSource', { url }); added = r.source; input.value = ''; toast(r.check?.added ? `${r.source.title}: ${r.check.added} finding${r.check.added > 1 ? 's' : ''} right away` : `Watching ${r.source.title} — first check done`, 'ok', 5000); await load(); }
     catch (e) { toast(e.message, 'error', 6000); }
     finally { busy = false; addBtn.disabled = false; addBtn.lastChild.textContent = 'Watch'; }
+    if (added && scanOk) await scan({ channel_id: added.channel_id, title: added.title });
   }
   async function runNow(btn) {
     btn.disabled = true; btn.lastChild.textContent = 'Researching…';
@@ -44,25 +89,67 @@ export function researchPage(page) {
       const r = await call('run', { requestId: uid() + uid() });
       toast(r.skipped ? 'Already ran just now' : r.added ? `${r.added} new finding${r.added > 1 ? 's' : ''}` : r.errors?.length ? `Finished with problems: ${r.errors[0]}` : 'No new patterns yet — the agent keeps watching', r.errors?.length ? 'error' : 'ok', 6000);
       await load();
+      if (scanOk) for (const c of st.sources.filter((x) => !x.full_scan_at || Date.now() - Date.parse(x.full_scan_at) > STALE)) await scan(c, true);
     } catch (e) { toast(e.message, 'error', 6000); btn.disabled = false; btn.lastChild.textContent = 'Run now'; }
+  }
+
+  /* ---------- per-channel report: what works now and what doesn't, per content type ---------- */
+  const ext = (link) => (e) => { if (window.native?.openExternal) { e.preventDefault(); window.native.openExternal(link); } };
+  const vidLink = (v) => h('a', { class: 'rs-link', href: v.link, target: '_blank', rel: 'noopener', onclick: ext(v.link) }, h('span', {}, v.title || 'Untitled'), h('span', { class: 'muted mono' }, `${fmt(v.views)} · ${v.x}×`));
+  function patItem(p, good) {
+    return h('li', { class: 'rs-pat' },
+      h('div', { class: 'row between' }, h('span', { class: 'strong small' }, p.label), h('span', { class: `rs-lift ${good ? 'up' : 'down'}` }, `${p.lift}×`)),
+      h('div', { class: 'muted small' }, `${p.with} with it vs ${p.without} without${p.before != null ? ` · before: ${p.before}×` : ''} · ${p.confidence === 'medium' ? 'medium confidence' : 'low confidence'}`),
+      good ? h('div', { class: 'small rs-try' }, h('b', {}, 'Try: '), p.next) : null);
+  }
+  function typeBody(t) {
+    if (!t || t.note || !t.works) return h('div', { class: 'muted small rs-note' }, t?.note || 'Not enough videos of this type to compare yet.');
+    const stats = [`Now = ${t.window} (${t.nowCount} videos)`, `median ${fmt(t.medianViewsNow)} views`, t.likeRate != null ? `${t.likeRate}% like rate` : null, t.bestLength ? `best length: ${t.bestLength.label} (${t.bestLength.x}×)` : null].filter(Boolean).join(' · ');
+    const col = (title, list, good, empty) => h('div', { class: 'rs-col' }, h('div', { class: `fd-lbl ${good ? 'rs-good' : 'rs-bad'}` }, title),
+      list.length ? h('ul', { class: 'rs-pats' }, list.map((p) => patItem(p, good))) : h('div', { class: 'muted small' }, empty));
+    const trend = [t.rising?.length ? `Rising: ${t.rising.map((x) => x.label).join(', ')}` : null, t.fading?.length ? `Fading: ${t.fading.map((x) => `${x.label} (was ${x.before}×, now ${x.lift}×)`).join(', ')}` : null].filter(Boolean);
+    return h('div', { class: 'rs-type' },
+      h('div', { class: 'muted small' }, stats),
+      h('div', { class: 'rs-cols' }, col('What works now', t.works, true, 'Nothing stands out above the channel’s usual yet.'), col('What doesn’t work now', t.doesnt, false, 'Nothing clearly underperforms right now.')),
+      trend.length ? h('div', { class: 'rs-trend small' }, icon('history', 13), h('span', {}, trend.join(' · '))) : null,
+      t.lengths?.some((l) => l.x != null) ? h('div', { class: 'rs-lens' }, t.lengths.map((l) => h('div', { class: `rs-len ${t.bestLength?.key === l.key ? 'on' : ''}`, title: `${l.n} videos` }, h('span', { class: 'small' }, l.label), h('span', { class: 'mono small' }, l.x != null ? `${l.x}×` : '—')))) : null,
+      h('details', { class: 'rs-more' }, h('summary', {}, 'Best and weakest videos right now'),
+        h('div', { class: 'fd-lbl' }, 'Best'), (t.top || []).map(vidLink), h('div', { class: 'fd-lbl', style: { marginTop: '8px' } }, 'Weakest'), (t.bottom || []).map(vidLink)));
+  }
+  function channelCard(c) {
+    const rep = st.reports?.find((r) => r.channel_id === c.channel_id), r = rep?.body;
+    const full = c.full_scan_at && Date.now() - Date.parse(c.full_scan_at) < 30 * 864e5;
+    const scanBtn = scanOk ? h('button', { class: 'btn ghost sm', disabled: !!scanning[c.channel_id], onclick: () => scan(c) }, icon('search', 13), full ? 'Rescan' : 'Analyse every video') : null;
+    const head = h('div', { class: 'row between rs-chead' }, h('div', { class: 'grow' }, h('div', { class: 'strong' }, c.title),
+      h('div', { class: 'muted small', 'data-scan': c.channel_id }, scanning[c.channel_id] || (r ? `Analysed ${r.total.toLocaleString()} videos (${r.shortsCount.toLocaleString()} Shorts, ${r.longCount.toLocaleString()} long) · ${full ? `every upload, scanned ${ago(Date.parse(c.full_scan_at))}` : 'latest 15 uploads only'} · updated ${ago(Date.parse(rep.updated_at))}` : 'No report yet'))), scanBtn);
+    if (!r) return h('article', { class: 'rs-card rs-report' }, head);
+    const has = (t) => t && !t.note && t.works;
+    const pick = tabOf[c.channel_id] || (has(r.shorts) || !has(r.long) ? (r.shortsCount >= r.longCount || !has(r.long) ? 'shorts' : 'long') : 'long');
+    const pane = h('div', {}, typeBody(r[pick]));
+    const tabs = h('div', { class: 'seg', role: 'tablist' }, [['shorts', `Shorts · ${r.shortsCount.toLocaleString()}`], ['long', `Long videos · ${r.longCount.toLocaleString()}`]].map(([k, l]) =>
+      h('button', { class: k === pick ? 'on' : '', role: 'tab', 'aria-selected': String(k === pick), onclick: (e) => { tabOf[c.channel_id] = k; tabs.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === e.currentTarget); b.setAttribute('aria-selected', String(b === e.currentTarget)); }); pane.replaceChildren(typeBody(r[k])); } }, l)));
+    const hint = full ? null : h('div', { class: 'rs-hint small' }, icon('info', 13), h('span', {}, scanOk ? 'This report uses the latest 15 uploads. “Analyse every video” reads the whole channel.' : window.native?.web || window.native?.mobile ? 'This report uses the latest 15 uploads. To analyse every video, open the channel in the Clipd desktop app with your YouTube account connected — the full report then shows here too.' : 'This report uses the latest 15 uploads. Connect your YouTube account on the Channel page to analyse every video on the channel.'));
+    return h('article', { class: 'rs-card rs-report rise' }, head, tabs, pane, hint, h('div', { class: 'muted small' }, r.caveat));
   }
 
   function findingCard(f) {
     const b = f.body || {};
     return h('article', { class: 'rs-card rise' },
       h('div', { class: 'row between' }, h('div', { class: 'strong' }, f.title), h('span', { class: `rs-conf ${f.confidence}` }, CONF[f.confidence] || f.confidence)),
-      h('div', { class: 'muted small' }, [b.source, `${b.strong} vs ${b.weak}`, b.sample ? `${b.sample.shorts} Shorts compared` : null, ago(Date.parse(f.created_at))].filter(Boolean).join(' · ')),
+      h('div', { class: 'muted small' }, [b.source, `${b.strong} vs ${b.weak}`, b.sample ? `${b.sample.shorts} ${b.type === 'long' ? 'long videos' : 'Shorts'} compared` : null, ago(Date.parse(f.created_at))].filter(Boolean).join(' · ')),
       h('div', { class: 'rs-test' }, icon('bolt', 14), h('span', {}, h('b', {}, 'Try next: '), b.nextTest)),
-      b.evidence?.length ? h('div', { class: 'rs-ev' }, h('div', { class: 'fd-lbl' }, 'Examples that did well'), b.evidence.map((v) => h('a', { class: 'rs-link', href: v.link, target: '_blank', rel: 'noopener', onclick: (e) => { if (window.native) { e.preventDefault(); window.native.openExternal(v.link); } } }, h('span', {}, v.title), h('span', { class: 'muted mono' }, `${Number(v.viewsPerDay).toLocaleString()}/day`)))) : null,
+      b.evidence?.length ? h('div', { class: 'rs-ev' }, h('div', { class: 'fd-lbl' }, 'Examples that did well'), b.evidence.map((v) => h('a', { class: 'rs-link', href: v.link, target: '_blank', rel: 'noopener', onclick: (e) => { if (window.native) { e.preventDefault(); window.native.openExternal(v.link); } } }, h('span', {}, v.title), h('span', { class: 'muted mono' }, v.x != null ? `${fmt(v.views)} · ${v.x}× usual` : `${Number(v.viewsPerDay).toLocaleString()}/day`)))) : null,
       b.counterexamples?.length ? h('details', { class: 'rs-more' }, h('summary', {}, 'Counterexamples'), b.counterexamples.map((v) => h('div', { class: 'rs-link' }, h('span', {}, v.title), h('span', { class: 'muted small' }, v.why)))) : null,
       h('div', { class: 'muted small' }, b.caveat));
   }
 
   function checkLine(c) {
     if (c.error) return h('div', { class: 'rs-chk' }, h('span', { class: 'rs-dot err' }), h('div', { class: 'grow' }, h('div', { class: 'strong small' }, c.source), h('div', { class: 'small rs-err' }, c.error)));
-    const nums = [`${c.compared} Short${c.compared === 1 ? '' : 's'} compared of ${c.uploads} recent uploads`, c.fresh ? `${c.fresh} new pattern${c.fresh > 1 ? 's' : ''}` : c.patterns ? `${c.patterns} pattern${c.patterns > 1 ? 's' : ''} (already shown)` : null, c.standouts ? `${c.standouts} standout video${c.standouts > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ');
-    const note = c.compared < 6 ? (c.compared ? `Needs 6 Shorts older than 2 days to compare — it keeps checking as new ones come out.` : 'No Shorts older than 2 days in the latest uploads yet — it keeps checking as new ones come out.')
-      : !c.patterns ? 'No title pattern separates the stronger Shorts from the weaker ones yet.' : null;
+    const nums = c.uploads != null
+      ? [`${c.uploads.toLocaleString()} videos analysed (${(c.shorts || 0).toLocaleString()} Shorts, ${(c.long || 0).toLocaleString()} long)`, c.fresh ? `${c.fresh} new pattern${c.fresh > 1 ? 's' : ''}` : c.patterns ? `${c.patterns} pattern${c.patterns > 1 ? 's' : ''} working now` : null, c.standouts ? `${c.standouts} standout video${c.standouts > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ')
+      : `${c.compared} Shorts compared`;
+    const note = c.compared != null && c.compared < 6 ? 'Not enough videos older than 3 days to compare yet — it keeps checking as new ones come out.'
+      : !c.patterns ? 'Nothing stands clearly above the channel’s usual right now — see the report below for what underperforms.' : null;
     return h('div', { class: 'rs-chk' }, h('span', { class: `rs-dot ${c.fresh || c.newStandouts ? 'idle' : 'ok'}` }), h('div', { class: 'grow' }, h('div', { class: 'strong small' }, c.source), h('div', { class: 'muted small' }, nums), note ? h('div', { class: 'muted small' }, note) : null));
   }
   function latestCheck(runs) {
@@ -93,16 +180,18 @@ export function researchPage(page) {
         h('div', { class: 'fd-link rs-add' }, icon('youtube', 18), input, addBtn),
         s.sources.length ? h('div', { class: 'rs-sources' }, s.sources.map((c) => h('div', { class: 'rs-src' }, h('div', { class: 'grow' }, h('div', { class: 'strong small' }, c.title), h('div', { class: 'muted small' }, c.handle || c.channel_id)),
           h('button', { class: 'icon-btn sm', title: 'Stop watching', 'aria-label': `Stop watching ${c.title}`, onclick: async () => { await call('removeSource', { channelId: c.channel_id }); toast(`Stopped watching ${c.title}`); await load(); } }, icon('x', 14)))))
-          : h('div', { class: 'muted small' }, 'Add creators in your niche (and your own channel). Pick ones that post Shorts regularly — the agent needs at least 6 Shorts per channel to compare.')),
+          : h('div', { class: 'muted small' }, 'Add creators in your niche (and your own channel). The agent compares Shorts with Shorts and long videos with long videos — it needs at least 6 of a type to compare.')),
       // digest
       s.digest ? h('section', { class: 'rs-sec' }, h('div', { class: 'shelf-head' }, h('h2', {}, `Weekly digest · ${s.digest.week}`), h('span', { class: 'muted small' }, ago(Date.parse(s.digest.created_at)))),
         s.digest.body?.findings?.length ? h('ol', { class: 'rs-digest' }, s.digest.body.findings.map((f) => h('li', {}, h('b', {}, f.source ? `${f.source}: ` : ''), f.title, f.next ? h('div', { class: 'muted small' }, f.next) : null))) : h('div', { class: 'muted small' }, s.digest.body?.note || 'No new patterns this week.')) : null,
       // the most recent check, per channel, straight after it ran
       latestCheck(runs),
+      s.sources.length ? h('section', { class: 'rs-sec' }, h('div', { class: 'shelf-head' }, h('h2', {}, 'What works now, per channel'), h('span', { class: 'muted small' }, 'Shorts and long videos compared separately')),
+        h('div', { class: 'stack' }, s.sources.map(channelCard))) : null,
       // findings
       h('section', { class: 'rs-sec' }, h('div', { class: 'shelf-head' }, h('h2', {}, 'Findings'), h('span', { class: 'muted small' }, `${s.findings.length}`)),
         s.findings.length ? h('div', { class: 'stack' }, s.findings.map(findingCard))
-          : h('div', { class: 'empty small' }, icon('search', 24), h('p', { class: 'muted' }, s.sources.length ? 'No patterns yet. The agent compares each channel’s stronger and weaker Shorts every 3 hours and reports what the stronger ones have in common.' : 'Add a channel above — the agent checks it straight away.'))),
+          : h('div', { class: 'empty small' }, icon('search', 24), h('p', { class: 'muted' }, s.sources.length ? 'No patterns yet. Every 3 hours the agent compares each channel’s stronger and weaker videos and reports what the stronger ones have in common.' : 'Add a channel above — the agent checks it straight away.'))),
       // history + data
       h('section', { class: 'rs-sec' }, h('details', { class: 'rs-more' }, h('summary', {}, `Run history (${runs.length})`),
         runs.length ? h('div', { class: 'rs-runs' }, runs.map((r) => h('div', { class: 'rs-run' }, h('span', { class: `rs-dot ${r.status === 'ok' ? 'ok' : r.status === 'error' ? 'err' : 'idle'}` }), h('span', {}, String(r.period).startsWith('add:') ? `First check · ${r.report?.[0]?.source || 'new channel'}` : r.kind === 'manual' ? 'Run now' : r.kind === 'weekly' ? `Weekly ${r.period}` : 'Scheduled check'), h('span', { class: 'muted small grow' }, r.error || `${r.new_findings ?? 0} new`), h('span', { class: 'muted small' }, ago(Date.parse(r.started_at))))))
@@ -116,7 +205,7 @@ export function researchPage(page) {
     h('div', { class: 'fd-head rise' }, h('div', {},
       h('div', { class: 'eyebrow' }, h('span', { class: 'dot' }), 'Research Agent · runs 24/7'),
       h('h1', {}, 'What’s working in your niche'),
-      h('div', { class: 'muted small' }, 'The agent checks the channels you pick as soon as you add them, then every 3 hours — even when Clipd is closed — and tells you what their best Shorts have in common, with examples and one thing to test. It uses public titles and view counts only; it never downloads, edits or posts anything.'))),
+      h('div', { class: 'muted small' }, 'The agent analyses every video on the channels you pick — Shorts and long videos separately — and tells you what works now and what doesn’t, with examples and one thing to test. It checks as soon as you add a channel, then every 3 hours, even when Clipd is closed. Public titles, view counts and lengths only; it never downloads, edits or posts anything.'))),
     body));
   body.replaceChildren(h('div', { class: 'muted small' }, 'Connecting to the agent…'));
   load(true);

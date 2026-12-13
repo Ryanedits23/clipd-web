@@ -1530,3 +1530,25 @@ a.rs-link:hover span:first-child { color: #B9A8FF; }
 .rs-chk { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
 .rs-chk:last-child { border-bottom: 0; }
 .rs-chk .rs-dot { margin-top: 5px; animation: none; box-shadow: none; }
+/* research: per-channel report */
+.rs-report { gap: 14px; }
+.rs-chead { gap: 12px; align-items: center; }
+.rs-report .seg { align-self: flex-start; }
+.rs-type { display: flex; flex-direction: column; gap: 14px; }
+.rs-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 760px) { .rs-cols { grid-template-columns: 1fr; } }
+.rs-col { padding: 12px 14px; background: #1C1C1F; border-radius: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rs-good { color: #6FDC8C; } .rs-bad { color: #FF8A8A; }
+.rs-pats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rs-pat { padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.05); display: flex; flex-direction: column; gap: 3px; }
+.rs-pat:last-child { border-bottom: 0; padding-bottom: 0; }
+.rs-lift { font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 4px 7px; border-radius: 6px; }
+.rs-lift.up { color: #6FDC8C; background: rgba(52,199,89,.12); } .rs-lift.down { color: #FF8A8A; background: rgba(255,107,107,.12); }
+.rs-try { color: #C9C9CF; line-height: 1.45; } .rs-try b { color: #B9A8FF; font-weight: 600; }
+.rs-trend { display: flex; gap: 8px; align-items: flex-start; color: #C9C9CF; } .rs-trend svg { color: #8B6CFF; flex: none; margin-top: 2px; }
+.rs-lens { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.rs-len { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 10px; background: #1C1C1F; border: 1px solid transparent; color: #8E8E93; transition: border-color .18s; }
+.rs-len .mono { color: #F5F5F7; } .rs-len.on { border-color: rgba(139,108,255,.5); } .rs-len.on .small { color: #B9A8FF; }
+@media (max-width: 520px) { .rs-lens { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rs-hint { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: rgba(139,108,255,.08); color: #C9C9CF; line-height: 1.45; } .rs-hint svg { color: #8B6CFF; flex: none; margin-top: 2px; }
+.rs-note { padding: 6px 0; }
