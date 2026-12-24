@@ -1,1 +1,2417 @@
-{"predict":{"weights":{"opening":25,"emotion":20,"tension":20,"payoff":15,"clear":10,"share":10},"length":[8,45],"weak":"^(so|um|uh|yeah|okay|ok|well|and|but|like|right|you know|i mean|basically|anyway|alright)\\b","lost":"^(he|she|they|it|that|this|those|these|him|her)\\b"},"v":2,"date":"2026-12-24","name":"Viral bot","goals":{"stay":80,"ret":80,"topStay":85,"topRet":90},"skills":[{"id":"moments","name":"Finding viral moments","about":"Which parts of a long video are worth clipping","rules":[{"t":"The moment is about 80% of the result","fix":"Spend your time choosing it."},{"t":"Hunt for emotion spikes, not topics","fix":"Shock, anger, laughter, disbelief, a confession, or something going wrong."},{"t":"If you have to explain why it’s interesting, drop it","fix":"A stranger has to get it in two seconds."},{"t":"It needs a payoff or a strong feeling","fix":"No payoff and no feeling means no clip."},{"t":"Ask why someone would send it to a friend","fix":"No answer means drop it."},{"t":"Conflict beats fame","fix":"A fight between people viewers know does far better than a fact about a famous person."},{"t":"Things people argue about in the comments keep playing","fix":"A debatable rating, an obvious mistake, a crazy line."},{"t":"Check for proof of demand","fix":"Most replayed parts, top comments quoting a line, or the same story already spreading somewhere else."},{"t":"Never repost a moment that flopped","fix":"Only try it again if it already did well somewhere else."}]},{"id":"opening","name":"Where the clip starts","about":"What decides stayed to watch","rules":[{"t":"Start on the strongest line that makes sense alone","fix":"Not the host’s question, not “so”, not a warm-up."},{"t":"Say who and what’s wrong straight away","fix":"If the first line only says “he” or “it”, a stranger is lost."},{"t":"Three reasons test","fix":"Name three reasons a stranger keeps watching. Can’t find three? Weak moment."},{"t":"The second line has to open a new question","fix":"Most clips lose people at about four seconds."}]},{"id":"payoff","name":"Where the clip ends","about":"What keeps people to the end","rules":[{"t":"One idea per clip","fix":"Setup, tension, payoff. Everything outside that is waste."},{"t":"Never give the answer early","fix":"If the payoff lands at second 5, people leave at second 5."},{"t":"End the instant it lands","fix":"On the punchline, the reversal or the biggest reaction."},{"t":"The ending has to match the promise","fix":"A let-down ending loses the people who come back."}]},{"id":"streamer","name":"Streamer moments","about":"IRL and live streams","rules":[{"t":"Best moments, in order","fix":"Awkward with strangers, getting caught, beef between friends, absurd prices, famous faces crossing over."},{"t":"A stranger must get it in two seconds","fix":"Without knowing the streamer."},{"t":"Skip it if the payoff is only in chat","fix":"Viewers have to see or hear it."},{"t":"Skip gameplay with no reaction","fix":"The reaction is the clip."}]},{"id":"titles","name":"Titles","about":"A person and a reaction","rules":[{"t":"5 words or fewer","fix":"Numbers count as one word."},{"t":"Name the person and what happened","fix":"Leave the ending out."},{"t":"Never vague bait","fix":"“What he did was crazy” tells nobody anything."}]},{"id":"stats","name":"Reading the numbers","about":"What each number means","rules":[{"t":"Stayed to watch: 80% is the goal, 85% is a hit","fix":"Under 60% means the start of the moment is the problem."},{"t":"Average viewed: 80% is the goal, 90 to 100% is a hit","fix":"Over 100% means people are watching it again."},{"t":"Good retention with few likes means no emotional pull","fix":"Pick a different kind of moment."},{"t":"Wait 48 hours before you judge a video","fix":"New channels get pushed in waves."}]}],"diagnose":[{"w":12,"skill":"opening","if":[["stay","<",60]],"t":"Most people swiped away at the start","why":"Only {stay}% stayed to watch. Your goal is {goalStay}%. Under 60%, the moment starts in the wrong place, or it isn’t clear what’s going on.","fix":"Start on the strongest line of the moment. It has to say who it’s about and what’s wrong."},{"w":10,"skill":"opening","if":[["stay",">=",60],["stay","<","goalStay"]],"t":"The start is close, but not there yet","why":"{stay}% stayed to watch against your {goalStay}% goal.","fix":"The moment works. Start it one line later, on the line that raises the question."},{"w":11,"skill":"payoff","if":[["ret","<",60]],"t":"People left in the middle","why":"They watched {ret}% on average. Your goal is {goalRet}%. That usually means the answer came too early, or the moment held more than one idea.","fix":"Choose moments where the payoff is the last thing said. Leave out everything around it."},{"w":9,"skill":"payoff","if":[["ret",">=",60],["ret","<","goalRet"]],"t":"It loses people just before the end","why":"They watched {ret}% on average against your {goalRet}% goal.","fix":"End the instant the payoff lands. Anything said after it is waste."},{"w":8,"skill":"moments","if":[["stay",">=","goalStay"],["ret",">=","goalRet"],["rel","<",1.3]],"t":"People liked watching it, but YouTube found few of them","why":"{stay}% stayed and they watched {ret}%, so the moment holds. The subject was probably too narrow, or it’s still being tested.","fix":"Look for the same kind of moment with a bigger name or a wider subject."},{"w":8,"skill":"opening","if":[["stay","=",null],["lrx",">=",1.15],["rel","<",1.3]],"t":"Good moment, weak start","why":"{like}% of viewers liked it, above your usual {usualLike}%. The ones who stayed enjoyed it, but it stopped being shown.","fix":"Keep this kind of moment, and start on its strongest line or reaction."},{"w":8,"skill":"moments","if":[["lrx","<=",0.7],["rel","<",1.3]],"t":"The moment didn’t make people feel much","why":"Only {like}% of viewers liked it, below your usual {usualLike}%.","fix":"Pick a moment with a clear feeling: a shock, a big number, a laugh, or an argument."},{"w":6,"skill":"opening","if":[["stay","=",null],["lrx","=",null],["rel","<",1.3],["rel",">=",0.65]],"t":"It stopped where your videos usually stop","why":"{views} views against your usual {usual}.","fix":"Look for a moment with conflict, a confession or a big reaction, and start right on it."},{"w":6,"skill":"opening","if":[["stay","=",null],["lrx",">",0.7],["lrx","<",1.15],["rel","<",1.3],["rel",">=",0.65]],"t":"It stopped where your videos usually stop","why":"{views} views against your usual {usual}. When most videos stop at the same number, people are usually swiping away in the first seconds.","fix":"Look for a moment with conflict, a confession or a big reaction, and start right on it."},{"w":7,"skill":"payoff","if":[["secs",">",35],["over",">",8],["rel","<",1.3]],"t":"At {secs} seconds it’s longer than your best ones","why":"Your top videos are usually around {best} seconds, and most viral clip Shorts are under 30.","fix":"Keep only the tension and the payoff."},{"w":4,"skill":"titles","if":[["words",">",5],["rel","<",1.3]],"t":"The title has {words} words","why":"You set yourself a 5 word limit, and long titles get cut off on phones.","fix":"Use a person plus a reaction in 5 words or fewer, and leave the ending out."},{"w":3,"skill":"moments","if":[["close",">",0],["rel","<",1.3]],"t":"It went up close to another one","why":"You posted another video on the same channel within 90 minutes, so the two may have competed.","fix":"Leave at least 2 to 3 hours between posts."},{"w":6,"skill":"opening","if":[["rel","<",0.65],["stay","=",null]],"t":"Far fewer people were shown this one","why":"{views} views against your usual {usual}. YouTube shows a Short to a small group first, and stops when too many of them swipe away.","fix":"Open on the line that makes someone stop. If the first two seconds need explaining, pick another moment."}],"finder":{"seconds":30,"groups":[{"id":"money","name":"a big number","w":3,"re":"\\$\\s?\\d[\\d,.]*\\s?(k|m|b|million|billion|thousand)?\\b|\\b\\d[\\d,.]*\\s?(million|billion|thousand|percent|%)|\\b(broke|rich|debt|salary|net worth|paid me|made me)\\b"},{"id":"conflict","name":"conflict","w":4,"re":"\\b(you'?re wrong|that'?s not true|i disagree|bullshit|liar|lying|lied|shut up|stop it|fight|beef|fired|kicked out|sued|arrested|betray\\w*|cheat\\w*|argu\\w*|disrespect\\w*|how dare|no way|are you serious|ridiculous|stupid|idiot)\\b"},{"id":"confession","name":"a confession","w":4,"re":"\\b(i'?ve never told|nobody knows|no one knows|i was scared|i cried|i was crying|my biggest (mistake|regret|fear)|i regret|i'?m ashamed|to be honest|honestly|the truth is|i lied|i lost everything|i almost (died|quit)|secret|confess\\w*|i hate)\\b"},{"id":"shock","name":"a surprise","w":3,"re":"\\b(what\\?|wait|insane|crazy|unbelievable|shock\\w*|nobody expected|out of nowhere|suddenly|turns out|plot twist|it was (actually|him|her)|i couldn'?t believe|oh my god|holy)\\b"},{"id":"laugh","name":"laughter","w":3,"re":"\\[(laugh\\w*|laughter|applause|gasps?|cheer\\w*)\\]|\\b(haha\\w*|lol|that'?s hilarious|i'?m dying)\\b"},{"id":"claim","name":"a bold claim","w":3,"re":"\\b(never|always|everyone|nobody|the biggest|the worst|the best|the only|most people|you should never|stop doing|is a scam|is a lie|the real reason|i guarantee|overrated|underrated)\\b"},{"id":"question","name":"a question people want answered","w":2,"re":"\\b(why|how much|how did|what happened|would you|do you think|have you ever|what'?s the)\\b[^.?!]{4,90}\\?"},{"id":"story","name":"a story turning","w":2,"re":"\\b(so then|and then|one day|the next day|i remember|but then|until|that'?s when|first time)\\b"},{"id":"waste","name":"","w":-3,"re":"\\b(subscribe|sponsor\\w*|promo code|link in the|welcome back|today'?s episode|let'?s get into|before we start|patreon|discount|brought to you)\\b|\\b(um|uh|you know|kind of|sort of)\\b.*\\b(um|uh|you know|kind of|sort of)\\b"}]},"radar":{"seen":"160 viral TikToks and Reels and 74 viral Shorts, collected 24 December 2026","patterns":[{"t":"People are already talking when it starts","e":"77% of 160 viral TikToks and Reels open on speech straight away, with no intro and no music-only start.","d":"Cut to the first strong word. If it starts with “so” or a breath, cut later.","k":"hook"},{"t":"Something goes wrong between two people","e":"25% are built on an argument, a call-out or an awkward moment.","d":"Look for disagreement, embarrassment and call-outs before you look for good advice.","k":"moment"},{"t":"You can see or hear a reaction","e":"39% carry laughter, shock or disbelief.","d":"Keep the reaction on screen and end on it.","k":"moment"},{"t":"Viral clip Shorts are short","e":"The middle length of 74 podcast and streamer Shorts with 1M+ views is 27 seconds. 54% are 30 seconds or less.","d":"Aim for 13 to 35 seconds. Go longer only when the story needs it.","k":"length"},{"t":"Titles say who, then what happened to them","e":"The biggest podcast Shorts are named like “Theo Von Struck a Nerve” and “He Got Caught”: a person plus a reaction, with the reason left out.","d":"Name + reaction, in 5 words or fewer. Leave the ending out.","k":"title"}],"library":[{"p":"Instagram","u":"https://www.instagram.com/reel/DhGIeiSJxNw","t":"@surazspeaks","v":62500000,"x":224.2,"g":["awkward"],"e":{"pace":"moderate","text":"guiding","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DhAAXWSzHkN","t":"@iamnissimartinez","v":15300000,"x":6227.6,"g":["conflict","money"],"e":{"pace":"slow","text":"static","ask":false,"talk":false}},{"p":"YouTube","u":"https://www.youtube.com/shorts/Xm5VYB2b7Sc","t":"He Was Stunned","v":11100000,"x":12.0,"s":25,"g":["shock"]},{"p":"Instagram","u":"https://www.instagram.com/reel/DgtGOW-J0Uf","t":"@brookegoffofficial","v":8800000,"x":48.0,"g":["confession"],"e":{"pace":"fast","text":"dynamic","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/121FDNek3is","t":"Bobby Lee Wasn't Ready for Theo Von","v":8500000,"x":16.0,"s":24,"g":["awkward"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/xI0KQxZzxb4","t":"Kai Cenat & Agent Ask Fanum Who He'd Kick Out Of AMP","v":8199999,"x":1.1,"s":13,"g":["conflict"]},{"p":"Instagram","u":"https://www.instagram.com/reel/DgxnCH4huNR","t":"@theminimalists","v":8199999,"x":107.3,"g":["money"],"e":{"pace":"moderate","text":"guiding","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgV3r7nhRak","t":"@matanevenoff","v":6600000,"x":2.5,"g":["conflict","laugh"],"e":{"pace":"fast","text":"dynamic","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgVoVJZBiTP","t":"@lcantstopolis","v":6300000,"x":15.1,"g":["conflict"],"e":{"pace":"moderate","text":"dynamic","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/fUtsVHStUMc","t":"Kai Cenat & Fanum Over The Years","v":6200000,"x":49.0,"s":15,"g":[]},{"p":"Instagram","u":"https://www.instagram.com/reel/Dgg19GrBePi","t":"@kaymao11","v":5400000,"x":4386.6,"g":["awkward","laugh"],"e":{"pace":"slow","text":"static","ask":false,"talk":false}},{"p":"Instagram","u":"https://www.instagram.com/reel/Dg3Zx6ci4Yy","t":"@ellimity_","v":5400000,"x":888.8,"g":["shock"],"e":{"pace":"fast","text":"static","ask":false,"talk":false}},{"p":"TikTok","u":"https://www.tiktok.com/@nurionbothworldz/video/7713766876689616159","t":"@nurionbothworldz","v":5100000,"x":12.9,"g":["conflict","laugh"],"e":{"pace":"fast","text":"static","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgVKLUbjVq3","t":"@calebhammercomposer","v":5000000,"x":7.2,"g":["confession"],"e":{"pace":"fast","text":"dynamic","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/ScNYxqAzsvg","t":"Rakai Really Deserves Better","v":4900000,"x":16.0,"s":52,"g":[]},{"p":"Instagram","u":"https://www.instagram.com/reel/DgigAQcyvpu","t":"@xomaarz","v":4900000,"x":247.6,"g":["laugh"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@precoreclips/video/7714835697944792333","t":"@precoreclips","v":4800000,"x":2858.8,"g":["confession"],"e":{"pace":"slow","text":"static","ask":false,"talk":false}},{"p":"YouTube","u":"https://www.youtube.com/shorts/3FNjNICdDIM","t":"Joe Rogan Reacts to I'M NOT FAT, I'm Just Chubby","v":4600000,"x":124.0,"s":52,"g":["laugh"]},{"p":"Instagram","u":"https://www.instagram.com/reel/Dgln__2scDC","t":"@pufferfishaye","v":4600000,"x":707.2,"g":["conflict","awkward","laugh"],"e":{"pace":"fast","text":"","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/7t32-JnFxpo","t":"No context is saving bro","v":4500000,"x":80.0,"s":9,"g":["laugh"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/kli0TrKKXbk","t":"Joe Rogan reacts to a loyal marine dog","v":4500000,"x":240.0,"s":18,"g":[]},{"p":"YouTube","u":"https://www.youtube.com/shorts/28qZp_2KQBA","t":"This Is Gold","v":4400000,"x":5.8,"s":44,"g":["laugh"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/CiIY_oQtYcw","t":"Speed Challenges NFL Quarterback For A Race","v":4300000,"x":406.0,"s":22,"g":["conflict"]},{"p":"Instagram","u":"https://www.instagram.com/reel/DgQNTNXxhq1","t":"@meme.ig","v":4300000,"x":20.2,"g":["awkward"],"e":{"pace":"fast","text":"static","ask":false,"talk":false}},{"p":"TikTok","u":"https://www.tiktok.com/@streamercypherclips/video/7715981124467445022","t":"@streamercypherclips","v":4200000,"x":847.0,"g":["laugh","shock"],"e":{"pace":"moderate","text":"static","ask":false,"talk":false}},{"p":"TikTok","u":"https://www.tiktok.com/@caughtclipn/video/7719714570734030093","t":"@caughtclipn","v":3800000,"x":33.3,"g":["laugh"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/ZbfKLCvw-Xc","t":"Good Luck","v":3700000,"x":16.0,"s":38,"g":["laugh"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/pUdN45S1FgQ","t":"BruceDropEmOff Reacts To Tota Responding To Reggie","v":3600000,"x":3.8,"s":25,"g":[]},{"p":"YouTube","u":"https://www.youtube.com/shorts/2axJRUK_3Lk","t":"He Got Caught","v":3600000,"x":2.5,"s":23,"g":["conflict"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/QoBkoDH1WLQ","t":"Did Smac Just Bang On A Guest?","v":3600000,"x":503.0,"s":36,"g":["conflict"]},{"p":"Instagram","u":"https://www.instagram.com/reel/DgZrZ7rBQIR","t":"@gg33gary","v":3500000,"x":86.2,"g":["money"],"e":{"pace":"moderate","text":"dynamic","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/x_Etx3qOcIg","t":"Watch Expert EXPOSES Rick Ross's Fake Watch","v":3400000,"x":7.9,"s":22,"g":["conflict","money"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/I6-CWzGdZIU","t":"Theo Von Didn't Believe Him","v":3400000,"x":1.5,"s":60,"g":["shock"]},{"p":"Instagram","u":"https://www.instagram.com/reel/Dg5xggsT0vA","t":"@t10nat","v":3400000,"x":12.6,"g":["awkward","laugh"],"e":{"pace":"moderate","text":"guiding","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgG8EnUMTgE","t":"@jaymommy85","v":3400000,"x":22.6,"g":["conflict","awkward","laugh"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/Dg3H5l8If9s","t":"@alyskaplays","v":3200000,"x":70.9,"g":["awkward","laugh"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@fnprosclips/video/7711593836929355021","t":"@fnprosclips","v":3100000,"x":158.4,"g":["money"],"e":{"pace":"fast","text":"dynamic","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@cherryhexes/video/7720147856060878093","t":"@cherryhexes","v":3000000,"x":36.4,"g":["confession"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgNVhJQTOxZ","t":"@ig.toper","v":3000000,"x":24.6,"g":["awkward","laugh"],"e":{"pace":"fast","text":"dynamic","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/lBiCEMVa9J0","t":"FINANCIAL AUDIT WILL NEVER GET STALE","v":2900000,"x":3.4,"s":57,"g":["money"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/jnRZIiq1f3Y","t":"Kai Cenat thought his Ronaldo pasta was safe","v":2800000,"x":103.0,"s":33,"g":["laugh"]},{"p":"Instagram","u":"https://www.instagram.com/reel/Dgoef7QhUoC","t":"@mywifesboyfriend","v":2800000,"x":35.0,"g":["conflict","laugh"],"e":{"pace":"moderate","text":"guiding","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@rpclipz5/video/7713842605821349150","t":"@rpclipz5","v":2700000,"x":175.2,"g":["laugh"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@imclipn/video/7718696803499003143","t":"@imclipn","v":2700000,"x":1543.3,"g":["confession","laugh"],"e":{"pace":"fast","text":"static","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgjayrEhBMD","t":"@markmoroz0v","v":2700000,"x":1172.0,"g":["confession"],"e":{"pace":"moderate","text":"guiding","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/Dgeh5HIMSr_","t":"@growthmovesmedia","v":2700000,"x":1620.5,"g":["money"],"e":{"pace":"moderate","text":"guiding","ask":true,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@concludely/video/7716380154741673247","t":"@concludely","v":2600000,"x":183.7,"g":["conflict"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@pradaclippedit/video/7713388926169271566","t":"@pradaclippedit","v":2600000,"x":543.9,"g":["shock"],"e":{"pace":"raw","text":"static","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DhD5Z7xhbkT","t":"@impaulsiveshow","v":2600000,"x":19.8,"g":["money","shock"],"e":{"pace":"fast","text":"guiding","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/Dgh4YH5xvT_","t":"@primatepaige","v":2600000,"x":19.3,"g":["awkward","laugh"],"e":{"pace":"fast","text":"static","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgF5UZuzr1m","t":"@playitshadyy","v":2400000,"x":185.5,"g":["laugh","shock"],"e":{"pace":"moderate","text":"","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/8tDR-2m4XRM","t":"Is that a serious question?","v":2300000,"x":5.9,"s":40,"g":["conflict"]},{"p":"TikTok","u":"https://www.tiktok.com/@joshmattb/video/7714110780282522910","t":"@joshmattb","v":2300000,"x":44.0,"g":["money"],"e":{"pace":"moderate","text":"dynamic","ask":true,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@streamrealclipz/video/7714740682526625038","t":"@streamrealclipz","v":2300000,"x":371.1,"g":["shock"],"e":{"pace":"moderate","text":"static","ask":false,"talk":false}},{"p":"Instagram","u":"https://www.instagram.com/reel/Dg6-Yu5hjTz","t":"@drclairestevens","v":2300000,"x":613.6,"g":["conflict"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/Pgswa8UO9yM","t":"Theo Von Struck a Nerve","v":2200000,"x":4.2,"s":18,"g":["conflict"]},{"p":"Instagram","u":"https://www.instagram.com/reel/DgP32FhMSG0","t":"@jiyabhartii","v":2200000,"x":224.6,"g":["awkward","laugh"],"e":{"pace":"fast","text":"dynamic","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/VnGYwnGgKEk","t":"Los really just invented 14 different meals a day","v":2100000,"x":206.0,"s":32,"g":["laugh"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/pJ0I4zrj2oU","t":"Financial Audit Guest Accidentally Cancels Himself","v":2100000,"x":2.4,"s":40,"g":["conflict","money"]},{"p":"TikTok","u":"https://www.tiktok.com/@cashflightplug/video/7711644665174297886","t":"@cashflightplug","v":2100000,"x":14.8,"g":["money"],"e":{"pace":"moderate","text":"static","ask":false,"talk":false}},{"p":"Instagram","u":"https://www.instagram.com/reel/DhBbkomROI3","t":"@jaydacheaves","v":2100000,"x":1.5,"g":["money"],"e":{"pace":"moderate","text":"guiding","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/Dg0O21_ghMS","t":"@planbriuncut","v":2100000,"x":77.1,"g":["confession","laugh"],"e":{"pace":"moderate","text":"dynamic","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgQlLEAhpt5","t":"@gracehiggs.online","v":2100000,"x":86.4,"g":["awkward","laugh"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@rattlesnaketv/video/7713702083437792532","t":"@rattlesnaketv","v":2000000,"x":81.2,"g":["conflict"],"e":{"pace":"fast","text":"dynamic","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgfjqyrIYNM","t":"@imgeorgiexpurcell","v":2000000,"x":321.8,"g":["conflict"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"Instagram","u":"https://www.instagram.com/reel/DgxrIAYoujc","t":"@aboodsaadeh11","v":2000000,"x":4.2,"g":["shock"],"e":{"pace":"moderate","text":"static","ask":true,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/CEsdKhD4c80","t":"He Had The Perfect Answer","v":1900000,"x":39.0,"s":75,"g":[]},{"p":"TikTok","u":"https://www.tiktok.com/@youngg.reezzy/video/7713276196192128264","t":"@youngg.reezzy","v":1900000,"x":41.2,"g":["conflict"],"e":{"pace":"moderate","text":"static","ask":false,"talk":false}},{"p":"YouTube","u":"https://www.youtube.com/shorts/-bVerJiCmUQ","t":"Matan Exposes The Truth About Sneako","v":1700000,"x":3.0,"s":22,"g":["conflict"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/_FC2ni6lUlE","t":"Markiplier Drank From Amy's Mug. Wade Took Evidence","v":1600000,"x":75.0,"s":24,"g":["awkward"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/SJLKfp1Mht8","t":"Theo Von Wasn't Expecting That","v":1600000,"x":26.0,"s":18,"g":["awkward"]},{"p":"TikTok","u":"https://www.tiktok.com/@yskfancast/video/7718192611726560545","t":"@yskfancast","v":1500000,"x":11.6,"g":["money"],"e":{"pace":"moderate","text":"dynamic","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@b3rry_sat0ru/video/7714170164685671693","t":"@b3rry_sat0ru","v":1500000,"x":13.3,"g":["conflict"],"e":{"pace":"fast","text":"static","ask":false,"talk":true}},{"p":"YouTube","u":"https://www.youtube.com/shorts/tbyOxIq47PA","t":"She Had Theo Von Nervous","v":1400000,"x":3.0,"s":15,"g":["awkward"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/37m7HS9gLAY","t":"The Dumbest Caleb Hammer Guest Ever","v":1300000,"x":3.9,"s":35,"g":["conflict"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/IcfsGZFdqHI","t":"The incident repeats itself","v":1300000,"x":2.9,"s":13,"g":["shock"]},{"p":"YouTube","u":"https://www.youtube.com/shorts/LycgcGqAnwQ","t":"Oilfield Worker Makes BANK","v":1300000,"x":1.9,"s":41,"g":["money"]},{"p":"TikTok","u":"https://www.tiktok.com/@snagsstone/video/7712368906740075806","t":"@snagsstone","v":1300000,"x":5.8,"g":["laugh"],"e":{"pace":"fast","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@only0finds/video/7715172157382282526","t":"@only0finds","v":1300000,"x":116.1,"g":["laugh"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@monicaontour8/video/7719740629974043934","t":"@monicaontour8","v":1200000,"x":239.7,"g":["laugh"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@poorbillionairess/video/7716807615912725790","t":"@poorbillionairess","v":1200000,"x":55.8,"g":["money"],"e":{"pace":"fast","text":"dynamic","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@antics.clipped/video/7716695454444031263","t":"@antics.clipped","v":1200000,"x":595.2,"g":["laugh","shock"],"e":{"pace":"moderate","text":"static","ask":false,"talk":false}},{"p":"TikTok","u":"https://www.tiktok.com/@helselprod/video/7713339282257202462","t":"@helselprod","v":1100000,"x":4.9,"g":["laugh"],"e":{"pace":"moderate","text":"static","ask":true,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@insentos_hq/video/7712574900162055455","t":"@insentos_hq","v":1100000,"x":523.4,"g":["confession","money"],"e":{"pace":"moderate","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@steiny.forever/video/7712643171318025485","t":"@steiny.forever","v":1000000,"x":108.2,"g":["laugh"],"e":{"pace":"fast","text":"static","ask":false,"talk":true}},{"p":"TikTok","u":"https://www.tiktok.com/@steiny.funny/video/7712217874961616158","t":"@steiny.funny","v":1000000,"x":202.8,"g":["laugh"],"e":{"pace":"fast","text":"static","ask":false,"talk":true}}],"queries":["podcast clip","streamer funny moment","podcast argument","money advice podcast","celebrity interview funny","streamer gets caught","podcast confession","finance podcast clip","ishowspeed","kai cenat","theo von","joe rogan","caleb hammer","awkward interview","crypto podcast","business podcast story","ocean documentary clip","fortnite streamer","relationship podcast","trading podcast","streamer irl public","guest shocked host","millionaire interview","lacy streamer"],"note":"The search looked for podcast and streamer clips with over 1 million views on Shorts and over 500,000 on TikTok and Reels. So this shows what viral clips in your niche share. It does not prove that copying one part makes a clip viral."},"news":"The Viral bot now ignores clips YouTube hardly showed, and explains weak ones better."}
+{
+"predict":{
+"weights":{
+"opening":25,
+"emotion":20,
+"tension":20,
+"payoff":15,
+"clear":10,
+"share":10
+},
+"length":[
+8,
+45
+],
+"weak":"^(so|um|uh|yeah|okay|ok|well|and|but|like|right|you know|i mean|basically|anyway|alright)\\b",
+"lost":"^(he|she|they|it|that|this|those|these|him|her)\\b"
+},
+"v":3,
+"date":"2026-12-24",
+"name":"Viral bot",
+"goals":{
+"stay":80,
+"ret":80,
+"topStay":85,
+"topRet":90
+},
+"skills":[
+{
+"id":"moments",
+"name":"Finding viral moments",
+"about":"Which parts of a long video are worth clipping",
+"rules":[
+{
+"t":"The moment is about 80% of the result",
+"fix":"Spend your time choosing it."
+},
+{
+"t":"Hunt for emotion spikes, not topics",
+"fix":"Shock, anger, laughter, disbelief, a confession, or something going wrong."
+},
+{
+"t":"If you have to explain why it’s interesting, drop it",
+"fix":"A stranger has to get it in two seconds."
+},
+{
+"t":"It needs a payoff or a strong feeling",
+"fix":"No payoff and no feeling means no clip."
+},
+{
+"t":"Ask why someone would send it to a friend",
+"fix":"No answer means drop it."
+},
+{
+"t":"Conflict beats fame",
+"fix":"A fight between people viewers know does far better than a fact about a famous person."
+},
+{
+"t":"Things people argue about in the comments keep playing",
+"fix":"A debatable rating, an obvious mistake, a crazy line."
+},
+{
+"t":"Check for proof of demand",
+"fix":"Most replayed parts, top comments quoting a line, or the same story already spreading somewhere else."
+},
+{
+"t":"Never repost a moment that flopped",
+"fix":"Only try it again if it already did well somewhere else."
+}
+]
+},
+{
+"id":"opening",
+"name":"Where the clip starts",
+"about":"What decides stayed to watch",
+"rules":[
+{
+"t":"Start on the strongest line that makes sense alone",
+"fix":"Not the host’s question, not “so”, not a warm-up."
+},
+{
+"t":"Say who and what’s wrong straight away",
+"fix":"If the first line only says “he” or “it”, a stranger is lost."
+},
+{
+"t":"Three reasons test",
+"fix":"Name three reasons a stranger keeps watching. Can’t find three? Weak moment."
+},
+{
+"t":"The second line has to open a new question",
+"fix":"Most clips lose people at about four seconds."
+}
+]
+},
+{
+"id":"payoff",
+"name":"Where the clip ends",
+"about":"What keeps people to the end",
+"rules":[
+{
+"t":"One idea per clip",
+"fix":"Setup, tension, payoff. Everything outside that is waste."
+},
+{
+"t":"Never give the answer early",
+"fix":"If the payoff lands at second 5, people leave at second 5."
+},
+{
+"t":"End the instant it lands",
+"fix":"On the punchline, the reversal or the biggest reaction."
+},
+{
+"t":"The ending has to match the promise",
+"fix":"A let-down ending loses the people who come back."
+}
+]
+},
+{
+"id":"streamer",
+"name":"Streamer moments",
+"about":"IRL and live streams",
+"rules":[
+{
+"t":"Best moments, in order",
+"fix":"Awkward with strangers, getting caught, beef between friends, absurd prices, famous faces crossing over."
+},
+{
+"t":"A stranger must get it in two seconds",
+"fix":"Without knowing the streamer."
+},
+{
+"t":"Skip it if the payoff is only in chat",
+"fix":"Viewers have to see or hear it."
+},
+{
+"t":"Skip gameplay with no reaction",
+"fix":"The reaction is the clip."
+}
+]
+},
+{
+"id":"titles",
+"name":"Titles",
+"about":"A person and a reaction",
+"rules":[
+{
+"t":"5 words or fewer",
+"fix":"Numbers count as one word."
+},
+{
+"t":"Name the person and what happened",
+"fix":"Leave the ending out."
+},
+{
+"t":"Never vague bait",
+"fix":"“What he did was crazy” tells nobody anything."
+}
+]
+},
+{
+"id":"stats",
+"name":"Reading the numbers",
+"about":"What each number means",
+"rules":[
+{
+"t":"Stayed to watch: 80% is the goal, 85% is a hit",
+"fix":"Under 60% means the start of the moment is the problem."
+},
+{
+"t":"Average viewed: 80% is the goal, 90 to 100% is a hit",
+"fix":"Over 100% means people are watching it again."
+},
+{
+"t":"Good retention with few likes means no emotional pull",
+"fix":"Pick a different kind of moment."
+},
+{
+"t":"Wait 48 hours before you judge a video",
+"fix":"New channels get pushed in waves."
+}
+]
+},
+{
+"id":"editing",
+"name":"Editing and formatting",
+"about":"How the finished clip looks and sounds",
+"rules":[
+{
+"t":"Everything lands in the first half second",
+"fix":"The first caption, a visible movement and the premise all hit together. Cut any silence before the first word."
+},
+{
+"t":"Passes the muted test",
+"fix":"With the sound off, the first frame plus the text must say who this is and why it matters. If not, change the first shot or the hook text."
+},
+{
+"t":"Something changes in the first 3 seconds",
+"fix":"Open on a gesture, a lean-in or a reaction, or cut to one. A still talking head gets swiped."
+},
+{
+"t":"No shot stays up longer than about 4 seconds",
+"fix":"Cut to the other person, switch between a wide and a tight framing, or show what is being talked about."
+},
+{
+"t":"No dead air",
+"fix":"Cut every pause that is not the joke or the tension, and cut lines that repeat an earlier one."
+},
+{
+"t":"Captions are big, short and in sync",
+"fix":"One or two words at a time, white with a dark edge, just under the chin. Never over the eyes or mouth, and bigger on shouted words."
+},
+{
+"t":"Full vertical, 1080 by 1920",
+"fix":"Fill the whole frame and leave room above the head. No black bars."
+},
+{
+"t":"Hook text names the person and the conflict",
+"fix":"Keep it on screen for the first 4 seconds only."
+},
+{
+"t":"Sound supports the moment",
+"fix":"Keep music clearly under the voice. Put one effect exactly on the punchline, not all over."
+},
+{
+"t":"Cut the instant it lands",
+"fix":"End on the biggest reaction or the last word, with no outro, so it loops back into the start."
+}
+]
+}
+],
+"diagnose":[
+{
+"w":12,
+"skill":"opening",
+"if":[
+[
+"stay",
+"<",
+60
+]
+],
+"t":"Most people swiped away at the start",
+"why":"Only {stay}% stayed to watch. Your goal is {goalStay}%. Under 60%, the moment starts in the wrong place, or it isn’t clear what’s going on.",
+"fix":"Start on the strongest line of the moment. It has to say who it’s about and what’s wrong."
+},
+{
+"w":10,
+"skill":"opening",
+"if":[
+[
+"stay",
+">=",
+60
+],
+[
+"stay",
+"<",
+"goalStay"
+]
+],
+"t":"The start is close, but not there yet",
+"why":"{stay}% stayed to watch against your {goalStay}% goal.",
+"fix":"The moment works. Start it one line later, on the line that raises the question."
+},
+{
+"w":11,
+"skill":"payoff",
+"if":[
+[
+"ret",
+"<",
+60
+]
+],
+"t":"People left in the middle",
+"why":"They watched {ret}% on average. Your goal is {goalRet}%. That usually means the answer came too early, or the moment held more than one idea.",
+"fix":"Choose moments where the payoff is the last thing said. Leave out everything around it."
+},
+{
+"w":9,
+"skill":"payoff",
+"if":[
+[
+"ret",
+">=",
+60
+],
+[
+"ret",
+"<",
+"goalRet"
+]
+],
+"t":"It loses people just before the end",
+"why":"They watched {ret}% on average against your {goalRet}% goal.",
+"fix":"End the instant the payoff lands. Anything said after it is waste."
+},
+{
+"w":8,
+"skill":"moments",
+"if":[
+[
+"stay",
+">=",
+"goalStay"
+],
+[
+"ret",
+">=",
+"goalRet"
+],
+[
+"rel",
+"<",
+1.3
+]
+],
+"t":"People liked watching it, but YouTube found few of them",
+"why":"{stay}% stayed and they watched {ret}%, so the moment holds. The subject was probably too narrow, or it’s still being tested.",
+"fix":"Look for the same kind of moment with a bigger name or a wider subject."
+},
+{
+"w":8,
+"skill":"opening",
+"if":[
+[
+"stay",
+"=",
+null
+],
+[
+"lrx",
+">=",
+1.15
+],
+[
+"rel",
+"<",
+1.3
+]
+],
+"t":"Good moment, weak start",
+"why":"{like}% of viewers liked it, above your usual {usualLike}%. The ones who stayed enjoyed it, but it stopped being shown.",
+"fix":"Keep this kind of moment, and start on its strongest line or reaction."
+},
+{
+"w":8,
+"skill":"moments",
+"if":[
+[
+"lrx",
+"<=",
+0.7
+],
+[
+"rel",
+"<",
+1.3
+]
+],
+"t":"The moment didn’t make people feel much",
+"why":"Only {like}% of viewers liked it, below your usual {usualLike}%.",
+"fix":"Pick a moment with a clear feeling: a shock, a big number, a laugh, or an argument."
+},
+{
+"w":6,
+"skill":"opening",
+"if":[
+[
+"stay",
+"=",
+null
+],
+[
+"lrx",
+"=",
+null
+],
+[
+"rel",
+"<",
+1.3
+],
+[
+"rel",
+">=",
+0.65
+]
+],
+"t":"It stopped where your videos usually stop",
+"why":"{views} views against your usual {usual}.",
+"fix":"Look for a moment with conflict, a confession or a big reaction, and start right on it."
+},
+{
+"w":6,
+"skill":"opening",
+"if":[
+[
+"stay",
+"=",
+null
+],
+[
+"lrx",
+">",
+0.7
+],
+[
+"lrx",
+"<",
+1.15
+],
+[
+"rel",
+"<",
+1.3
+],
+[
+"rel",
+">=",
+0.65
+]
+],
+"t":"It stopped where your videos usually stop",
+"why":"{views} views against your usual {usual}. When most videos stop at the same number, people are usually swiping away in the first seconds.",
+"fix":"Look for a moment with conflict, a confession or a big reaction, and start right on it."
+},
+{
+"w":7,
+"skill":"payoff",
+"if":[
+[
+"secs",
+">",
+35
+],
+[
+"over",
+">",
+8
+],
+[
+"rel",
+"<",
+1.3
+]
+],
+"t":"At {secs} seconds it’s longer than your best ones",
+"why":"Your top videos are usually around {best} seconds, and most viral clip Shorts are under 30.",
+"fix":"Keep only the tension and the payoff."
+},
+{
+"w":4,
+"skill":"titles",
+"if":[
+[
+"words",
+">",
+5
+],
+[
+"rel",
+"<",
+1.3
+]
+],
+"t":"The title has {words} words",
+"why":"You set yourself a 5 word limit, and long titles get cut off on phones.",
+"fix":"Use a person plus a reaction in 5 words or fewer, and leave the ending out."
+},
+{
+"w":3,
+"skill":"moments",
+"if":[
+[
+"close",
+">",
+0
+],
+[
+"rel",
+"<",
+1.3
+]
+],
+"t":"It went up close to another one",
+"why":"You posted another video on the same channel within 90 minutes, so the two may have competed.",
+"fix":"Leave at least 2 to 3 hours between posts."
+},
+{
+"w":6,
+"skill":"opening",
+"if":[
+[
+"rel",
+"<",
+0.65
+],
+[
+"stay",
+"=",
+null
+]
+],
+"t":"Far fewer people were shown this one",
+"why":"{views} views against your usual {usual}. YouTube shows a Short to a small group first, and stops when too many of them swipe away.",
+"fix":"Open on the line that makes someone stop. If the first two seconds need explaining, pick another moment."
+}
+],
+"finder":{
+"seconds":30,
+"groups":[
+{
+"id":"money",
+"name":"a big number",
+"w":3,
+"re":"\\$\\s?\\d[\\d,.]*\\s?(k|m|b|million|billion|thousand)?\\b|\\b\\d[\\d,.]*\\s?(million|billion|thousand|percent|%)|\\b(broke|rich|debt|salary|net worth|paid me|made me)\\b"
+},
+{
+"id":"conflict",
+"name":"conflict",
+"w":4,
+"re":"\\b(you'?re wrong|that'?s not true|i disagree|bullshit|liar|lying|lied|shut up|stop it|fight|beef|fired|kicked out|sued|arrested|betray\\w*|cheat\\w*|argu\\w*|disrespect\\w*|how dare|no way|are you serious|ridiculous|stupid|idiot)\\b"
+},
+{
+"id":"confession",
+"name":"a confession",
+"w":4,
+"re":"\\b(i'?ve never told|nobody knows|no one knows|i was scared|i cried|i was crying|my biggest (mistake|regret|fear)|i regret|i'?m ashamed|to be honest|honestly|the truth is|i lied|i lost everything|i almost (died|quit)|secret|confess\\w*|i hate)\\b"
+},
+{
+"id":"shock",
+"name":"a surprise",
+"w":3,
+"re":"\\b(what\\?|wait|insane|crazy|unbelievable|shock\\w*|nobody expected|out of nowhere|suddenly|turns out|plot twist|it was (actually|him|her)|i couldn'?t believe|oh my god|holy)\\b"
+},
+{
+"id":"laugh",
+"name":"laughter",
+"w":3,
+"re":"\\[(laugh\\w*|laughter|applause|gasps?|cheer\\w*)\\]|\\b(haha\\w*|lol|that'?s hilarious|i'?m dying)\\b"
+},
+{
+"id":"claim",
+"name":"a bold claim",
+"w":3,
+"re":"\\b(never|always|everyone|nobody|the biggest|the worst|the best|the only|most people|you should never|stop doing|is a scam|is a lie|the real reason|i guarantee|overrated|underrated)\\b"
+},
+{
+"id":"question",
+"name":"a question people want answered",
+"w":2,
+"re":"\\b(why|how much|how did|what happened|would you|do you think|have you ever|what'?s the)\\b[^.?!]{4,90}\\?"
+},
+{
+"id":"story",
+"name":"a story turning",
+"w":2,
+"re":"\\b(so then|and then|one day|the next day|i remember|but then|until|that'?s when|first time)\\b"
+},
+{
+"id":"waste",
+"name":"",
+"w":-3,
+"re":"\\b(subscribe|sponsor\\w*|promo code|link in the|welcome back|today'?s episode|let'?s get into|before we start|patreon|discount|brought to you)\\b|\\b(um|uh|you know|kind of|sort of)\\b.*\\b(um|uh|you know|kind of|sort of)\\b"
+}
+]
+},
+"radar":{
+"seen":"160 viral TikToks and Reels and 74 viral Shorts, collected 24 December 2026",
+"patterns":[
+{
+"t":"People are already talking when it starts",
+"e":"77% of 160 viral TikToks and Reels open on speech straight away, with no intro and no music-only start.",
+"d":"Cut to the first strong word. If it starts with “so” or a breath, cut later.",
+"k":"hook"
+},
+{
+"t":"Something goes wrong between two people",
+"e":"25% are built on an argument, a call-out or an awkward moment.",
+"d":"Look for disagreement, embarrassment and call-outs before you look for good advice.",
+"k":"moment"
+},
+{
+"t":"You can see or hear a reaction",
+"e":"39% carry laughter, shock or disbelief.",
+"d":"Keep the reaction on screen and end on it.",
+"k":"moment"
+},
+{
+"t":"Viral clip Shorts are short",
+"e":"The middle length of 74 podcast and streamer Shorts with 1M+ views is 27 seconds. 54% are 30 seconds or less.",
+"d":"Aim for 13 to 35 seconds. Go longer only when the story needs it.",
+"k":"length"
+},
+{
+"t":"Titles say who, then what happened to them",
+"e":"The biggest podcast Shorts are named like “Theo Von Struck a Nerve” and “He Got Caught”: a person plus a reaction, with the reason left out.",
+"d":"Name + reaction, in 5 words or fewer. Leave the ending out.",
+"k":"title"
+}
+],
+"library":[
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DhGIeiSJxNw",
+"t":"@surazspeaks",
+"v":62500000,
+"x":224.2,
+"g":[
+"awkward"
+],
+"e":{
+"pace":"moderate",
+"text":"guiding",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DhAAXWSzHkN",
+"t":"@iamnissimartinez",
+"v":15300000,
+"x":6227.6,
+"g":[
+"conflict",
+"money"
+],
+"e":{
+"pace":"slow",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/Xm5VYB2b7Sc",
+"t":"He Was Stunned",
+"v":11100000,
+"x":12.0,
+"s":25,
+"g":[
+"shock"
+]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgtGOW-J0Uf",
+"t":"@brookegoffofficial",
+"v":8800000,
+"x":48.0,
+"g":[
+"confession"
+],
+"e":{
+"pace":"fast",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/121FDNek3is",
+"t":"Bobby Lee Wasn't Ready for Theo Von",
+"v":8500000,
+"x":16.0,
+"s":24,
+"g":[
+"awkward"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/xI0KQxZzxb4",
+"t":"Kai Cenat & Agent Ask Fanum Who He'd Kick Out Of AMP",
+"v":8199999,
+"x":1.1,
+"s":13,
+"g":[
+"conflict"
+]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgxnCH4huNR",
+"t":"@theminimalists",
+"v":8199999,
+"x":107.3,
+"g":[
+"money"
+],
+"e":{
+"pace":"moderate",
+"text":"guiding",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgV3r7nhRak",
+"t":"@matanevenoff",
+"v":6600000,
+"x":2.5,
+"g":[
+"conflict",
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgVoVJZBiTP",
+"t":"@lcantstopolis",
+"v":6300000,
+"x":15.1,
+"g":[
+"conflict"
+],
+"e":{
+"pace":"moderate",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/fUtsVHStUMc",
+"t":"Kai Cenat & Fanum Over The Years",
+"v":6200000,
+"x":49.0,
+"s":15,
+"g":[]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dgg19GrBePi",
+"t":"@kaymao11",
+"v":5400000,
+"x":4386.6,
+"g":[
+"awkward",
+"laugh"
+],
+"e":{
+"pace":"slow",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dg3Zx6ci4Yy",
+"t":"@ellimity_",
+"v":5400000,
+"x":888.8,
+"g":[
+"shock"
+],
+"e":{
+"pace":"fast",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@nurionbothworldz/video/7713766876689616159",
+"t":"@nurionbothworldz",
+"v":5100000,
+"x":12.9,
+"g":[
+"conflict",
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgVKLUbjVq3",
+"t":"@calebhammercomposer",
+"v":5000000,
+"x":7.2,
+"g":[
+"confession"
+],
+"e":{
+"pace":"fast",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/ScNYxqAzsvg",
+"t":"Rakai Really Deserves Better",
+"v":4900000,
+"x":16.0,
+"s":52,
+"g":[]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgigAQcyvpu",
+"t":"@xomaarz",
+"v":4900000,
+"x":247.6,
+"g":[
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@precoreclips/video/7714835697944792333",
+"t":"@precoreclips",
+"v":4800000,
+"x":2858.8,
+"g":[
+"confession"
+],
+"e":{
+"pace":"slow",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/3FNjNICdDIM",
+"t":"Joe Rogan Reacts to I'M NOT FAT, I'm Just Chubby",
+"v":4600000,
+"x":124.0,
+"s":52,
+"g":[
+"laugh"
+]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dgln__2scDC",
+"t":"@pufferfishaye",
+"v":4600000,
+"x":707.2,
+"g":[
+"conflict",
+"awkward",
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/7t32-JnFxpo",
+"t":"No context is saving bro",
+"v":4500000,
+"x":80.0,
+"s":9,
+"g":[
+"laugh"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/kli0TrKKXbk",
+"t":"Joe Rogan reacts to a loyal marine dog",
+"v":4500000,
+"x":240.0,
+"s":18,
+"g":[]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/28qZp_2KQBA",
+"t":"This Is Gold",
+"v":4400000,
+"x":5.8,
+"s":44,
+"g":[
+"laugh"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/CiIY_oQtYcw",
+"t":"Speed Challenges NFL Quarterback For A Race",
+"v":4300000,
+"x":406.0,
+"s":22,
+"g":[
+"conflict"
+]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgQNTNXxhq1",
+"t":"@meme.ig",
+"v":4300000,
+"x":20.2,
+"g":[
+"awkward"
+],
+"e":{
+"pace":"fast",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@streamercypherclips/video/7715981124467445022",
+"t":"@streamercypherclips",
+"v":4200000,
+"x":847.0,
+"g":[
+"laugh",
+"shock"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@caughtclipn/video/7719714570734030093",
+"t":"@caughtclipn",
+"v":3800000,
+"x":33.3,
+"g":[
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/ZbfKLCvw-Xc",
+"t":"Good Luck",
+"v":3700000,
+"x":16.0,
+"s":38,
+"g":[
+"laugh"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/pUdN45S1FgQ",
+"t":"BruceDropEmOff Reacts To Tota Responding To Reggie",
+"v":3600000,
+"x":3.8,
+"s":25,
+"g":[]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/2axJRUK_3Lk",
+"t":"He Got Caught",
+"v":3600000,
+"x":2.5,
+"s":23,
+"g":[
+"conflict"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/QoBkoDH1WLQ",
+"t":"Did Smac Just Bang On A Guest?",
+"v":3600000,
+"x":503.0,
+"s":36,
+"g":[
+"conflict"
+]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgZrZ7rBQIR",
+"t":"@gg33gary",
+"v":3500000,
+"x":86.2,
+"g":[
+"money"
+],
+"e":{
+"pace":"moderate",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/x_Etx3qOcIg",
+"t":"Watch Expert EXPOSES Rick Ross's Fake Watch",
+"v":3400000,
+"x":7.9,
+"s":22,
+"g":[
+"conflict",
+"money"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/I6-CWzGdZIU",
+"t":"Theo Von Didn't Believe Him",
+"v":3400000,
+"x":1.5,
+"s":60,
+"g":[
+"shock"
+]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dg5xggsT0vA",
+"t":"@t10nat",
+"v":3400000,
+"x":12.6,
+"g":[
+"awkward",
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"guiding",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgG8EnUMTgE",
+"t":"@jaymommy85",
+"v":3400000,
+"x":22.6,
+"g":[
+"conflict",
+"awkward",
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dg3H5l8If9s",
+"t":"@alyskaplays",
+"v":3200000,
+"x":70.9,
+"g":[
+"awkward",
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@fnprosclips/video/7711593836929355021",
+"t":"@fnprosclips",
+"v":3100000,
+"x":158.4,
+"g":[
+"money"
+],
+"e":{
+"pace":"fast",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@cherryhexes/video/7720147856060878093",
+"t":"@cherryhexes",
+"v":3000000,
+"x":36.4,
+"g":[
+"confession"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgNVhJQTOxZ",
+"t":"@ig.toper",
+"v":3000000,
+"x":24.6,
+"g":[
+"awkward",
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/lBiCEMVa9J0",
+"t":"FINANCIAL AUDIT WILL NEVER GET STALE",
+"v":2900000,
+"x":3.4,
+"s":57,
+"g":[
+"money"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/jnRZIiq1f3Y",
+"t":"Kai Cenat thought his Ronaldo pasta was safe",
+"v":2800000,
+"x":103.0,
+"s":33,
+"g":[
+"laugh"
+]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dgoef7QhUoC",
+"t":"@mywifesboyfriend",
+"v":2800000,
+"x":35.0,
+"g":[
+"conflict",
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"guiding",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@rpclipz5/video/7713842605821349150",
+"t":"@rpclipz5",
+"v":2700000,
+"x":175.2,
+"g":[
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@imclipn/video/7718696803499003143",
+"t":"@imclipn",
+"v":2700000,
+"x":1543.3,
+"g":[
+"confession",
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgjayrEhBMD",
+"t":"@markmoroz0v",
+"v":2700000,
+"x":1172.0,
+"g":[
+"confession"
+],
+"e":{
+"pace":"moderate",
+"text":"guiding",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dgeh5HIMSr_",
+"t":"@growthmovesmedia",
+"v":2700000,
+"x":1620.5,
+"g":[
+"money"
+],
+"e":{
+"pace":"moderate",
+"text":"guiding",
+"ask":true,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@concludely/video/7716380154741673247",
+"t":"@concludely",
+"v":2600000,
+"x":183.7,
+"g":[
+"conflict"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@pradaclippedit/video/7713388926169271566",
+"t":"@pradaclippedit",
+"v":2600000,
+"x":543.9,
+"g":[
+"shock"
+],
+"e":{
+"pace":"raw",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DhD5Z7xhbkT",
+"t":"@impaulsiveshow",
+"v":2600000,
+"x":19.8,
+"g":[
+"money",
+"shock"
+],
+"e":{
+"pace":"fast",
+"text":"guiding",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dgh4YH5xvT_",
+"t":"@primatepaige",
+"v":2600000,
+"x":19.3,
+"g":[
+"awkward",
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgF5UZuzr1m",
+"t":"@playitshadyy",
+"v":2400000,
+"x":185.5,
+"g":[
+"laugh",
+"shock"
+],
+"e":{
+"pace":"moderate",
+"text":"",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/8tDR-2m4XRM",
+"t":"Is that a serious question?",
+"v":2300000,
+"x":5.9,
+"s":40,
+"g":[
+"conflict"
+]
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@joshmattb/video/7714110780282522910",
+"t":"@joshmattb",
+"v":2300000,
+"x":44.0,
+"g":[
+"money"
+],
+"e":{
+"pace":"moderate",
+"text":"dynamic",
+"ask":true,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@streamrealclipz/video/7714740682526625038",
+"t":"@streamrealclipz",
+"v":2300000,
+"x":371.1,
+"g":[
+"shock"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dg6-Yu5hjTz",
+"t":"@drclairestevens",
+"v":2300000,
+"x":613.6,
+"g":[
+"conflict"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/Pgswa8UO9yM",
+"t":"Theo Von Struck a Nerve",
+"v":2200000,
+"x":4.2,
+"s":18,
+"g":[
+"conflict"
+]
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgP32FhMSG0",
+"t":"@jiyabhartii",
+"v":2200000,
+"x":224.6,
+"g":[
+"awkward",
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/VnGYwnGgKEk",
+"t":"Los really just invented 14 different meals a day",
+"v":2100000,
+"x":206.0,
+"s":32,
+"g":[
+"laugh"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/pJ0I4zrj2oU",
+"t":"Financial Audit Guest Accidentally Cancels Himself",
+"v":2100000,
+"x":2.4,
+"s":40,
+"g":[
+"conflict",
+"money"
+]
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@cashflightplug/video/7711644665174297886",
+"t":"@cashflightplug",
+"v":2100000,
+"x":14.8,
+"g":[
+"money"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DhBbkomROI3",
+"t":"@jaydacheaves",
+"v":2100000,
+"x":1.5,
+"g":[
+"money"
+],
+"e":{
+"pace":"moderate",
+"text":"guiding",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/Dg0O21_ghMS",
+"t":"@planbriuncut",
+"v":2100000,
+"x":77.1,
+"g":[
+"confession",
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgQlLEAhpt5",
+"t":"@gracehiggs.online",
+"v":2100000,
+"x":86.4,
+"g":[
+"awkward",
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@rattlesnaketv/video/7713702083437792532",
+"t":"@rattlesnaketv",
+"v":2000000,
+"x":81.2,
+"g":[
+"conflict"
+],
+"e":{
+"pace":"fast",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgfjqyrIYNM",
+"t":"@imgeorgiexpurcell",
+"v":2000000,
+"x":321.8,
+"g":[
+"conflict"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"Instagram",
+"u":"https://www.instagram.com/reel/DgxrIAYoujc",
+"t":"@aboodsaadeh11",
+"v":2000000,
+"x":4.2,
+"g":[
+"shock"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":true,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/CEsdKhD4c80",
+"t":"He Had The Perfect Answer",
+"v":1900000,
+"x":39.0,
+"s":75,
+"g":[]
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@youngg.reezzy/video/7713276196192128264",
+"t":"@youngg.reezzy",
+"v":1900000,
+"x":41.2,
+"g":[
+"conflict"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/-bVerJiCmUQ",
+"t":"Matan Exposes The Truth About Sneako",
+"v":1700000,
+"x":3.0,
+"s":22,
+"g":[
+"conflict"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/_FC2ni6lUlE",
+"t":"Markiplier Drank From Amy's Mug. Wade Took Evidence",
+"v":1600000,
+"x":75.0,
+"s":24,
+"g":[
+"awkward"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/SJLKfp1Mht8",
+"t":"Theo Von Wasn't Expecting That",
+"v":1600000,
+"x":26.0,
+"s":18,
+"g":[
+"awkward"
+]
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@yskfancast/video/7718192611726560545",
+"t":"@yskfancast",
+"v":1500000,
+"x":11.6,
+"g":[
+"money"
+],
+"e":{
+"pace":"moderate",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@b3rry_sat0ru/video/7714170164685671693",
+"t":"@b3rry_sat0ru",
+"v":1500000,
+"x":13.3,
+"g":[
+"conflict"
+],
+"e":{
+"pace":"fast",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/tbyOxIq47PA",
+"t":"She Had Theo Von Nervous",
+"v":1400000,
+"x":3.0,
+"s":15,
+"g":[
+"awkward"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/37m7HS9gLAY",
+"t":"The Dumbest Caleb Hammer Guest Ever",
+"v":1300000,
+"x":3.9,
+"s":35,
+"g":[
+"conflict"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/IcfsGZFdqHI",
+"t":"The incident repeats itself",
+"v":1300000,
+"x":2.9,
+"s":13,
+"g":[
+"shock"
+]
+},
+{
+"p":"YouTube",
+"u":"https://www.youtube.com/shorts/LycgcGqAnwQ",
+"t":"Oilfield Worker Makes BANK",
+"v":1300000,
+"x":1.9,
+"s":41,
+"g":[
+"money"
+]
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@snagsstone/video/7712368906740075806",
+"t":"@snagsstone",
+"v":1300000,
+"x":5.8,
+"g":[
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@only0finds/video/7715172157382282526",
+"t":"@only0finds",
+"v":1300000,
+"x":116.1,
+"g":[
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@monicaontour8/video/7719740629974043934",
+"t":"@monicaontour8",
+"v":1200000,
+"x":239.7,
+"g":[
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@poorbillionairess/video/7716807615912725790",
+"t":"@poorbillionairess",
+"v":1200000,
+"x":55.8,
+"g":[
+"money"
+],
+"e":{
+"pace":"fast",
+"text":"dynamic",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@antics.clipped/video/7716695454444031263",
+"t":"@antics.clipped",
+"v":1200000,
+"x":595.2,
+"g":[
+"laugh",
+"shock"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":false
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@helselprod/video/7713339282257202462",
+"t":"@helselprod",
+"v":1100000,
+"x":4.9,
+"g":[
+"laugh"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":true,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@insentos_hq/video/7712574900162055455",
+"t":"@insentos_hq",
+"v":1100000,
+"x":523.4,
+"g":[
+"confession",
+"money"
+],
+"e":{
+"pace":"moderate",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@steiny.forever/video/7712643171318025485",
+"t":"@steiny.forever",
+"v":1000000,
+"x":108.2,
+"g":[
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"static",
+"ask":false,
+"talk":true
+}
+},
+{
+"p":"TikTok",
+"u":"https://www.tiktok.com/@steiny.funny/video/7712217874961616158",
+"t":"@steiny.funny",
+"v":1000000,
+"x":202.8,
+"g":[
+"laugh"
+],
+"e":{
+"pace":"fast",
+"text":"static",
+"ask":false,
+"talk":true
+}
+}
+],
+"queries":[
+"podcast clip",
+"streamer funny moment",
+"podcast argument",
+"money advice podcast",
+"celebrity interview funny",
+"streamer gets caught",
+"podcast confession",
+"finance podcast clip",
+"ishowspeed",
+"kai cenat",
+"theo von",
+"joe rogan",
+"caleb hammer",
+"awkward interview",
+"crypto podcast",
+"business podcast story",
+"fortnite streamer",
+"relationship podcast",
+"trading podcast",
+"streamer irl public",
+"guest shocked host",
+"millionaire interview",
+"lacy streamer"
+],
+"note":"The search looked for podcast and streamer clips with over 1 million views on Shorts and over 500,000 on TikTok and Reels. So this shows what viral clips in your niche share. It does not prove that copying one part makes a clip viral."
+},
+"news":"The Viral bot now compares every clip with viral clips in the same niche, and gives editing advice.",
+"niches":[
+{
+"id":"streamer",
+"name":"streamer",
+"re":"\\b(lacy|marlon|silky|kai cenat|jynxzi|caseoh|ishowspeed|speed|n3on|streamers?|stream|twitch|fortnite|core|stableronaldo|ronaldo|papiwill|lospollos\\w*|clavicular|jason|ddg|faze|gta ?6?|gaming|xqc|adin|duke dennis|agent00|moistcr\\w*|joe bartolozzi|joebartolozzi|typical gamer|nickeh30|nick eh|vanillamace|jacob|rakai)\\b",
+"q":[
+"lacy streamer",
+"streamer funny moment",
+"kai cenat clip",
+"streamer irl public",
+"marlon lacy",
+"fortnite streamer funny"
+],
+"seed":[
+{
+"t":"Ranking funniest Lacy moments",
+"v":2800000,
+"s":60
+},
+{
+"t":"Funniest Lacy Moments",
+"v":2800000,
+"s":50
+},
+{
+"t":"Lacy's Funniest Moments😭",
+"v":2300000,
+"s":45
+},
+{
+"t":"Marlon Stole Lacy's Date Without Even Trying 💀",
+"v":439000,
+"s":30
+},
+{
+"t":"She's just a lil nervous",
+"v":14800000,
+"s":8
+},
+{
+"t":"Jason Forgot How to Eat in GTA 6 💀",
+"v":12900000,
+"s":15
+},
+{
+"t":"GloRilla Told Kai Cenat His Breath Stinks Mid Convo",
+"v":530000,
+"s":17
+},
+{
+"t":"CaseOh Forgot He Ordered Pizza",
+"v":815000,
+"s":22
+},
+{
+"t":"Who Said Jason Has NO Personality?!",
+"v":901000,
+"s":32
+},
+{
+"t":"DDG and Deshae Fought Over Her",
+"v":2200000,
+"s":15
+},
+{
+"t":"No context is saving bro",
+"v":4600000,
+"s":9
+},
+{
+"t":"Bro was in pure disbelief",
+"v":1300000,
+"s":17
+},
+{
+"t":"Lacy Found Out How Much The Flying Car Costs",
+"v":446000,
+"s":18
+},
+{
+"t":"He Was Stunned",
+"v":11100000,
+"s":25
+}
+]
+},
+{
+"id":"trading",
+"name":"trading and money",
+"re":"\\b(trad(e|er|ers|es|ing)|tradever|forex|fx|prop firm|tjr\\w*|alpha futures|pb blake|funded|stock ?market|stocks|day ?trad\\w*|luxury\\w*|wealth|rich|dream car|made it|millionaires?)\\b",
+"q":[
+"tjr trades",
+"trader lifestyle",
+"day trading reaction",
+"trading motivation clip",
+"luxury money mindset"
+],
+"seed":[
+{
+"t":"Us in 2030✨",
+"v":811000,
+"s":20
+},
+{
+"t":"Lock in bro",
+"v":445000,
+"s":12
+},
+{
+"t":"We are born for this.",
+"v":1100000,
+"s":13
+},
+{
+"t":"I promise.💯",
+"v":308000,
+"s":27
+},
+{
+"t":"Money🤑💰",
+"v":1000000,
+"s":10
+},
+{
+"t":"Locked in #tjrtrades",
+"v":663000,
+"s":26
+},
+{
+"t":"I Started With Nothing and Completely Changed My Life",
+"v":1400000,
+"s":37
+},
+{
+"t":"Corporate Vs Trading",
+"v":481000,
+"s":10
+},
+{
+"t":"Day in the life of a trader in dubai",
+"v":625000,
+"s":50
+},
+{
+"t":"No risk. No story.",
+"v":304000,
+"s":13
+},
+{
+"t":"if you dont try dont win",
+"v":886000,
+"s":20
+},
+{
+"t":"Ranking TJR's Most Insane Reactions",
+"v":591000,
+"s":45
+},
+{
+"t":"Our Future💰",
+"v":595000,
+"s":19
+}
+]
+},
+{
+"id":"crypto",
+"name":"crypto and finance",
+"re":"\\b(crypto|bitcoin|btc|ethereum|stablecoins?|blockchains?|onchain|defi|dollars?|banks?|banking|settle|trade deal|economy|inflation|tax(es)?|permissionless)\\b",
+"q":[
+"crypto podcast",
+"bitcoin podcast clip",
+"finance podcast clip",
+"banks money explained"
+],
+"seed":[
+{
+"t":"I'm the One Causing Crypto Liquidation Cascades!",
+"v":246000,
+"s":54
+},
+{
+"t":"Everything you need to know about Crypto",
+"v":324000,
+"s":117
+},
+{
+"t":"Could fractional reserves be the real scandal?",
+"v":202000,
+"s":74
+},
+{
+"t":"He Made $2,000,000 Renting Out ONE Lamborghini",
+"v":120000,
+"s":23
+},
+{
+"t":"Watch Expert EXPOSES Rick Ross's Fake Watch",
+"v":3500000,
+"s":22
+},
+{
+"t":"More ppl need to hear this take",
+"v":3700000,
+"s":23
+},
+{
+"t":"How Much Money YouTubers Make!",
+"v":1000000,
+"s":32
+},
+{
+"t":"Real cash flex, I never made this much legally",
+"v":295000,
+"s":66
+},
+{
+"t":"These Cars Are Financial DISASTERS!",
+"v":2900000,
+"s":60
+}
+]
+},
+{
+"id":"business",
+"name":"business podcast",
+"re":"\\b(business|entrepreneurs?|founders?|ceo|cfo|startup|shark tank|serhant|theinsidedeal|insidedeal|caleb hammer|financial audit|salary|podcast|diary of a ceo|iced coffee hour|boss|company|deal|advice)\\b",
+"q":[
+"business podcast story",
+"millionaire interview",
+"entrepreneur podcast clip",
+"caleb hammer",
+"founder story podcast"
+],
+"seed":[
+{
+"t":"They Were a Copy Brand !!",
+"v":1000000,
+"s":47
+},
+{
+"t":"He Shuts Up All The Sharks",
+"v":5100000,
+"s":53
+},
+{
+"t":"Pure Cinema in Shark Tank",
+"v":1600000,
+"s":58
+},
+{
+"t":"MULTI-MILLIONAIRE Was On Shark Tank?!",
+"v":1200000,
+"s":43
+},
+{
+"t":"THIS CLIENT IS PAYING AHMED $70,000 MONTHLY FOR RENTALS",
+"v":1500000,
+"s":24
+},
+{
+"t":"He Makes $8,000 A MONTH Doing THIS",
+"v":435000,
+"s":27
+},
+{
+"t":"The Van Dweller Making $12M A Year",
+"v":389000,
+"s":33
+},
+{
+"t":"The Dumbest Caleb Hammer Guest Ever!",
+"v":1300000,
+"s":35
+},
+{
+"t":"She Had Theo Von Nervous",
+"v":1400000,
+"s":15
+},
+{
+"t":"He Made Millions From Scrap Bikes!",
+"v":731000,
+"s":61
+},
+{
+"t":"Talent Without Drive",
+"v":382000,
+"s":60
+},
+{
+"t":"Billionaire Shark Realizes He Went To School With The Founder!",
+"v":388000,
+"s":59
+},
+{
+"t":"CHOOSING THE RIGHT LIFE PARTNER",
+"v":6500000,
+"s":136
+}
+]
+},
+{
+"id":"cars",
+"name":"car",
+"re":"\\b(cars?|gt3 ?rs|porsche|ferrari|lambo\\w*|bmw|supercars?|hypercars?|supra|gtr|cartel prezzy|mclaren|exhaust|cartok|automobile)\\b",
+"q":[
+"gt3rs",
+"supercar reaction",
+"car meet clip",
+"loud supercar"
+],
+"seed":[
+{
+"t":"WORLDS LOUDEST GT3RS",
+"v":6100000,
+"s":14
+},
+{
+"t":"INSANE GT3RS SHOOTS FLAMES FOR MY MOM!",
+"v":12900000,
+"s":35
+},
+{
+"t":"GT3RS almost made everyone go DEAF",
+"v":678000,
+"s":21
+},
+{
+"t":"Porsche 992 GT3 RS *INSANE",
+"v":2500000,
+"s":18
+},
+{
+"t":"Beautiful #porsche",
+"v":1500000,
+"s":13
+},
+{
+"t":"Guess the price of all these cars",
+"v":906000,
+"s":11
+},
+{
+"t":"Cleanest R34 you've ever seen",
+"v":1700000,
+"s":21
+},
+{
+"t":"Her first time..",
+"v":1900000,
+"s":34
+},
+{
+"t":"Show me a better car",
+"v":399000,
+"s":23
+},
+{
+"t":"Shouldn't be to hard for you",
+"v":1500000,
+"s":13
+},
+{
+"t":"How People React To Japanese Cars",
+"v":494000,
+"s":58
+},
+{
+"t":"I Just Stopped for Gas… Then a Ferrari Showed Up!",
+"v":372000,
+"s":35
+},
+{
+"t":"Configuring The Most Expensive GT3 RS",
+"v":647000,
+"s":46
+}
+]
+},
+{
+"id":"story",
+"name":"documentary and travel",
+"re":"\\b(documentary|volcano|islands?|farm(s|ers?|ing)?|humboldt|cannabis|oceans?|villages?|travel\\w*|nature|crop|seed|vacation|caribbean|morocco\\w*)\\b",
+"q":[
+"documentary clip",
+"island documentary short",
+"true story documentary",
+"farm documentary clip"
+],
+"seed":[
+{
+"t":"Five Cows Were Left on an Island. Nobody Fed Them.",
+"v":736000,
+"s":53
+},
+{
+"t":"How did monks grow barley on a treeless rock, 12 km out in the Atlantic?",
+"v":374000,
+"s":129
+},
+{
+"t":"From One Fallen Dragon Fruit to a Thriving Village Farm",
+"v":706000,
+"s":126
+},
+{
+"t":"Jamaica UNLEASHED Something That Could Kill Any Snake, But No One Saw THIS Coming",
+"v":4600000,
+"s":88
+},
+{
+"t":"Farming Looks Easy Until the Machines Break",
+"v":886000,
+"s":125
+},
+{
+"t":"Watch These Cows Dive Into the Ocean",
+"v":859000,
+"s":20
+},
+{
+"t":"A woman travelling on a train with her goat",
+"v":8500000,
+"s":26
+},
+{
+"t":"Places on earth that don't feel real",
+"v":302000,
+"s":16
+}
+]
+},
+{
+"id":"sport",
+"name":"sport",
+"re":"\\b(football|soccer|world ?cup|worst cup|cup|kane|messi|ronaldo cr7|nba|basketball|tennis|serena|boxing|ufc|nfl|goal)\\b",
+"q":[
+"football funny moment",
+"football fan reaction",
+"world cup funny"
+],
+"seed":[]
+}
+],
+"edit":{
+"streamer":[
+{
+"t":"Split the screen when two people react to each other",
+"fix":"Speaker on top, the other person below, caption on the seam."
+},
+{
+"t":"One punch-in on the punchline",
+"fix":"Let the face fill the frame for a second or two, with one sound effect on the same frame."
+},
+{
+"t":"Change the zoom only on a cut",
+"fix":"Alternate normal and slightly tighter framing. Never zoom in the middle of a shot."
+}
+],
+"trading":[
+{
+"t":"Show the thing, not only the face",
+"fix":"Cut to the car, the watch, the screen or the number at the exact word."
+},
+{
+"t":"Put the number on screen",
+"fix":"If the line has an amount in it, show it big as it is said."
+},
+{
+"t":"Line the beat drop up with the reveal",
+"fix":"For clips without speech, the reveal has to land on the beat within the first seconds."
+}
+],
+"crypto":[
+{
+"t":"Turn the hard word into a picture",
+"fix":"Show a simple card with one big number or term when it is said. Strangers leave when they don’t know the word."
+},
+{
+"t":"A new picture every 3 to 5 seconds",
+"fix":"Alternate the speaker with a card, a chart or footage."
+},
+{
+"t":"Open with the claim, explain after",
+"fix":"Put the surprising sentence first, even if it was said later."
+}
+],
+"business":[
+{
+"t":"Cut to the person reacting",
+"fix":"The listener’s face often sells the line better than the speaker’s."
+},
+{
+"t":"Hook text says who and what went wrong",
+"fix":"For example the person’s role and the mistake, in one short line."
+},
+{
+"t":"Two framings, like two cameras",
+"fix":"Switch between a medium and a tight shot to hide cuts and keep it moving."
+}
+],
+"cars":[
+{
+"t":"Start on the loudest or fastest second",
+"fix":"Open with the sound or the launch, not the walk-up."
+},
+{
+"t":"Keep the real engine sound",
+"fix":"Leave music off or very low."
+},
+{
+"t":"One line of text that makes a claim",
+"fix":"Keep it at the top the whole time so people stay to see if it’s true."
+}
+],
+"story":[
+{
+"t":"Open on the strangest picture",
+"fix":"Put the most unusual shot first, with a line that says what happened."
+},
+{
+"t":"New footage on every sentence",
+"fix":"Never leave the narrator or one landscape on screen for long."
+},
+{
+"t":"Hold back the outcome",
+"fix":"Tell people something happened, and show how it ended only at the end."
+}
+],
+"sport":[
+{
+"t":"Start a second before the action",
+"fix":"No build-up. The moment itself is the hook."
+},
+{
+"t":"Replay the face",
+"fix":"Repeat the reaction once, closer."
+},
+{
+"t":"End on the reaction",
+"fix":"Cut before it calms down."
+}
+]
+}
+}
