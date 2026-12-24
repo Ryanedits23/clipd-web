@@ -15,7 +15,7 @@
 "weak":"^(so|um|uh|yeah|okay|ok|well|and|but|like|right|you know|i mean|basically|anyway|alright)\\b",
 "lost":"^(he|she|they|it|that|this|those|these|him|her)\\b"
 },
-"v":3,
+"v":4,
 "date":"2026-12-24",
 "name":"Viral bot",
 "goals":{
@@ -1868,7 +1868,7 @@ null
 ],
 "note":"The search looked for podcast and streamer clips with over 1 million views on Shorts and over 500,000 on TikTok and Reels. So this shows what viral clips in your niche share. It does not prove that copying one part makes a clip viral."
 },
-"news":"The Viral bot now compares every clip with viral clips in the same niche, and gives editing advice.",
+"news":"Interviews no longer count as documentary clips.",
 "niches":[
 {
 "id":"streamer",
@@ -2252,7 +2252,7 @@ null
 {
 "id":"story",
 "name":"documentary and travel",
-"re":"\\b(documentary|volcano|islands?|farm(s|ers?|ing)?|humboldt|cannabis|oceans?|villages?|travel\\w*|nature|crop|seed|vacation|caribbean|morocco\\w*)\\b",
+"re":"\\b(volcano|islands?|farm(s|ers?|ing)?|humboldt|cannabis|oceans?|villages?|travel\\w*|nature|crop|seed|vacation|caribbean|morocco\\w*)\\b",
 "q":[
 "documentary clip",
 "island documentary short",
