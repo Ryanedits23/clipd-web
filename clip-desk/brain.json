@@ -1,3643 +1,4195 @@
 {
-"predict":{
-"weights":{
-"opening":25,
-"emotion":20,
-"tension":20,
-"payoff":15,
-"clear":10,
-"share":10
-},
-"length":[
-8,
-45
-],
-"weak":"^(so|um|uh|yeah|okay|ok|well|and|but|like|right|you know|i mean|basically|anyway|alright)\\b",
-"lost":"^(he|she|they|it|that|this|those|these|him|her)\\b"
-},
-"v":5,
-"date":"2026-12-24",
-"name":"Viral bot",
-"goals":{
-"stay":80,
-"ret":80,
-"topStay":85,
-"topRet":90
-},
-"skills":[
-{
-"id":"moments",
-"name":"Finding viral moments",
-"about":"Which parts of a long video are worth clipping",
-"rules":[
-{
-"t":"The moment is about 80% of the result",
-"fix":"Spend your time choosing it."
-},
-{
-"t":"Hunt for emotion spikes, not topics",
-"fix":"Shock, anger, laughter, disbelief, a confession, or something going wrong."
-},
-{
-"t":"If you have to explain why it’s interesting, drop it",
-"fix":"A stranger has to get it in two seconds."
-},
-{
-"t":"It needs a payoff or a strong feeling",
-"fix":"No payoff and no feeling means no clip."
-},
-{
-"t":"Ask why someone would send it to a friend",
-"fix":"No answer means drop it."
-},
-{
-"t":"Conflict beats fame",
-"fix":"A fight between people viewers know does far better than a fact about a famous person."
-},
-{
-"t":"Things people argue about in the comments keep playing",
-"fix":"A debatable rating, an obvious mistake, a crazy line."
-},
-{
-"t":"Check for proof of demand",
-"fix":"Most replayed parts, top comments quoting a line, or the same story already spreading somewhere else."
-},
-{
-"t":"Never repost a moment that flopped",
-"fix":"Only try it again if it already did well somewhere else."
-}
-]
-},
-{
-"id":"opening",
-"name":"Where the clip starts",
-"about":"What decides stayed to watch",
-"rules":[
-{
-"t":"Start on the strongest line that makes sense alone",
-"fix":"Not the host’s question, not “so”, not a warm-up."
-},
-{
-"t":"Say who and what’s wrong straight away",
-"fix":"If the first line only says “he” or “it”, a stranger is lost."
-},
-{
-"t":"Three reasons test",
-"fix":"Name three reasons a stranger keeps watching. Can’t find three? Weak moment."
-},
-{
-"t":"The second line has to open a new question",
-"fix":"Most clips lose people at about four seconds."
-}
-]
-},
-{
-"id":"payoff",
-"name":"Where the clip ends",
-"about":"What keeps people to the end",
-"rules":[
-{
-"t":"One idea per clip",
-"fix":"Setup, tension, payoff. Everything outside that is waste."
-},
-{
-"t":"Never give the answer early",
-"fix":"If the payoff lands at second 5, people leave at second 5."
-},
-{
-"t":"End the instant it lands",
-"fix":"On the punchline, the reversal or the biggest reaction."
-},
-{
-"t":"The ending has to match the promise",
-"fix":"A let-down ending loses the people who come back."
-}
-]
-},
-{
-"id":"streamer",
-"name":"Streamer moments",
-"about":"IRL and live streams",
-"rules":[
-{
-"t":"Best moments, in order",
-"fix":"Awkward with strangers, getting caught, beef between friends, absurd prices, famous faces crossing over."
-},
-{
-"t":"A stranger must get it in two seconds",
-"fix":"Without knowing the streamer."
-},
-{
-"t":"Skip it if the payoff is only in chat",
-"fix":"Viewers have to see or hear it."
-},
-{
-"t":"Skip gameplay with no reaction",
-"fix":"The reaction is the clip."
-}
-]
-},
-{
-"id":"titles",
-"name":"Titles",
-"about":"A person and a reaction",
-"rules":[
-{
-"t":"5 words or fewer",
-"fix":"Numbers count as one word."
-},
-{
-"t":"Name the person and what happened",
-"fix":"Leave the ending out."
-},
-{
-"t":"Never vague bait",
-"fix":"“What he did was crazy” tells nobody anything."
-}
-]
-},
-{
-"id":"stats",
-"name":"Reading the numbers",
-"about":"What each number means",
-"rules":[
-{
-"t":"Stayed to watch: 80% is the goal, 85% is a hit",
-"fix":"Under 60% means the start of the moment is the problem."
-},
-{
-"t":"Average viewed: 80% is the goal, 90 to 100% is a hit",
-"fix":"Over 100% means people are watching it again."
-},
-{
-"t":"Good retention with few likes means no emotional pull",
-"fix":"Pick a different kind of moment."
-},
-{
-"t":"Wait 48 hours before you judge a video",
-"fix":"New channels get pushed in waves."
-}
-]
-}
-],
-"diagnose":[
-{
-"w":12,
-"skill":"opening",
-"if":[
-[
-"stay",
-"<",
-60
-]
-],
-"t":"Most people swiped away at the start",
-"why":"Only {stay}% stayed to watch. Your goal is {goalStay}%. Under 60%, the moment starts in the wrong place, or it isn’t clear what’s going on.",
-"fix":"Start on the strongest line of the moment. It has to say who it’s about and what’s wrong."
-},
-{
-"w":10,
-"skill":"opening",
-"if":[
-[
-"stay",
-">=",
-60
-],
-[
-"stay",
-"<",
-"goalStay"
-]
-],
-"t":"The start is close, but not there yet",
-"why":"{stay}% stayed to watch against your {goalStay}% goal.",
-"fix":"The moment works. Start it one line later, on the line that raises the question."
-},
-{
-"w":11,
-"skill":"payoff",
-"if":[
-[
-"ret",
-"<",
-60
-]
-],
-"t":"People left in the middle",
-"why":"They watched {ret}% on average. Your goal is {goalRet}%. That usually means the answer came too early, or the moment held more than one idea.",
-"fix":"Choose moments where the payoff is the last thing said. Leave out everything around it."
-},
-{
-"w":9,
-"skill":"payoff",
-"if":[
-[
-"ret",
-">=",
-60
-],
-[
-"ret",
-"<",
-"goalRet"
-]
-],
-"t":"It loses people just before the end",
-"why":"They watched {ret}% on average against your {goalRet}% goal.",
-"fix":"End the instant the payoff lands. Anything said after it is waste."
-},
-{
-"w":8,
-"skill":"moments",
-"if":[
-[
-"stay",
-">=",
-"goalStay"
-],
-[
-"ret",
-">=",
-"goalRet"
-],
-[
-"rel",
-"<",
-1.3
-]
-],
-"t":"People liked watching it, but YouTube found few of them",
-"why":"{stay}% stayed and they watched {ret}%, so the moment holds. The subject was probably too narrow, or it’s still being tested.",
-"fix":"Look for the same kind of moment with a bigger name or a wider subject."
-},
-{
-"w":8,
-"skill":"opening",
-"if":[
-[
-"stay",
-"=",
-null
-],
-[
-"lrx",
-">=",
-1.15
-],
-[
-"rel",
-"<",
-1.3
-]
-],
-"t":"Good moment, weak start",
-"why":"{like}% of viewers liked it, above your usual {usualLike}%. The ones who stayed enjoyed it, but it stopped being shown.",
-"fix":"Keep this kind of moment, and start on its strongest line or reaction."
-},
-{
-"w":8,
-"skill":"moments",
-"if":[
-[
-"lrx",
-"<=",
-0.7
-],
-[
-"rel",
-"<",
-1.3
-]
-],
-"t":"The moment didn’t make people feel much",
-"why":"Only {like}% of viewers liked it, below your usual {usualLike}%.",
-"fix":"Pick a moment with a clear feeling: a shock, a big number, a laugh, or an argument."
-},
-{
-"w":6,
-"skill":"opening",
-"if":[
-[
-"stay",
-"=",
-null
-],
-[
-"lrx",
-"=",
-null
-],
-[
-"rel",
-"<",
-1.3
-],
-[
-"rel",
-">=",
-0.65
-]
-],
-"t":"It stopped where your videos usually stop",
-"why":"{views} views against your usual {usual}.",
-"fix":"Look for a moment with conflict, a confession or a big reaction, and start right on it."
-},
-{
-"w":6,
-"skill":"opening",
-"if":[
-[
-"stay",
-"=",
-null
-],
-[
-"lrx",
-">",
-0.7
-],
-[
-"lrx",
-"<",
-1.15
-],
-[
-"rel",
-"<",
-1.3
-],
-[
-"rel",
-">=",
-0.65
-]
-],
-"t":"It stopped where your videos usually stop",
-"why":"{views} views against your usual {usual}. When most videos stop at the same number, people are usually swiping away in the first seconds.",
-"fix":"Look for a moment with conflict, a confession or a big reaction, and start right on it."
-},
-{
-"w":7,
-"skill":"payoff",
-"if":[
-[
-"secs",
-">",
-35
-],
-[
-"over",
-">",
-8
-],
-[
-"rel",
-"<",
-1.3
-]
-],
-"t":"At {secs} seconds it’s longer than your best ones",
-"why":"Your top videos are usually around {best} seconds, and most viral clip Shorts are under 30.",
-"fix":"Keep only the tension and the payoff."
-},
-{
-"w":4,
-"skill":"titles",
-"if":[
-[
-"words",
-">",
-5
-],
-[
-"rel",
-"<",
-1.3
-]
-],
-"t":"The title has {words} words",
-"why":"You set yourself a 5 word limit, and long titles get cut off on phones.",
-"fix":"Use a person plus a reaction in 5 words or fewer, and leave the ending out."
-},
-{
-"w":3,
-"skill":"moments",
-"if":[
-[
-"close",
-">",
-0
-],
-[
-"rel",
-"<",
-1.3
-]
-],
-"t":"It went up close to another one",
-"why":"You posted another video on the same channel within 90 minutes, so the two may have competed.",
-"fix":"Leave at least 2 to 3 hours between posts."
-},
-{
-"w":6,
-"skill":"opening",
-"if":[
-[
-"rel",
-"<",
-0.65
-],
-[
-"stay",
-"=",
-null
-]
-],
-"t":"Far fewer people were shown this one",
-"why":"{views} views against your usual {usual}. YouTube shows a Short to a small group first, and stops when too many of them swipe away.",
-"fix":"Open on the line that makes someone stop. If the first two seconds need explaining, pick another moment."
-}
-],
-"finder":{
-"seconds":30,
-"groups":[
-{
-"id":"money",
-"name":"a big number",
-"w":3,
-"re":"\\$\\s?\\d[\\d,.]*\\s?(k|m|b|million|billion|thousand)?\\b|\\b\\d[\\d,.]*\\s?(million|billion|thousand|percent|%)|\\b(broke|rich|debt|salary|net worth|paid me|made me)\\b"
-},
-{
-"id":"conflict",
-"name":"conflict",
-"w":4,
-"re":"\\b(you'?re wrong|that'?s not true|i disagree|bullshit|liar|lying|lied|shut up|stop it|fight|beef|fired|kicked out|sued|arrested|betray\\w*|cheat\\w*|argu\\w*|disrespect\\w*|how dare|no way|are you serious|ridiculous|stupid|idiot)\\b"
-},
-{
-"id":"confession",
-"name":"a confession",
-"w":4,
-"re":"\\b(i'?ve never told|nobody knows|no one knows|i was scared|i cried|i was crying|my biggest (mistake|regret|fear)|i regret|i'?m ashamed|to be honest|honestly|the truth is|i lied|i lost everything|i almost (died|quit)|secret|confess\\w*|i hate)\\b"
-},
-{
-"id":"shock",
-"name":"a surprise",
-"w":3,
-"re":"\\b(what\\?|wait|insane|crazy|unbelievable|shock\\w*|nobody expected|out of nowhere|suddenly|turns out|plot twist|it was (actually|him|her)|i couldn'?t believe|oh my god|holy)\\b"
-},
-{
-"id":"laugh",
-"name":"laughter",
-"w":3,
-"re":"\\[(laugh\\w*|laughter|applause|gasps?|cheer\\w*)\\]|\\b(haha\\w*|lol|that'?s hilarious|i'?m dying)\\b"
-},
-{
-"id":"claim",
-"name":"a bold claim",
-"w":3,
-"re":"\\b(never|always|everyone|nobody|the biggest|the worst|the best|the only|most people|you should never|stop doing|is a scam|is a lie|the real reason|i guarantee|overrated|underrated)\\b"
-},
-{
-"id":"question",
-"name":"a question people want answered",
-"w":2,
-"re":"\\b(why|how much|how did|what happened|would you|do you think|have you ever|what'?s the)\\b[^.?!]{4,90}\\?"
-},
-{
-"id":"story",
-"name":"a story turning",
-"w":2,
-"re":"\\b(so then|and then|one day|the next day|i remember|but then|until|that'?s when|first time)\\b"
-},
-{
-"id":"waste",
-"name":"",
-"w":-3,
-"re":"\\b(subscribe|sponsor\\w*|promo code|link in the|welcome back|today'?s episode|let'?s get into|before we start|patreon|discount|brought to you)\\b|\\b(um|uh|you know|kind of|sort of)\\b.*\\b(um|uh|you know|kind of|sort of)\\b"
-}
-]
-},
-"radar":{
-"seen":"160 viral TikToks and Reels and 74 viral Shorts, collected 24 December 2026",
-"patterns":[
-{
-"t":"People are already talking when it starts",
-"e":"77% of 160 viral TikToks and Reels open on speech straight away, with no intro and no music-only start.",
-"d":"Cut to the first strong word. If it starts with “so” or a breath, cut later.",
-"k":"hook"
-},
-{
-"t":"Something goes wrong between two people",
-"e":"25% are built on an argument, a call-out or an awkward moment.",
-"d":"Look for disagreement, embarrassment and call-outs before you look for good advice.",
-"k":"moment"
-},
-{
-"t":"You can see or hear a reaction",
-"e":"39% carry laughter, shock or disbelief.",
-"d":"Keep the reaction on screen and end on it.",
-"k":"moment"
-},
-{
-"t":"Viral clip Shorts are short",
-"e":"The middle length of 74 podcast and streamer Shorts with 1M+ views is 27 seconds. 54% are 30 seconds or less.",
-"d":"Aim for 13 to 35 seconds. Go longer only when the story needs it.",
-"k":"length"
-},
-{
-"t":"Titles say who, then what happened to them",
-"e":"The biggest podcast Shorts are named like “Theo Von Struck a Nerve” and “He Got Caught”: a person plus a reaction, with the reason left out.",
-"d":"Name + reaction, in 5 words or fewer. Leave the ending out.",
-"k":"title"
-}
-],
-"library":[
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DhGIeiSJxNw",
-"t":"@surazspeaks",
-"v":62500000,
-"x":224.2,
-"g":[
-"awkward"
-],
-"e":{
-"pace":"moderate",
-"text":"guiding",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DhAAXWSzHkN",
-"t":"@iamnissimartinez",
-"v":15300000,
-"x":6227.6,
-"g":[
-"conflict",
-"money"
-],
-"e":{
-"pace":"slow",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/Xm5VYB2b7Sc",
-"t":"He Was Stunned",
-"v":11100000,
-"x":12.0,
-"s":25,
-"g":[
-"shock"
-]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgtGOW-J0Uf",
-"t":"@brookegoffofficial",
-"v":8800000,
-"x":48.0,
-"g":[
-"confession"
-],
-"e":{
-"pace":"fast",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/121FDNek3is",
-"t":"Bobby Lee Wasn't Ready for Theo Von",
-"v":8500000,
-"x":16.0,
-"s":24,
-"g":[
-"awkward"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/xI0KQxZzxb4",
-"t":"Kai Cenat & Agent Ask Fanum Who He'd Kick Out Of AMP",
-"v":8199999,
-"x":1.1,
-"s":13,
-"g":[
-"conflict"
-]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgxnCH4huNR",
-"t":"@theminimalists",
-"v":8199999,
-"x":107.3,
-"g":[
-"money"
-],
-"e":{
-"pace":"moderate",
-"text":"guiding",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgV3r7nhRak",
-"t":"@matanevenoff",
-"v":6600000,
-"x":2.5,
-"g":[
-"conflict",
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgVoVJZBiTP",
-"t":"@lcantstopolis",
-"v":6300000,
-"x":15.1,
-"g":[
-"conflict"
-],
-"e":{
-"pace":"moderate",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/fUtsVHStUMc",
-"t":"Kai Cenat & Fanum Over The Years",
-"v":6200000,
-"x":49.0,
-"s":15,
-"g":[]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dgg19GrBePi",
-"t":"@kaymao11",
-"v":5400000,
-"x":4386.6,
-"g":[
-"awkward",
-"laugh"
-],
-"e":{
-"pace":"slow",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dg3Zx6ci4Yy",
-"t":"@ellimity_",
-"v":5400000,
-"x":888.8,
-"g":[
-"shock"
-],
-"e":{
-"pace":"fast",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@nurionbothworldz/video/7713766876689616159",
-"t":"@nurionbothworldz",
-"v":5100000,
-"x":12.9,
-"g":[
-"conflict",
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgVKLUbjVq3",
-"t":"@calebhammercomposer",
-"v":5000000,
-"x":7.2,
-"g":[
-"confession"
-],
-"e":{
-"pace":"fast",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/ScNYxqAzsvg",
-"t":"Rakai Really Deserves Better",
-"v":4900000,
-"x":16.0,
-"s":52,
-"g":[]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgigAQcyvpu",
-"t":"@xomaarz",
-"v":4900000,
-"x":247.6,
-"g":[
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@precoreclips/video/7714835697944792333",
-"t":"@precoreclips",
-"v":4800000,
-"x":2858.8,
-"g":[
-"confession"
-],
-"e":{
-"pace":"slow",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/3FNjNICdDIM",
-"t":"Joe Rogan Reacts to I'M NOT FAT, I'm Just Chubby",
-"v":4600000,
-"x":124.0,
-"s":52,
-"g":[
-"laugh"
-]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dgln__2scDC",
-"t":"@pufferfishaye",
-"v":4600000,
-"x":707.2,
-"g":[
-"conflict",
-"awkward",
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/7t32-JnFxpo",
-"t":"No context is saving bro",
-"v":4500000,
-"x":80.0,
-"s":9,
-"g":[
-"laugh"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/kli0TrKKXbk",
-"t":"Joe Rogan reacts to a loyal marine dog",
-"v":4500000,
-"x":240.0,
-"s":18,
-"g":[]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/28qZp_2KQBA",
-"t":"This Is Gold",
-"v":4400000,
-"x":5.8,
-"s":44,
-"g":[
-"laugh"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/CiIY_oQtYcw",
-"t":"Speed Challenges NFL Quarterback For A Race",
-"v":4300000,
-"x":406.0,
-"s":22,
-"g":[
-"conflict"
-]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgQNTNXxhq1",
-"t":"@meme.ig",
-"v":4300000,
-"x":20.2,
-"g":[
-"awkward"
-],
-"e":{
-"pace":"fast",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@streamercypherclips/video/7715981124467445022",
-"t":"@streamercypherclips",
-"v":4200000,
-"x":847.0,
-"g":[
-"laugh",
-"shock"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@caughtclipn/video/7719714570734030093",
-"t":"@caughtclipn",
-"v":3800000,
-"x":33.3,
-"g":[
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/ZbfKLCvw-Xc",
-"t":"Good Luck",
-"v":3700000,
-"x":16.0,
-"s":38,
-"g":[
-"laugh"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/pUdN45S1FgQ",
-"t":"BruceDropEmOff Reacts To Tota Responding To Reggie",
-"v":3600000,
-"x":3.8,
-"s":25,
-"g":[]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/2axJRUK_3Lk",
-"t":"He Got Caught",
-"v":3600000,
-"x":2.5,
-"s":23,
-"g":[
-"conflict"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/QoBkoDH1WLQ",
-"t":"Did Smac Just Bang On A Guest?",
-"v":3600000,
-"x":503.0,
-"s":36,
-"g":[
-"conflict"
-]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgZrZ7rBQIR",
-"t":"@gg33gary",
-"v":3500000,
-"x":86.2,
-"g":[
-"money"
-],
-"e":{
-"pace":"moderate",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/x_Etx3qOcIg",
-"t":"Watch Expert EXPOSES Rick Ross's Fake Watch",
-"v":3400000,
-"x":7.9,
-"s":22,
-"g":[
-"conflict",
-"money"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/I6-CWzGdZIU",
-"t":"Theo Von Didn't Believe Him",
-"v":3400000,
-"x":1.5,
-"s":60,
-"g":[
-"shock"
-]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dg5xggsT0vA",
-"t":"@t10nat",
-"v":3400000,
-"x":12.6,
-"g":[
-"awkward",
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"guiding",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgG8EnUMTgE",
-"t":"@jaymommy85",
-"v":3400000,
-"x":22.6,
-"g":[
-"conflict",
-"awkward",
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dg3H5l8If9s",
-"t":"@alyskaplays",
-"v":3200000,
-"x":70.9,
-"g":[
-"awkward",
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@fnprosclips/video/7711593836929355021",
-"t":"@fnprosclips",
-"v":3100000,
-"x":158.4,
-"g":[
-"money"
-],
-"e":{
-"pace":"fast",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@cherryhexes/video/7720147856060878093",
-"t":"@cherryhexes",
-"v":3000000,
-"x":36.4,
-"g":[
-"confession"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgNVhJQTOxZ",
-"t":"@ig.toper",
-"v":3000000,
-"x":24.6,
-"g":[
-"awkward",
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/lBiCEMVa9J0",
-"t":"FINANCIAL AUDIT WILL NEVER GET STALE",
-"v":2900000,
-"x":3.4,
-"s":57,
-"g":[
-"money"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/jnRZIiq1f3Y",
-"t":"Kai Cenat thought his Ronaldo pasta was safe",
-"v":2800000,
-"x":103.0,
-"s":33,
-"g":[
-"laugh"
-]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dgoef7QhUoC",
-"t":"@mywifesboyfriend",
-"v":2800000,
-"x":35.0,
-"g":[
-"conflict",
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"guiding",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@rpclipz5/video/7713842605821349150",
-"t":"@rpclipz5",
-"v":2700000,
-"x":175.2,
-"g":[
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@imclipn/video/7718696803499003143",
-"t":"@imclipn",
-"v":2700000,
-"x":1543.3,
-"g":[
-"confession",
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgjayrEhBMD",
-"t":"@markmoroz0v",
-"v":2700000,
-"x":1172.0,
-"g":[
-"confession"
-],
-"e":{
-"pace":"moderate",
-"text":"guiding",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dgeh5HIMSr_",
-"t":"@growthmovesmedia",
-"v":2700000,
-"x":1620.5,
-"g":[
-"money"
-],
-"e":{
-"pace":"moderate",
-"text":"guiding",
-"ask":true,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@concludely/video/7716380154741673247",
-"t":"@concludely",
-"v":2600000,
-"x":183.7,
-"g":[
-"conflict"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@pradaclippedit/video/7713388926169271566",
-"t":"@pradaclippedit",
-"v":2600000,
-"x":543.9,
-"g":[
-"shock"
-],
-"e":{
-"pace":"raw",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DhD5Z7xhbkT",
-"t":"@impaulsiveshow",
-"v":2600000,
-"x":19.8,
-"g":[
-"money",
-"shock"
-],
-"e":{
-"pace":"fast",
-"text":"guiding",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dgh4YH5xvT_",
-"t":"@primatepaige",
-"v":2600000,
-"x":19.3,
-"g":[
-"awkward",
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgF5UZuzr1m",
-"t":"@playitshadyy",
-"v":2400000,
-"x":185.5,
-"g":[
-"laugh",
-"shock"
-],
-"e":{
-"pace":"moderate",
-"text":"",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/8tDR-2m4XRM",
-"t":"Is that a serious question?",
-"v":2300000,
-"x":5.9,
-"s":40,
-"g":[
-"conflict"
-]
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@joshmattb/video/7714110780282522910",
-"t":"@joshmattb",
-"v":2300000,
-"x":44.0,
-"g":[
-"money"
-],
-"e":{
-"pace":"moderate",
-"text":"dynamic",
-"ask":true,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@streamrealclipz/video/7714740682526625038",
-"t":"@streamrealclipz",
-"v":2300000,
-"x":371.1,
-"g":[
-"shock"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dg6-Yu5hjTz",
-"t":"@drclairestevens",
-"v":2300000,
-"x":613.6,
-"g":[
-"conflict"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/Pgswa8UO9yM",
-"t":"Theo Von Struck a Nerve",
-"v":2200000,
-"x":4.2,
-"s":18,
-"g":[
-"conflict"
-]
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgP32FhMSG0",
-"t":"@jiyabhartii",
-"v":2200000,
-"x":224.6,
-"g":[
-"awkward",
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/VnGYwnGgKEk",
-"t":"Los really just invented 14 different meals a day",
-"v":2100000,
-"x":206.0,
-"s":32,
-"g":[
-"laugh"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/pJ0I4zrj2oU",
-"t":"Financial Audit Guest Accidentally Cancels Himself",
-"v":2100000,
-"x":2.4,
-"s":40,
-"g":[
-"conflict",
-"money"
-]
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@cashflightplug/video/7711644665174297886",
-"t":"@cashflightplug",
-"v":2100000,
-"x":14.8,
-"g":[
-"money"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DhBbkomROI3",
-"t":"@jaydacheaves",
-"v":2100000,
-"x":1.5,
-"g":[
-"money"
-],
-"e":{
-"pace":"moderate",
-"text":"guiding",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/Dg0O21_ghMS",
-"t":"@planbriuncut",
-"v":2100000,
-"x":77.1,
-"g":[
-"confession",
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgQlLEAhpt5",
-"t":"@gracehiggs.online",
-"v":2100000,
-"x":86.4,
-"g":[
-"awkward",
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@rattlesnaketv/video/7713702083437792532",
-"t":"@rattlesnaketv",
-"v":2000000,
-"x":81.2,
-"g":[
-"conflict"
-],
-"e":{
-"pace":"fast",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgfjqyrIYNM",
-"t":"@imgeorgiexpurcell",
-"v":2000000,
-"x":321.8,
-"g":[
-"conflict"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"Instagram",
-"u":"https://www.instagram.com/reel/DgxrIAYoujc",
-"t":"@aboodsaadeh11",
-"v":2000000,
-"x":4.2,
-"g":[
-"shock"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":true,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/CEsdKhD4c80",
-"t":"He Had The Perfect Answer",
-"v":1900000,
-"x":39.0,
-"s":75,
-"g":[]
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@youngg.reezzy/video/7713276196192128264",
-"t":"@youngg.reezzy",
-"v":1900000,
-"x":41.2,
-"g":[
-"conflict"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/-bVerJiCmUQ",
-"t":"Matan Exposes The Truth About Sneako",
-"v":1700000,
-"x":3.0,
-"s":22,
-"g":[
-"conflict"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/_FC2ni6lUlE",
-"t":"Markiplier Drank From Amy's Mug. Wade Took Evidence",
-"v":1600000,
-"x":75.0,
-"s":24,
-"g":[
-"awkward"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/SJLKfp1Mht8",
-"t":"Theo Von Wasn't Expecting That",
-"v":1600000,
-"x":26.0,
-"s":18,
-"g":[
-"awkward"
-]
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@yskfancast/video/7718192611726560545",
-"t":"@yskfancast",
-"v":1500000,
-"x":11.6,
-"g":[
-"money"
-],
-"e":{
-"pace":"moderate",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@b3rry_sat0ru/video/7714170164685671693",
-"t":"@b3rry_sat0ru",
-"v":1500000,
-"x":13.3,
-"g":[
-"conflict"
-],
-"e":{
-"pace":"fast",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/tbyOxIq47PA",
-"t":"She Had Theo Von Nervous",
-"v":1400000,
-"x":3.0,
-"s":15,
-"g":[
-"awkward"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/37m7HS9gLAY",
-"t":"The Dumbest Caleb Hammer Guest Ever",
-"v":1300000,
-"x":3.9,
-"s":35,
-"g":[
-"conflict"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/IcfsGZFdqHI",
-"t":"The incident repeats itself",
-"v":1300000,
-"x":2.9,
-"s":13,
-"g":[
-"shock"
-]
-},
-{
-"p":"YouTube",
-"u":"https://www.youtube.com/shorts/LycgcGqAnwQ",
-"t":"Oilfield Worker Makes BANK",
-"v":1300000,
-"x":1.9,
-"s":41,
-"g":[
-"money"
-]
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@snagsstone/video/7712368906740075806",
-"t":"@snagsstone",
-"v":1300000,
-"x":5.8,
-"g":[
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@only0finds/video/7715172157382282526",
-"t":"@only0finds",
-"v":1300000,
-"x":116.1,
-"g":[
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@monicaontour8/video/7719740629974043934",
-"t":"@monicaontour8",
-"v":1200000,
-"x":239.7,
-"g":[
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@poorbillionairess/video/7716807615912725790",
-"t":"@poorbillionairess",
-"v":1200000,
-"x":55.8,
-"g":[
-"money"
-],
-"e":{
-"pace":"fast",
-"text":"dynamic",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@antics.clipped/video/7716695454444031263",
-"t":"@antics.clipped",
-"v":1200000,
-"x":595.2,
-"g":[
-"laugh",
-"shock"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":false
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@helselprod/video/7713339282257202462",
-"t":"@helselprod",
-"v":1100000,
-"x":4.9,
-"g":[
-"laugh"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":true,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@insentos_hq/video/7712574900162055455",
-"t":"@insentos_hq",
-"v":1100000,
-"x":523.4,
-"g":[
-"confession",
-"money"
-],
-"e":{
-"pace":"moderate",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@steiny.forever/video/7712643171318025485",
-"t":"@steiny.forever",
-"v":1000000,
-"x":108.2,
-"g":[
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"static",
-"ask":false,
-"talk":true
-}
-},
-{
-"p":"TikTok",
-"u":"https://www.tiktok.com/@steiny.funny/video/7712217874961616158",
-"t":"@steiny.funny",
-"v":1000000,
-"x":202.8,
-"g":[
-"laugh"
-],
-"e":{
-"pace":"fast",
-"text":"static",
-"ask":false,
-"talk":true
-}
-}
-],
-"queries":[
-"podcast clip",
-"streamer funny moment",
-"podcast argument",
-"money advice podcast",
-"celebrity interview funny",
-"streamer gets caught",
-"podcast confession",
-"finance podcast clip",
-"ishowspeed",
-"kai cenat",
-"theo von",
-"joe rogan",
-"caleb hammer",
-"awkward interview",
-"crypto podcast",
-"business podcast story",
-"fortnite streamer",
-"relationship podcast",
-"trading podcast",
-"streamer irl public",
-"guest shocked host",
-"millionaire interview",
-"lacy streamer"
-],
-"note":"The search looked for podcast and streamer clips with over 1 million views on Shorts and over 500,000 on TikTok and Reels. So this shows what viral clips in your niche share. It does not prove that copying one part makes a clip viral."
-},
-"news":"The new Editing bot has 22 editing styles and 40 small tweaks, each with a prompt to copy.",
-"niches":[
-{
-"id":"streamer",
-"name":"streamer",
-"re":"\\b(lacy|marlon|silky|kai cenat|jynxzi|caseoh|ishowspeed|speed|n3on|streamers?|stream|twitch|fortnite|core|stableronaldo|ronaldo|papiwill|lospollos\\w*|clavicular|jason|ddg|faze|gta ?6?|gaming|xqc|adin|duke dennis|agent00|moistcr\\w*|joe bartolozzi|joebartolozzi|typical gamer|nickeh30|nick eh|vanillamace|jacob|rakai)\\b",
-"q":[
-"lacy streamer",
-"streamer funny moment",
-"kai cenat clip",
-"streamer irl public",
-"marlon lacy",
-"fortnite streamer funny"
-],
-"seed":[
-{
-"t":"Ranking funniest Lacy moments",
-"v":2800000,
-"s":60
-},
-{
-"t":"Funniest Lacy Moments",
-"v":2800000,
-"s":50
-},
-{
-"t":"Lacy's Funniest Moments😭",
-"v":2300000,
-"s":45
-},
-{
-"t":"Marlon Stole Lacy's Date Without Even Trying 💀",
-"v":439000,
-"s":30
-},
-{
-"t":"She's just a lil nervous",
-"v":14800000,
-"s":8
-},
-{
-"t":"Jason Forgot How to Eat in GTA 6 💀",
-"v":12900000,
-"s":15
-},
-{
-"t":"GloRilla Told Kai Cenat His Breath Stinks Mid Convo",
-"v":530000,
-"s":17
-},
-{
-"t":"CaseOh Forgot He Ordered Pizza",
-"v":815000,
-"s":22
-},
-{
-"t":"Who Said Jason Has NO Personality?!",
-"v":901000,
-"s":32
-},
-{
-"t":"DDG and Deshae Fought Over Her",
-"v":2200000,
-"s":15
-},
-{
-"t":"No context is saving bro",
-"v":4600000,
-"s":9
-},
-{
-"t":"Bro was in pure disbelief",
-"v":1300000,
-"s":17
-},
-{
-"t":"Lacy Found Out How Much The Flying Car Costs",
-"v":446000,
-"s":18
-},
-{
-"t":"He Was Stunned",
-"v":11100000,
-"s":25
-}
-]
-},
-{
-"id":"trading",
-"name":"trading and money",
-"re":"\\b(trad(e|er|ers|es|ing)|tradever|forex|fx|prop firm|tjr\\w*|alpha futures|pb blake|funded|stock ?market|stocks|day ?trad\\w*|luxury\\w*|wealth|rich|dream car|made it|millionaires?)\\b",
-"q":[
-"tjr trades",
-"trader lifestyle",
-"day trading reaction",
-"trading motivation clip",
-"luxury money mindset"
-],
-"seed":[
-{
-"t":"Us in 2030✨",
-"v":811000,
-"s":20
-},
-{
-"t":"Lock in bro",
-"v":445000,
-"s":12
-},
-{
-"t":"We are born for this.",
-"v":1100000,
-"s":13
-},
-{
-"t":"I promise.💯",
-"v":308000,
-"s":27
-},
-{
-"t":"Money🤑💰",
-"v":1000000,
-"s":10
-},
-{
-"t":"Locked in #tjrtrades",
-"v":663000,
-"s":26
-},
-{
-"t":"I Started With Nothing and Completely Changed My Life",
-"v":1400000,
-"s":37
-},
-{
-"t":"Corporate Vs Trading",
-"v":481000,
-"s":10
-},
-{
-"t":"Day in the life of a trader in dubai",
-"v":625000,
-"s":50
-},
-{
-"t":"No risk. No story.",
-"v":304000,
-"s":13
-},
-{
-"t":"if you dont try dont win",
-"v":886000,
-"s":20
-},
-{
-"t":"Ranking TJR's Most Insane Reactions",
-"v":591000,
-"s":45
-},
-{
-"t":"Our Future💰",
-"v":595000,
-"s":19
-}
-]
-},
-{
-"id":"crypto",
-"name":"crypto and finance",
-"re":"\\b(crypto|bitcoin|btc|ethereum|stablecoins?|blockchains?|onchain|defi|dollars?|banks?|banking|settle|trade deal|economy|inflation|tax(es)?|permissionless)\\b",
-"q":[
-"crypto podcast",
-"bitcoin podcast clip",
-"finance podcast clip",
-"banks money explained"
-],
-"seed":[
-{
-"t":"I'm the One Causing Crypto Liquidation Cascades!",
-"v":246000,
-"s":54
-},
-{
-"t":"Everything you need to know about Crypto",
-"v":324000,
-"s":117
-},
-{
-"t":"Could fractional reserves be the real scandal?",
-"v":202000,
-"s":74
-},
-{
-"t":"He Made $2,000,000 Renting Out ONE Lamborghini",
-"v":120000,
-"s":23
-},
-{
-"t":"Watch Expert EXPOSES Rick Ross's Fake Watch",
-"v":3500000,
-"s":22
-},
-{
-"t":"More ppl need to hear this take",
-"v":3700000,
-"s":23
-},
-{
-"t":"How Much Money YouTubers Make!",
-"v":1000000,
-"s":32
-},
-{
-"t":"Real cash flex, I never made this much legally",
-"v":295000,
-"s":66
-},
-{
-"t":"These Cars Are Financial DISASTERS!",
-"v":2900000,
-"s":60
-}
-]
-},
-{
-"id":"business",
-"name":"business podcast",
-"re":"\\b(business|entrepreneurs?|founders?|ceo|cfo|startup|shark tank|serhant|theinsidedeal|insidedeal|caleb hammer|financial audit|salary|podcast|diary of a ceo|iced coffee hour|boss|company|deal|advice)\\b",
-"q":[
-"business podcast story",
-"millionaire interview",
-"entrepreneur podcast clip",
-"caleb hammer",
-"founder story podcast"
-],
-"seed":[
-{
-"t":"They Were a Copy Brand !!",
-"v":1000000,
-"s":47
-},
-{
-"t":"He Shuts Up All The Sharks",
-"v":5100000,
-"s":53
-},
-{
-"t":"Pure Cinema in Shark Tank",
-"v":1600000,
-"s":58
-},
-{
-"t":"MULTI-MILLIONAIRE Was On Shark Tank?!",
-"v":1200000,
-"s":43
-},
-{
-"t":"THIS CLIENT IS PAYING AHMED $70,000 MONTHLY FOR RENTALS",
-"v":1500000,
-"s":24
-},
-{
-"t":"He Makes $8,000 A MONTH Doing THIS",
-"v":435000,
-"s":27
-},
-{
-"t":"The Van Dweller Making $12M A Year",
-"v":389000,
-"s":33
-},
-{
-"t":"The Dumbest Caleb Hammer Guest Ever!",
-"v":1300000,
-"s":35
-},
-{
-"t":"She Had Theo Von Nervous",
-"v":1400000,
-"s":15
-},
-{
-"t":"He Made Millions From Scrap Bikes!",
-"v":731000,
-"s":61
-},
-{
-"t":"Talent Without Drive",
-"v":382000,
-"s":60
-},
-{
-"t":"Billionaire Shark Realizes He Went To School With The Founder!",
-"v":388000,
-"s":59
-},
-{
-"t":"CHOOSING THE RIGHT LIFE PARTNER",
-"v":6500000,
-"s":136
-}
-]
-},
-{
-"id":"cars",
-"name":"car",
-"re":"\\b(cars?|gt3 ?rs|porsche|ferrari|lambo\\w*|bmw|supercars?|hypercars?|supra|gtr|cartel prezzy|mclaren|exhaust|cartok|automobile)\\b",
-"q":[
-"gt3rs",
-"supercar reaction",
-"car meet clip",
-"loud supercar"
-],
-"seed":[
-{
-"t":"WORLDS LOUDEST GT3RS",
-"v":6100000,
-"s":14
-},
-{
-"t":"INSANE GT3RS SHOOTS FLAMES FOR MY MOM!",
-"v":12900000,
-"s":35
-},
-{
-"t":"GT3RS almost made everyone go DEAF",
-"v":678000,
-"s":21
-},
-{
-"t":"Porsche 992 GT3 RS *INSANE",
-"v":2500000,
-"s":18
-},
-{
-"t":"Beautiful #porsche",
-"v":1500000,
-"s":13
-},
-{
-"t":"Guess the price of all these cars",
-"v":906000,
-"s":11
-},
-{
-"t":"Cleanest R34 you've ever seen",
-"v":1700000,
-"s":21
-},
-{
-"t":"Her first time..",
-"v":1900000,
-"s":34
-},
-{
-"t":"Show me a better car",
-"v":399000,
-"s":23
-},
-{
-"t":"Shouldn't be to hard for you",
-"v":1500000,
-"s":13
-},
-{
-"t":"How People React To Japanese Cars",
-"v":494000,
-"s":58
-},
-{
-"t":"I Just Stopped for Gas… Then a Ferrari Showed Up!",
-"v":372000,
-"s":35
-},
-{
-"t":"Configuring The Most Expensive GT3 RS",
-"v":647000,
-"s":46
-}
-]
-},
-{
-"id":"story",
-"name":"documentary and travel",
-"re":"\\b(volcano|islands?|farm(s|ers?|ing)?|humboldt|cannabis|oceans?|villages?|travel\\w*|nature|crop|seed|vacation|caribbean|morocco\\w*)\\b",
-"q":[
-"documentary clip",
-"island documentary short",
-"true story documentary",
-"farm documentary clip"
-],
-"seed":[
-{
-"t":"Five Cows Were Left on an Island. Nobody Fed Them.",
-"v":736000,
-"s":53
-},
-{
-"t":"How did monks grow barley on a treeless rock, 12 km out in the Atlantic?",
-"v":374000,
-"s":129
-},
-{
-"t":"From One Fallen Dragon Fruit to a Thriving Village Farm",
-"v":706000,
-"s":126
-},
-{
-"t":"Jamaica UNLEASHED Something That Could Kill Any Snake, But No One Saw THIS Coming",
-"v":4600000,
-"s":88
-},
-{
-"t":"Farming Looks Easy Until the Machines Break",
-"v":886000,
-"s":125
-},
-{
-"t":"Watch These Cows Dive Into the Ocean",
-"v":859000,
-"s":20
-},
-{
-"t":"A woman travelling on a train with her goat",
-"v":8500000,
-"s":26
-},
-{
-"t":"Places on earth that don't feel real",
-"v":302000,
-"s":16
-}
-]
-},
-{
-"id":"sport",
-"name":"sport",
-"re":"\\b(football|soccer|world ?cup|worst cup|cup|kane|messi|ronaldo cr7|nba|basketball|tennis|serena|boxing|ufc|nfl|goal)\\b",
-"q":[
-"football funny moment",
-"football fan reaction",
-"world cup funny"
-],
-"seed":[]
-}
-],
-"edit":{
-"streamer":[
-{
-"t":"Split the screen when two people react to each other",
-"fix":"Speaker on top, the other person below, caption on the seam."
-},
-{
-"t":"One punch-in on the punchline",
-"fix":"Let the face fill the frame for a second or two, with one sound effect on the same frame."
-},
-{
-"t":"Change the zoom only on a cut",
-"fix":"Alternate normal and slightly tighter framing. Never zoom in the middle of a shot."
-}
-],
-"trading":[
-{
-"t":"Show the thing, not only the face",
-"fix":"Cut to the car, the watch, the screen or the number at the exact word."
-},
-{
-"t":"Put the number on screen",
-"fix":"If the line has an amount in it, show it big as it is said."
-},
-{
-"t":"Line the beat drop up with the reveal",
-"fix":"For clips without speech, the reveal has to land on the beat within the first seconds."
-}
-],
-"crypto":[
-{
-"t":"Turn the hard word into a picture",
-"fix":"Show a simple card with one big number or term when it is said. Strangers leave when they don’t know the word."
-},
-{
-"t":"A new picture every 3 to 5 seconds",
-"fix":"Alternate the speaker with a card, a chart or footage."
-},
-{
-"t":"Open with the claim, explain after",
-"fix":"Put the surprising sentence first, even if it was said later."
-}
-],
-"business":[
-{
-"t":"Cut to the person reacting",
-"fix":"The listener’s face often sells the line better than the speaker’s."
-},
-{
-"t":"Hook text says who and what went wrong",
-"fix":"For example the person’s role and the mistake, in one short line."
-},
-{
-"t":"Two framings, like two cameras",
-"fix":"Switch between a medium and a tight shot to hide cuts and keep it moving."
-}
-],
-"cars":[
-{
-"t":"Start on the loudest or fastest second",
-"fix":"Open with the sound or the launch, not the walk-up."
-},
-{
-"t":"Keep the real engine sound",
-"fix":"Leave music off or very low."
-},
-{
-"t":"One line of text that makes a claim",
-"fix":"Keep it at the top the whole time so people stay to see if it’s true."
-}
-],
-"story":[
-{
-"t":"Open on the strangest picture",
-"fix":"Put the most unusual shot first, with a line that says what happened."
-},
-{
-"t":"New footage on every sentence",
-"fix":"Never leave the narrator or one landscape on screen for long."
-},
-{
-"t":"Hold back the outcome",
-"fix":"Tell people something happened, and show how it ended only at the end."
-}
-],
-"sport":[
-{
-"t":"Start a second before the action",
-"fix":"No build-up. The moment itself is the hook."
-},
-{
-"t":"Replay the face",
-"fix":"Repeat the reaction once, closer."
-},
-{
-"t":"End on the reaction",
-"fix":"Cut before it calms down."
-}
-]
-},
-"studio":{
-"date":"2026-12-24",
-"styles":[
-{
-"id":"lacy",
-"name":"Lacy streamer edit",
-"who":"Lacy, Marlon and similar clip pages",
-"n":[
-"streamer"
-],
-"len":[
-8,
-25
-],
-"what":"Fast, funny and face-first. Zooms change on cuts, a meme sound lands on the punchline.",
-"why":[
-"The face is always big, so the reaction is easy to read on a phone.",
-"One loud moment stands out because the rest is calm."
-],
-"set":{
-"cuts":"A new shot or framing every 1 to 3 seconds. Alternate normal and about 14% tighter on each cut. Never zoom in the middle of a shot.",
-"frame":"Full vertical, face-tracked. Split screen when two people react: speaker on top, the other person below.",
-"text":"Anton, all caps, white with a heavy black outline, 1 or 2 words at a time, about 57% down the frame. On a split screen, on the seam.",
-"hook":"No text hook. The premise, a movement and the first caption all land in the first half second.",
-"colour":"Natural and bright. A short white or coloured flash on the punchline only.",
-"sound":"Low music bed at about 13% volume. One or two meme sounds, exactly on the punchline.",
-"end":"Cut on the biggest reaction so it loops into the start."
-},
-"steps":[
-"Cut to the conflict line first.",
-"Track the face and set two framings.",
-"Add one punch-in on the punchline, about 1 second long.",
-"Put the flash and the meme sound on the same frame.",
-"Cut the moment the reaction peaks."
-],
-"avoid":[
-"More than two meme sounds",
-"Zooming in the middle of a shot",
-"Black bars"
-],
-"q":[
-"lacy clip editing tutorial",
-"streamer clip editing tutorial"
-],
-"re":"\\b(lacy|marlon|streamer|twitch) .*(edit|clip)|\\bclipp(er|ing)\\b",
-"basis":"From your own saved edit style"
-},
-{
-"id":"rawirl",
-"name":"Raw IRL clip",
-"who":"Kick and IRL clip pages",
-"n":[
-"streamer",
-"sport"
-],
-"len":[
-12,
-45
-],
-"what":"Almost no editing. It feels like you were there.",
-"why":[
-"Heavy edits make real moments look staged.",
-"The choice of moment does the work."
-],
-"set":{
-"cuts":"Only cut dead time. Keep the real camera movement.",
-"frame":"Full vertical crop that follows the person talking. Keep the source quality.",
-"text":"Small plain white captions, 2 to 4 words, sentence case, no animation.",
-"hook":"One line of plain text that sets the scene, for the first 3 seconds.",
-"colour":"Untouched.",
-"sound":"Real sound only. No music, no effects.",
-"end":"Stop right after the reaction, even if it feels early."
-},
-"steps":[
-"Find the exact second the tension starts.",
-"Remove dead time with straight cuts.",
-"Add one line of context if a stranger needs it.",
-"Level the voices so quiet lines are heard."
-],
-"avoid":[
-"Meme sounds",
-"Zooms on every line",
-"Over-polished captions"
-],
-"q":[
-"irl stream clips editing",
-"kick clipping tutorial"
-],
-"re":"\\b(irl|kick)\\b.*(clip|edit)",
-"basis":"Reported by editors, not measured"
-},
-{
-"id":"split",
-"name":"Facecam split",
-"who":"Gaming and Fortnite clip pages",
-"n":[
-"streamer"
-],
-"len":[
-10,
-30
-],
-"what":"The face and the game on screen together, so you see cause and reaction at once.",
-"why":[
-"Viewers read the reaction and the reason in the same glance."
-],
-"set":{
-"cuts":"Cut only when the action changes. Punch in on the face for the reaction.",
-"frame":"Facecam on the top 25 to 50%, gameplay below. Use full gameplay when the play itself is the punchline.",
-"text":"Bold white captions with a dark edge on the seam, 1 to 3 words.",
-"hook":"Start one second before the action, never on the build-up.",
-"colour":"Lift the facecam brightness to match the game.",
-"sound":"Game sound at about half, voice on top. One hit sound on the payoff.",
-"end":"End on the face, not the scoreboard."
-},
-"steps":[
-"Crop the facecam and the game separately.",
-"Keep the crosshair or action in the centre.",
-"Punch in on the face for the payoff."
-],
-"avoid":[
-"Covering the health bar or timer",
-"Letterboxed gameplay"
-],
-"q":[
-"fortnite shorts editing",
-"gaming shorts editing tutorial"
-],
-"re":"\\b(gaming|gameplay|fortnite|facecam)\\b.*(edit|short)",
-"basis":"Reported by editors, not measured"
-},
-{
-"id":"hormozi",
-"name":"Hormozi punch",
-"who":"Alex Hormozi",
-"n":[
-"business",
-"trading"
-],
-"len":[
-20,
-45
-],
-"what":"Dark set, tight jump cuts, big captions with the spoken word in yellow.",
-"why":[
-"Every pause is gone, so there is no moment to leave.",
-"The bright word pulls the eye along the sentence."
-],
-"set":{
-"cuts":"A cut every 1 to 3 seconds on stressed words. 10 to 20% punch-ins.",
-"frame":"Speaker fills at least 60% of the frame. Alternate a centred medium shot and a tight close-up.",
-"text":"Montserrat Black, all caps, white with a black outline, the spoken word in yellow. 2 to 4 words, lower third, slight bounce.",
-"hook":"Open on the boldest or most surprising sentence. No intro.",
-"colour":"High contrast, deep blacks, warm skin.",
-"sound":"Clean close voice. Quiet low-energy music. No sounds on cuts.",
-"end":"End on the strongest line."
-},
-"steps":[
-"Remove every pause and filler word.",
-"Cut on stressed words.",
-"Alternate the two framings.",
-"Colour only the word being said."
-],
-"avoid":[
-"Yellow on every word",
-"Sound effects on every cut",
-"Using it when everyone in the niche already does"
-],
-"q":[
-"hormozi style editing",
-"hormozi captions tutorial"
-],
-"re":"hormozi",
-"basis":"Measured from real videos by Choppity"
-},
-{
-"id":"leila",
-"name":"Calm authority",
-"who":"Leila Hormozi",
-"n":[
-"business"
-],
-"len":[
-25,
-60
-],
-"what":"Long takes, no music, almost no text. The confidence is the hook.",
-"why":[
-"It feels like one person talking to you.",
-"It stands out in a feed full of loud edits."
-],
-"set":{
-"cuts":"3 to 8 seconds per shot. Leave the pauses that carry weight.",
-"frame":"Clean medium shot, simple background.",
-"text":"None, or small plain subtitles.",
-"hook":"A direct statement or a hard question, said straight to camera.",
-"colour":"Light and warm, neutral.",
-"sound":"Voice only.",
-"end":"Hold half a second after the last word, then cut."
-},
-"steps":[
-"Pick a line strong enough to stand alone.",
-"Cut only the real mistakes.",
-"Leave the best pause in."
-],
-"avoid":[
-"Using it on a weak line",
-"A noisy recording"
-],
-"q":[
-"minimal talking head editing",
-"clean interview editing style"
-],
-"re":"\\b(minimal|clean|simple)\\b.*(edit|talking head)|leila hormozi",
-"basis":"Measured from real videos by Choppity"
-},
-{
-"id":"abdaal",
-"name":"Editorial grey and yellow",
-"who":"Ali Abdaal",
-"n":[
-"business",
-"crypto"
-],
-"len":[
-20,
-50
-],
-"what":"Almost black and white with one bright colour, and handwritten captions beside the speaker.",
-"why":[
-"One colour makes it recognisable while scrolling.",
-"Side captions read like notes, so they feel calm."
-],
-"set":{
-"cuts":"2 to 5 seconds per shot, on natural changes of thought.",
-"frame":"Medium shot with hands in frame, speaker slightly off centre to leave room for text.",
-"text":"Handwritten font in sentence case, white with key words in yellow, phrase by phrase, stacked beside the speaker.",
-"hook":"A question or a new way to see something.",
-"colour":"Desaturated, keep only the accent colour.",
-"sound":"Barely audible lo-fi.",
-"end":"End on the answer to the opening question."
-},
-"steps":[
-"Frame the speaker to one side.",
-"Desaturate everything except one colour.",
-"Reveal text by phrase, not by word."
-],
-"avoid":[
-"Text over the face",
-"More than one accent colour"
-],
-"q":[
-"ali abdaal editing style",
-"selective color video editing"
-],
-"re":"abdaal|selective colou?r",
-"basis":"Measured from real videos by Choppity"
-},
-{
-"id":"noske",
-"name":"Reel as a trailer",
-"who":"Tom Noske",
-"n":[
-"business",
-"trading",
-"story"
-],
-"len":[
-15,
-40
-],
-"what":"Extreme close-ups mixed with black and white letterboxed footage, like a film trailer.",
-"why":[
-"The change between two looks resets attention.",
-"It feels expensive."
-],
-"set":{
-"cuts":"1 to 4 seconds per shot. Footage breaks between the talking parts.",
-"frame":"Face at 70 to 80% of the frame, blurred background. Wide letterboxed footage in between.",
-"text":"Heavy condensed caps, lower third. Orange with a thick red 3D shadow for playful lines, plain white for serious ones.",
-"hook":"A black and white teaser shot, or a close-up with a bold line.",
-"colour":"Warm for the face, black and white for the footage.",
-"sound":"Music rises on footage and drops under speech. A soft hit on each text reveal.",
-"end":"Return to the close-up for the last line."
-},
-"steps":[
-"Split the script into spoken lines and footage breaks.",
-"Grade the two parts differently.",
-"Raise the music only on the footage."
-],
-"avoid":[
-"Letterbox on the talking parts",
-"Mixing both text looks in one sentence"
-],
-"q":[
-"tom noske editing style",
-"cinematic reels editing tutorial"
-],
-"re":"noske|cinematic (reel|short|video)",
-"basis":"Measured from real videos by Choppity"
-},
-{
-"id":"shetty",
-"name":"Clean podcast edit",
-"who":"Jay Shetty style podcast clips",
-"n":[
-"business",
-"story"
-],
-"len":[
-15,
-35
-],
-"what":"Premium and quiet. Real camera cuts, one white word at a time, a rounded white hook.",
-"why":[
-"Nothing fights the words.",
-"Reaction shots sell the line."
-],
-"set":{
-"cuts":"Use the episode’s own camera cuts. Hide jump cuts by switching between two still framings, at most every 2.5 seconds.",
-"frame":"Full vertical, head and shoulders, room above the head. No animated zooms.",
-"text":"Inter Bold, white, soft shadow, one word at a time, about 66% down. No colours, no bounce.",
-"hook":"Two short lines in white rounded boxes with black text, for the first few seconds.",
-"colour":"Natural with slightly warm skin.",
-"sound":"Usually no music under speech. Finish at about -14 LUFS.",
-"end":"Cut about 0.3 seconds after the last word."
-},
-"steps":[
-"Open on the strongest line, even if it came later.",
-"Squeeze every pause.",
-"Add the listener’s reaction where the line lands."
-],
-"avoid":[
-"Zooms",
-"Coloured captions",
-"A still face on the first frame"
-],
-"q":[
-"podcast clip editing tutorial",
-"podcast shorts editing"
-],
-"re":"podcast.*(edit|clip|short)|jay shetty",
-"basis":"From your own saved edit style"
-},
-{
-"id":"cards",
-"name":"Motion card explainer",
-"who":"Your Onchain Capital reference",
-"n":[
-"crypto",
-"business",
-"trading"
-],
-"len":[
-25,
-60
-],
-"what":"A speaker broken up by clean cards that turn hard words into one big number or term.",
-"why":[
-"Strangers stay because hard words become pictures.",
-"A new picture every few seconds resets attention."
-],
-"set":{
-"cuts":"A card or footage every 3 to 5 seconds. Never stay on the speaker longer than about 4 seconds.",
-"frame":"Speaker full height, slow 5% push-in on each cut, alternating with a tighter crop.",
-"text":"Montserrat ExtraBold caps in stacked sizes, revealed word by word. Cards use Inter with one big blue number.",
-"hook":"A short title at the top with a smaller line in brackets under it.",
-"colour":"Light blue and white cards against a slightly dark speaker.",
-"sound":"Music about 8 dB under the voice. A soft whoosh into every card.",
-"end":"End on a chart or a card that shows where it is going."
-},
-"steps":[
-"List every hard word and number.",
-"Make one card for each.",
-"Blur the text in and draw the underline.",
-"Put a whoosh just before each card."
-],
-"avoid":[
-"Two ideas on one card",
-"Cards that repeat the caption"
-],
-"q":[
-"motion graphics shorts tutorial",
-"kinetic typography tutorial"
-],
-"re":"motion graphic|kinetic typo",
-"basis":"From your own saved edit style"
-},
-{
-"id":"vox",
-"name":"Video essay explainer",
-"who":"Vox and video essay channels",
-"n":[
-"crypto",
-"story",
-"business"
-],
-"len":[
-30,
-90
-],
-"what":"Calm voice, maps, charts and old footage. It feels like you are being shown proof.",
-"why":[
-"Every claim gets a picture, so it feels trustworthy."
-],
-"set":{
-"cuts":"A new chart, map or document every 8 to 10 seconds, with smaller moves in between.",
-"frame":"Full-screen graphics with paper texture. Highlighter marks on documents.",
-"text":"One sans-serif font. Small labels, not full captions.",
-"hook":"A strange fact or a question over a striking picture.",
-"colour":"Muted paper colours with one accent.",
-"sound":"Low music, paper and click sounds under movements.",
-"end":"Answer the opening question in one line."
-},
-"steps":[
-"Write the question first.",
-"Find one picture of proof per claim.",
-"Zoom slowly into the exact word or place.",
-"Highlight it as it is said."
-],
-"avoid":[
-"Decoration that proves nothing",
-"More than one font"
-],
-"q":[
-"vox style editing tutorial",
-"video essay editing"
-],
-"re":"\\bvox\\b|video essay",
-"basis":"Reported by editors, not measured"
-},
-{
-"id":"harris",
-"name":"Maps and archive",
-"who":"Johnny Harris",
-"n":[
-"story",
-"crypto"
-],
-"len":[
-30,
-90
-],
-"what":"Moving maps, typewriter text and old camera texture, cut like an investigation.",
-"why":[
-"Movement across a map gives the story direction.",
-"Texture makes simple footage feel like evidence."
-],
-"set":{
-"cuts":"Match cuts on words and shapes. Quick bursts, then one slow map move.",
-"frame":"Map moves with blur between places, then a hard landing on the location.",
-"text":"Typewriter text for places and dates, a serif or typewriter font.",
-"hook":"Start on the place with one odd detail.",
-"colour":"Slightly faded, film grain, warm shadows.",
-"sound":"Projector, shutter and typewriter sounds on every text and map move.",
-"end":"Return to the first map with the new meaning."
-},
-"steps":[
-"Mark every place in the script.",
-"Animate the camera from one to the next.",
-"Add grain and a camera sound to each move.",
-"Match cut on one repeated word."
-],
-"avoid":[
-"Maps with too many labels",
-"Grain so heavy it hides the footage"
-],
-"q":[
-"johnny harris editing tutorial",
-"map animation tutorial"
-],
-"re":"johnny ?harris|map anim",
-"basis":"Reported by editors, not measured"
-},
-{
-"id":"magnates",
-"name":"Cinematic collage",
-"who":"MagnatesMedia",
-"n":[
-"business",
-"crypto",
-"story"
-],
-"len":[
-30,
-90
-],
-"what":"Cut-out people and objects in 3D space with a slow camera, smoke and dramatic text.",
-"why":[
-"Depth makes still pictures feel like film.",
-"Suspense music holds the question open."
-],
-"set":{
-"cuts":"One camera move per sentence, 3 to 5 seconds, joined by fast blurred moves.",
-"frame":"Cut-outs on separate layers. The camera pushes in so layers slide past each other.",
-"text":"Words appear one by one as they are said, thin serif or bold sans.",
-"hook":"A person at the worst moment of the story, before you say who it is.",
-"colour":"Dark, one colour of light, strong vignette.",
-"sound":"Low drones, a riser before each reveal, a deep hit on it.",
-"end":"End on the result, then silence for a beat."
-},
-"steps":[
-"Cut people out of the background.",
-"Place them at three depths.",
-"Push the camera slowly.",
-"Riser, then the hit on the reveal word."
-],
-"avoid":[
-"Every layer moving at once",
-"Hits on unimportant words"
-],
-"q":[
-"magnates media editing tutorial",
-"documentary style editing after effects"
-],
-"re":"magnates|documentary (style )?edit",
-"basis":"Reported by editors, not measured"
-},
-{
-"id":"microdoc",
-"name":"Micro documentary",
-"who":"Documentary and travel Shorts",
-"n":[
-"story"
-],
-"len":[
-15,
-60
-],
-"what":"Real people and places, new footage on every sentence, the outcome held back.",
-"why":[
-"The strangest picture stops the scroll.",
-"Holding back the ending gives a reason to stay."
-],
-"set":{
-"cuts":"New footage every sentence, 1.5 to 3 seconds each. Never over 4.",
-"frame":"Hand-framed vertical crops. The speaker for 1 to 2 seconds, then footage of what they describe.",
-"text":"Bold white sans with a dark edge, 1 to 4 words, under the chin.",
-"hook":"Two short lines that name the people and what is at risk. Never the outcome.",
-"colour":"One restrained grade for the whole clip.",
-"sound":"Real place sound under the voice. Music lifts on the outcome.",
-"end":"End on the outcome, about 0.2 seconds after the last word."
-},
-"steps":[
-"Put the strangest picture first.",
-"Say what happened, then what was at risk.",
-"Show each noun as it is said.",
-"Reveal the outcome last."
-],
-"avoid":[
-"Giving the ending away in the title",
-"Landscape shots with no person in them"
-],
-"q":[
-"micro documentary editing",
-"travel documentary short editing"
-],
-"re":"micro ?doc|documentary.*short",
-"basis":"From your own saved edit style"
-},
-{
-"id":"phonecine",
-"name":"Phone-first cinematic",
-"who":"Solo travel creators",
-"n":[
-"story",
-"cars"
-],
-"len":[
-12,
-40
-],
-"what":"Slow, steady phone shots with one colour look and a little grain.",
-"why":[
-"It looks intentional without a big budget."
-],
-"set":{
-"cuts":"2 to 4 seconds per shot, cut on movement in the same direction.",
-"frame":"Slow push, slide or tilt. Tight details between the wide shots.",
-"text":"Very little. One small title.",
-"hook":"The best shot first.",
-"colour":"One colour preset across everything, light grain.",
-"sound":"Real sound first, music under it.",
-"end":"End on the shot that matches the first one."
-},
-"steps":[
-"Pick one movement direction.",
-"Put a detail between two wide shots.",
-"Add footsteps, wind or engine sound."
-],
-"avoid":[
-"Mixing colour looks",
-"Fast zooms"
-],
-"q":[
-"cinematic travel video editing",
-"cinematic phone video tutorial"
-],
-"re":"cinematic.*(travel|phone|iphone|b-?roll)",
-"basis":"Reported by editors, not measured"
-},
-{
-"id":"velocity",
-"name":"Velocity car edit",
-"who":"Car edit pages",
-"n":[
-"cars",
-"sport"
-],
-"len":[
-7,
-15
-],
-"what":"Slow motion that snaps to speed on the beat.",
-"why":[
-"The body feels the beat before the brain decides to swipe."
-],
-"set":{
-"cuts":"8 to 12 shots in 15 seconds, each on a beat. Some under one second.",
-"frame":"Alternate wide, close and detail: wheel, exhaust, badge, full car.",
-"text":"None, or one short line.",
-"hook":"Start in the middle of a movement.",
-"colour":"More contrast, slightly less blue, paint colour pushed.",
-"sound":"A track with a clear drop, often phonk. Real engine on top at the start.",
-"end":"Cut on the last hit of the bar so it loops."
-},
-"steps":[
-"Mark every beat first.",
-"Slow 60 fps footage to about 50%.",
-"Ramp up into each beat and down out of it.",
-"Shake for 10 to 15 frames on the drop."
-],
-"avoid":[
-"Slowing 30 fps footage until it stutters",
-"Shake on every beat"
-],
-"q":[
-"car edit tutorial",
-"velocity edit tutorial"
-],
-"re":"velocity|car edit|speed ramp|phonk",
-"basis":"Reported by editors, not measured"
-},
-{
-"id":"claimcar",
-"name":"One shot, one claim",
-"who":"Viral supercar Shorts",
-"n":[
-"cars"
-],
-"len":[
-8,
-20
-],
-"what":"A single take with one bold sentence on screen and the real engine sound.",
-"why":[
-"The claim makes people stay to check it.",
-"The sound is the payoff."
-],
-"set":{
-"cuts":"No cuts, or one.",
-"frame":"Keep the car in the middle third and follow it.",
-"text":"Black bold caps in a white rounded box at the top, on screen the whole time.",
-"hook":"The claim is the hook, for example that it is the loudest one.",
-"colour":"Untouched or slightly richer.",
-"sound":"No music. Raw engine and exhaust.",
-"end":"Stop just after the loudest moment."
-},
-"steps":[
-"Choose the loudest or fastest second.",
-"Start one second before it.",
-"Write a claim people can judge."
-],
-"avoid":[
-"Music over the engine",
-"A claim the clip doesn’t show"
-],
-"q":[
-"supercar shorts editing",
-"car reels ideas"
-],
-"re":"supercar|car (reel|short)",
-"basis":"Common practice among editors"
-},
-{
-"id":"wealth",
-"name":"Luxury mindset edit",
-"who":"Trader and wealth pages",
-"n":[
-"trading",
-"cars"
-],
-"len":[
-10,
-25
-],
-"what":"A strong spoken line over watches, cars and views, with the drop on the reveal.",
-"why":[
-"People save it because of how it makes them feel."
-],
-"set":{
-"cuts":"Footage changes on each phrase, 0.8 to 2 seconds. The reveal lands on the beat drop.",
-"frame":"Tight details first, then the wide reveal.",
-"text":"Small elegant white text in the centre, or one bold word at a time.",
-"hook":"A hard truth or a question about money in the first second.",
-"colour":"Dark and warm, gold highlights.",
-"sound":"Slow build, then the drop. The voice sits clearly on top.",
-"end":"End on the view or the last word, not a logo."
-},
-"steps":[
-"Choose a line with a cost in it.",
-"Match every noun with a picture.",
-"Line the drop up with the reveal."
-],
-"avoid":[
-"Generic quotes",
-"Footage that doesn’t match the words"
-],
-"q":[
-"luxury edit tutorial",
-"motivational video editing"
-],
-"re":"luxury|motivation(al)? (edit|video)|sigma edit",
-"basis":"Common practice among editors"
-},
-{
-"id":"brainrot",
-"name":"Brainrot stack",
-"who":"TikTok fact and story pages",
-"n":[
-"streamer"
-],
-"len":[
-15,
-30
-],
-"what":"The clip on top, looping gameplay below, bouncing captions and meme flashes.",
-"why":[
-"There is always something moving, so the eye never rests."
-],
-"set":{
-"cuts":"A meme flash every 3 to 5 seconds, only 1 to 3 frames long. A zoom on about one key word every 5 seconds.",
-"frame":"Main clip on the top half, silent gameplay on the bottom half at 1.25x.",
-"text":"Word by word, changing sizes, colour on key words, slight bounce.",
-"hook":"The strangest fact first.",
-"colour":"Loud and saturated.",
-"sound":"Voice at full volume, music at 15 to 25%, one meme sound per punchline.",
-"end":"Cut mid-energy so it loops."
-},
-"steps":[
-"Stack the two videos.",
-"Add word captions with changing sizes.",
-"Glitch only on the main punchline."
-],
-"avoid":[
-"Using it on emotional or premium content",
-"Glitch everywhere"
-],
-"q":[
-"brainrot edit tutorial",
-"subway surfers split screen edit"
-],
-"re":"brain ?rot|subway surfers",
-"basis":"Reported by editors, not measured"
-},
-{
-"id":"minimal",
-"name":"Quiet captions",
-"who":"Newer talking-head creators",
-"n":[
-"business",
-"story",
-"crypto",
-"trading"
-],
-"len":[
-15,
-45
-],
-"what":"Small, clean, sentence-case captions and no effects. The opposite of the loud yellow look.",
-"why":[
-"It looks new because the loud style is everywhere.",
-"It lets the face lead."
-],
-"set":{
-"cuts":"2 to 4 seconds per shot, cuts hidden with two framings.",
-"frame":"Speaker a little above centre, lots of space.",
-"text":"Medium weight sans in sentence case, white, 3 to 5 words, soft fade. No outline, a gentle shadow.",
-"hook":"The line itself, with a small title above.",
-"colour":"Natural.",
-"sound":"Room tone or very quiet music.",
-"end":"A clean stop on the last word."
-},
-"steps":[
-"Use one font and one size.",
-"Fade captions by phrase.",
-"Colour nothing."
-],
-"avoid":[
-"Captions too small for a phone",
-"Bright backgrounds without a shadow"
-],
-"q":[
-"minimal captions editing",
-"clean captions tutorial"
-],
-"re":"minimal(ist)?.*(caption|edit)|clean caption",
-"basis":"Common practice among editors"
-},
-{
-"id":"green",
-"name":"Greenscreen explainer",
-"who":"News and sport explainers",
-"n":[
-"crypto",
-"sport",
-"story"
-],
-"len":[
-20,
-60
-],
-"what":"The presenter in one third, proof filling the rest.",
-"why":[
-"Viewers see the source while they hear the point."
-],
-"set":{
-"cuts":"Swap the picture behind every 4 to 6 seconds.",
-"frame":"Presenter cut out in the lower third or one side. Proof fills the rest.",
-"text":"Short labels on the proof. Captions above the presenter.",
-"hook":"Point at the most surprising picture.",
-"colour":"Match the presenter’s light to the background.",
-"sound":"Clean voice, minimal music.",
-"end":"End by pointing back to the first picture."
-},
-"steps":[
-"Collect one image per point.",
-"Zoom to the exact line that matters.",
-"Circle it."
-],
-"avoid":[
-"Rough cut-out edges",
-"Unreadable screenshots"
-],
-"q":[
-"green screen tiktok editing",
-"news explainer shorts editing"
-],
-"re":"green ?screen",
-"basis":"Reported by editors, not measured"
-},
-{
-"id":"sportreact",
-"name":"Moment, face, replay",
-"who":"Football and sport clip pages",
-"n":[
-"sport"
-],
-"len":[
-8,
-20
-],
-"what":"The action, the face, then the same second again but closer.",
-"why":[
-"The replay gives a second hit of the same feeling."
-],
-"set":{
-"cuts":"Straight in one second before the action. Replay once at 50 to 70% speed.",
-"frame":"Follow the ball, then punch in on the face.",
-"text":"One line naming who it is.",
-"hook":"The action itself.",
-"colour":"Slightly more contrast.",
-"sound":"Crowd sound up, a low hit on impact.",
-"end":"End on the face before it calms down."
-},
-"steps":[
-"Find the contact frame.",
-"Cut to the reaction.",
-"Replay closer and slower."
-],
-"avoid":[
-"A long build-up",
-"More than one replay"
-],
-"q":[
-"football edit tutorial",
-"sports edit tutorial"
-],
-"re":"(football|soccer|sports?|basketball) edit",
-"basis":"Common practice among editors"
-},
-{
-"id":"pov",
-"name":"POV story",
-"who":"First-person story creators",
-"n":[
-"story",
-"cars",
-"trading"
-],
-"len":[
-15,
-35
-],
-"what":"You are the character. The camera is your eyes.",
-"why":[
-"Being addressed directly makes people picture themselves in it."
-],
-"set":{
-"cuts":"2 to 3 seconds per shot, joined by hand movements.",
-"frame":"First-person view, props coming in from below.",
-"text":"Captions speak to the viewer, small and plain.",
-"hook":"“POV:” plus one clear situation.",
-"colour":"Natural.",
-"sound":"Real sounds up close: keys, doors, engine.",
-"end":"A twist or payoff at about the last 3 seconds."
-},
-"steps":[
-"Write the situation in 6 words.",
-"Show hands early.",
-"Save the payoff."
-],
-"avoid":[
-"A situation nobody relates to",
-"Showing the filmer’s face"
-],
-"q":[
-"pov video editing",
-"pov reels tutorial"
-],
-"re":"\\bpov\\b.*(edit|video|tutorial|reel)",
-"basis":"Reported by editors, not measured"
-}
-],
-"tweaks":[
-{
-"n":"Cut on the stressed word",
-"g":"Cuts",
-"w":"A cut lands with the voice, so nobody notices it.",
-"h":"Put the cut 1 to 2 frames before the stressed word.",
-"u":"Talking clips"
-},
-{
-"n":"Cut on movement",
-"g":"Cuts",
-"w":"The eye follows the hand or head and misses the join.",
-"h":"Cut in the middle of a gesture and match its direction in the next shot.",
-"u":"Any two shots of the same person"
-},
-{
-"n":"Let the next sound start early",
-"g":"Cuts",
-"w":"Hearing the next scene first pulls people into it (a J-cut).",
-"h":"Start the next audio 4 to 10 frames before its picture.",
-"u":"Changing person or place"
-},
-{
-"n":"Let the voice run over the next shot",
-"g":"Cuts",
-"w":"The words keep going while the picture proves them (an L-cut).",
-"h":"Hold the audio and change the picture on the key noun.",
-"u":"Podcast and documentary"
-},
-{
-"n":"Two still framings",
-"g":"Cuts",
-"w":"Jump cuts look like a second camera.",
-"h":"Alternate 100% and about 112%. Keep the eyes at the same height.",
-"u":"One-camera interviews"
-},
-{
-"n":"Match cut",
-"g":"Cuts",
-"w":"Two different shots feel connected by shape, word or movement.",
-"h":"Line up the same shape or word in both frames, then cut hard.",
-"u":"Explainers and trailers"
-},
-{
-"n":"Vary the shot length",
-"g":"Cuts",
-"w":"Equal shots feel like a slideshow.",
-"h":"Mix short ones under 1 second with one that holds 3 to 4 seconds.",
-"u":"Every edit"
-},
-{
-"n":"Squeeze the pauses",
-"g":"Cuts",
-"w":"Removes the moments where people swipe.",
-"h":"Bring pauses over 0.15 s down to about 0.08 s. Add 12 to 20 ms audio fades.",
-"u":"Talking clips"
-},
-{
-"n":"Soft blurred jump",
-"g":"Cuts",
-"w":"Hides a cut that would look choppy.",
-"h":"Blend 3 to 5 frames with motion blur in the direction of movement.",
-"u":"When two shots don’t match"
-},
-{
-"n":"Start mid-sentence",
-"g":"Hook",
-"w":"No warm-up, so the brain has to catch up.",
-"h":"Delete words until the first one is a name, a number or a verb.",
-"u":"Every hook"
-},
-{
-"n":"Payoff first",
-"g":"Hook",
-"w":"Shows what they will get, then makes them wait for how.",
-"h":"Put 1 to 2 seconds of the peak first, then cut back. Don’t show the outcome.",
-"u":"Reactions and reveals"
-},
-{
-"n":"Everything in half a second",
-"g":"Hook",
-"w":"Picture, movement and text hit together.",
-"h":"First caption, a visible movement and the first word all before 0.5 s.",
-"u":"Every clip"
-},
-{
-"n":"Hook text that opens a question",
-"g":"Hook",
-"w":"Works with the sound off.",
-"h":"Up to 2 short lines: who, and what is at risk. Gone after about 4 seconds.",
-"u":"Clips that need context"
-},
-{
-"n":"Second hook at four seconds",
-"g":"Hook",
-"w":"Most people decide again there.",
-"h":"Change the picture and start a new question between 3 and 5 seconds.",
-"u":"Clips over 15 seconds"
-},
-{
-"n":"One colour for one word",
-"g":"Captions",
-"w":"The eye goes to the word that matters.",
-"h":"Colour one key word per sentence. The rest stays white.",
-"u":"Business and money clips"
-},
-{
-"n":"Bigger on the shout",
-"g":"Captions",
-"w":"You can see the volume.",
-"h":"Grow the word 20 to 35% for as long as it is shouted.",
-"u":"Streamer clips"
-},
-{
-"n":"One to two words at a time",
-"g":"Captions",
-"w":"Keeps the eyes in one place.",
-"h":"Change on the first sound of each word. Pair words shorter than 0.14 s.",
-"u":"Fast speech"
-},
-{
-"n":"Keep captions in the safe zone",
-"g":"Captions",
-"w":"Buttons and titles cover the bottom and right edge.",
-"h":"Stay above the bottom 15% and clear of the right 12%.",
-"u":"Every platform"
-},
-{
-"n":"Name the sound",
-"g":"Captions",
-"w":"Turns a laugh or a fall into a joke.",
-"h":"Add *LAUGHS* or *FALLS* for 0.5 to 1 second.",
-"u":"Streamer clips"
-},
-{
-"n":"Colour by speaker",
-"g":"Captions",
-"w":"No one gets lost when two people talk.",
-"h":"One light colour per person, the same all the way through.",
-"u":"Arguments"
-},
-{
-"n":"Punch-in on the punchline",
-"g":"Camera",
-"w":"The face fills the screen at the right moment.",
-"h":"Scale to 125 to 140% in 0.12 s, hold 1 to 2 s. Once per clip.",
-"u":"Jokes and shocks"
-},
-{
-"n":"Slow push",
-"g":"Camera",
-"w":"Tension builds without a cut.",
-"h":"Scale from 100 to 106% over the whole sentence.",
-"u":"Confessions and suspense"
-},
-{
-"n":"Shake on impact",
-"g":"Camera",
-"w":"Makes a hit feel heavy.",
-"h":"6 to 12 px for 6 to 12 frames, fading out.",
-"u":"Drops and falls"
-},
-{
-"n":"Speed ramp",
-"g":"Camera",
-"w":"Snaps attention onto the beat.",
-"h":"From 50% to 300% in about 6 frames, landing on the beat. Film at 60 fps or more.",
-"u":"Cars and sport"
-},
-{
-"n":"Freeze and point",
-"g":"Camera",
-"w":"Shows people what they missed.",
-"h":"Freeze 0.6 to 1 s, dim the rest to 50%, circle the detail.",
-"u":"Mistakes and details"
-},
-{
-"n":"Split the screen on reactions",
-"g":"Camera",
-"w":"Cause and effect at the same time.",
-"h":"Two equal halves, eyes at the same height, caption on the seam.",
-"u":"Two people"
-},
-{
-"n":"Silence before the line",
-"g":"Sound",
-"w":"The quiet makes the next word loud.",
-"h":"Drop the music for 0.3 to 0.6 s just before the punchline.",
-"u":"Punchlines and reveals"
-},
-{
-"n":"Whoosh a little early",
-"g":"Sound",
-"w":"The ear leads the eye.",
-"h":"Start it 4 to 8 frames before the picture moves. Keep it about 15 dB under the voice.",
-"u":"Cards and transitions"
-},
-{
-"n":"One hit, one place",
-"g":"Sound",
-"w":"A single sound effect tells people where the moment is.",
-"h":"Put its peak on the exact word. Trim the silence at its start.",
-"u":"Punchlines"
-},
-{
-"n":"Duck the music",
-"g":"Sound",
-"w":"Words stay clear on phone speakers.",
-"h":"8 to 12 dB lower while someone speaks, back up in 0.3 s.",
-"u":"Every clip with music"
-},
-{
-"n":"Drop on the reveal",
-"g":"Sound",
-"w":"Picture and music pay off together.",
-"h":"Slide the music so the drop lands on the reveal frame, then edit back from there.",
-"u":"Cars, wealth, trailers"
-},
-{
-"n":"Riser into the turn",
-"g":"Sound",
-"w":"People feel something is coming.",
-"h":"1 to 2 seconds long, ending exactly on the cut.",
-"u":"Story turns"
-},
-{
-"n":"Add the real sounds",
-"g":"Sound",
-"w":"Makes footage feel close.",
-"h":"Layer steps, doors, engine or crowd at a low level under each shot.",
-"u":"Documentary and cars"
-},
-{
-"n":"One loudness",
-"g":"Sound",
-"w":"Nobody reaches for the volume.",
-"h":"Finish at about -14 LUFS with peaks under -1 dB.",
-"u":"Every export"
-},
-{
-"n":"One look for the whole clip",
-"g":"Colour",
-"w":"Different sources feel like one film.",
-"h":"Match skin tone and black level first, then add one grade on top.",
-"u":"Mixed footage"
-},
-{
-"n":"Dim the background",
-"g":"Colour",
-"w":"The person stands out.",
-"h":"Darken around the face by 15 to 25% with a soft mask.",
-"u":"Busy rooms"
-},
-{
-"n":"Flash on the beat",
-"g":"Colour",
-"w":"A quick reset for the eye.",
-"h":"White at about 55%, fading over 0.3 s. Two per clip at most.",
-"u":"Streamer punchlines"
-},
-{
-"n":"Loop the ending",
-"g":"Ending",
-"w":"The replay counts as more watch time.",
-"h":"Make the last line lead into the first one, and cut without a pause.",
-"u":"Clips under 25 seconds"
-},
-{
-"n":"Cut early",
-"g":"Ending",
-"w":"No signal that it is over, so no one leaves.",
-"h":"Stop 0.2 to 0.3 s after the last word or at the peak of the reaction.",
-"u":"Every clip"
-},
-{
-"n":"Hold the outcome",
-"g":"Ending",
-"w":"The question stays open.",
-"h":"Move the result to the last 2 seconds and take it out of the title.",
-"u":"Stories"
-}
-],
-"base":[
-{
-"t":"Everything lands in the first half second",
-"fix":"The first caption, a visible movement and the premise all hit together. Cut any silence before the first word."
-},
-{
-"t":"Passes the muted test",
-"fix":"With the sound off, the first frame plus the text must say who this is and why it matters. If not, change the first shot or the hook text."
-},
-{
-"t":"Something changes in the first 3 seconds",
-"fix":"Open on a gesture, a lean-in or a reaction, or cut to one. A still talking head gets swiped."
-},
-{
-"t":"No shot stays up longer than about 4 seconds",
-"fix":"Cut to the other person, switch between a wide and a tight framing, or show what is being talked about."
-},
-{
-"t":"No dead air",
-"fix":"Cut every pause that is not the joke or the tension, and cut lines that repeat an earlier one."
-},
-{
-"t":"Captions are big, short and in sync",
-"fix":"One or two words at a time, white with a dark edge, just under the chin. Never over the eyes or mouth, and bigger on shouted words."
-},
-{
-"t":"Full vertical, 1080 by 1920",
-"fix":"Fill the whole frame and leave room above the head. No black bars."
-},
-{
-"t":"Hook text names the person and the conflict",
-"fix":"Keep it on screen for the first 4 seconds only."
-},
-{
-"t":"Sound supports the moment",
-"fix":"Keep music clearly under the voice. Put one effect exactly on the punchline, not all over."
-},
-{
-"t":"Cut the instant it lands",
-"fix":"End on the biggest reaction or the last word, with no outro, so it loops back into the start."
-}
-],
-"q":[
-"viral editing style 2026",
-"trending edit style tutorial",
-"new capcut trend tutorial",
-"shorts editing tutorial retention",
-"how to edit like viral shorts",
-"trending transition tutorial",
-"viral captions tutorial",
-"reels editing trend",
-"premiere pro viral edit tutorial",
-"after effects trending edit",
-"sound design for shorts",
-"color grading trend reels"
-]
-}
+ "predict": {
+  "weights": {
+   "opening": 25,
+   "emotion": 20,
+   "tension": 20,
+   "payoff": 15,
+   "clear": 10,
+   "share": 10
+  },
+  "length": [
+   8,
+   45
+  ],
+  "weak": "^(so|um|uh|yeah|okay|ok|well|and|but|like|right|you know|i mean|basically|anyway|alright)\\b",
+  "lost": "^(he|she|they|it|that|this|those|these|him|her)\\b"
+ },
+ "v": 6,
+ "date": "2026-12-24",
+ "name": "Viral bot",
+ "goals": {
+  "stay": 80,
+  "ret": 80,
+  "topStay": 85,
+  "topRet": 90
+ },
+ "skills": [
+  {
+   "id": "moments",
+   "name": "Finding viral moments",
+   "about": "Which parts of a long video are worth clipping",
+   "rules": [
+    {
+     "t": "The moment is about 80% of the result",
+     "fix": "Spend your time choosing it."
+    },
+    {
+     "t": "Hunt for emotion spikes, not topics",
+     "fix": "Shock, anger, laughter, disbelief, a confession, or something going wrong."
+    },
+    {
+     "t": "If you have to explain why it’s interesting, drop it",
+     "fix": "A stranger has to get it in two seconds."
+    },
+    {
+     "t": "It needs a payoff or a strong feeling",
+     "fix": "No payoff and no feeling means no clip."
+    },
+    {
+     "t": "Ask why someone would send it to a friend",
+     "fix": "No answer means drop it."
+    },
+    {
+     "t": "Conflict beats fame",
+     "fix": "A fight between people viewers know does far better than a fact about a famous person."
+    },
+    {
+     "t": "Things people argue about in the comments keep playing",
+     "fix": "A debatable rating, an obvious mistake, a crazy line."
+    },
+    {
+     "t": "Check for proof of demand",
+     "fix": "Most replayed parts, top comments quoting a line, or the same story already spreading somewhere else."
+    },
+    {
+     "t": "Never repost a moment that flopped",
+     "fix": "Only try it again if it already did well somewhere else."
+    }
+   ]
+  },
+  {
+   "id": "opening",
+   "name": "Where the clip starts",
+   "about": "What decides stayed to watch",
+   "rules": [
+    {
+     "t": "Start on the strongest line that makes sense alone",
+     "fix": "Not the host’s question, not “so”, not a warm-up."
+    },
+    {
+     "t": "Say who and what’s wrong straight away",
+     "fix": "If the first line only says “he” or “it”, a stranger is lost."
+    },
+    {
+     "t": "Three reasons test",
+     "fix": "Name three reasons a stranger keeps watching. Can’t find three? Weak moment."
+    },
+    {
+     "t": "The second line has to open a new question",
+     "fix": "Most clips lose people at about four seconds."
+    }
+   ]
+  },
+  {
+   "id": "payoff",
+   "name": "Where the clip ends",
+   "about": "What keeps people to the end",
+   "rules": [
+    {
+     "t": "One idea per clip",
+     "fix": "Setup, tension, payoff. Everything outside that is waste."
+    },
+    {
+     "t": "Never give the answer early",
+     "fix": "If the payoff lands at second 5, people leave at second 5."
+    },
+    {
+     "t": "End the instant it lands",
+     "fix": "On the punchline, the reversal or the biggest reaction."
+    },
+    {
+     "t": "The ending has to match the promise",
+     "fix": "A let-down ending loses the people who come back."
+    }
+   ]
+  },
+  {
+   "id": "streamer",
+   "name": "Streamer moments",
+   "about": "IRL and live streams",
+   "rules": [
+    {
+     "t": "Best moments, in order",
+     "fix": "Awkward with strangers, getting caught, beef between friends, absurd prices, famous faces crossing over."
+    },
+    {
+     "t": "A stranger must get it in two seconds",
+     "fix": "Without knowing the streamer."
+    },
+    {
+     "t": "Skip it if the payoff is only in chat",
+     "fix": "Viewers have to see or hear it."
+    },
+    {
+     "t": "Skip gameplay with no reaction",
+     "fix": "The reaction is the clip."
+    }
+   ]
+  },
+  {
+   "id": "titles",
+   "name": "Titles",
+   "about": "A person and a reaction",
+   "rules": [
+    {
+     "t": "5 words or fewer",
+     "fix": "Numbers count as one word."
+    },
+    {
+     "t": "Name the person and what happened",
+     "fix": "Leave the ending out."
+    },
+    {
+     "t": "Never vague bait",
+     "fix": "“What he did was crazy” tells nobody anything."
+    }
+   ]
+  },
+  {
+   "id": "stats",
+   "name": "Reading the numbers",
+   "about": "What each number means",
+   "rules": [
+    {
+     "t": "Stayed to watch: 80% is the goal, 85% is a hit",
+     "fix": "Under 60% means the start of the moment is the problem."
+    },
+    {
+     "t": "Average viewed: 80% is the goal, 90 to 100% is a hit",
+     "fix": "Over 100% means people are watching it again."
+    },
+    {
+     "t": "Good retention with few likes means no emotional pull",
+     "fix": "Pick a different kind of moment."
+    },
+    {
+     "t": "Wait 48 hours before you judge a video",
+     "fix": "New channels get pushed in waves."
+    }
+   ]
+  }
+ ],
+ "diagnose": [
+  {
+   "w": 12,
+   "skill": "opening",
+   "if": [
+    [
+     "stay",
+     "<",
+     60
+    ]
+   ],
+   "t": "Most people swiped away at the start",
+   "why": "Only {stay}% stayed to watch. Your goal is {goalStay}%. Under 60%, the moment starts in the wrong place, or it isn’t clear what’s going on.",
+   "fix": "Start on the strongest line of the moment. It has to say who it’s about and what’s wrong."
+  },
+  {
+   "w": 10,
+   "skill": "opening",
+   "if": [
+    [
+     "stay",
+     ">=",
+     60
+    ],
+    [
+     "stay",
+     "<",
+     "goalStay"
+    ]
+   ],
+   "t": "The start is close, but not there yet",
+   "why": "{stay}% stayed to watch against your {goalStay}% goal.",
+   "fix": "The moment works. Start it one line later, on the line that raises the question."
+  },
+  {
+   "w": 11,
+   "skill": "payoff",
+   "if": [
+    [
+     "ret",
+     "<",
+     60
+    ]
+   ],
+   "t": "People left in the middle",
+   "why": "They watched {ret}% on average. Your goal is {goalRet}%. That usually means the answer came too early, or the moment held more than one idea.",
+   "fix": "Choose moments where the payoff is the last thing said. Leave out everything around it."
+  },
+  {
+   "w": 9,
+   "skill": "payoff",
+   "if": [
+    [
+     "ret",
+     ">=",
+     60
+    ],
+    [
+     "ret",
+     "<",
+     "goalRet"
+    ]
+   ],
+   "t": "It loses people just before the end",
+   "why": "They watched {ret}% on average against your {goalRet}% goal.",
+   "fix": "End the instant the payoff lands. Anything said after it is waste."
+  },
+  {
+   "w": 8,
+   "skill": "moments",
+   "if": [
+    [
+     "stay",
+     ">=",
+     "goalStay"
+    ],
+    [
+     "ret",
+     ">=",
+     "goalRet"
+    ],
+    [
+     "rel",
+     "<",
+     1.3
+    ]
+   ],
+   "t": "People liked watching it, but YouTube found few of them",
+   "why": "{stay}% stayed and they watched {ret}%, so the moment holds. The subject was probably too narrow, or it’s still being tested.",
+   "fix": "Look for the same kind of moment with a bigger name or a wider subject."
+  },
+  {
+   "w": 8,
+   "skill": "opening",
+   "if": [
+    [
+     "stay",
+     "=",
+     null
+    ],
+    [
+     "lrx",
+     ">=",
+     1.15
+    ],
+    [
+     "rel",
+     "<",
+     1.3
+    ]
+   ],
+   "t": "Good moment, weak start",
+   "why": "{like}% of viewers liked it, above your usual {usualLike}%. The ones who stayed enjoyed it, but it stopped being shown.",
+   "fix": "Keep this kind of moment, and start on its strongest line or reaction."
+  },
+  {
+   "w": 8,
+   "skill": "moments",
+   "if": [
+    [
+     "lrx",
+     "<=",
+     0.7
+    ],
+    [
+     "rel",
+     "<",
+     1.3
+    ]
+   ],
+   "t": "The moment didn’t make people feel much",
+   "why": "Only {like}% of viewers liked it, below your usual {usualLike}%.",
+   "fix": "Pick a moment with a clear feeling: a shock, a big number, a laugh, or an argument."
+  },
+  {
+   "w": 6,
+   "skill": "opening",
+   "if": [
+    [
+     "stay",
+     "=",
+     null
+    ],
+    [
+     "lrx",
+     "=",
+     null
+    ],
+    [
+     "rel",
+     "<",
+     1.3
+    ],
+    [
+     "rel",
+     ">=",
+     0.65
+    ]
+   ],
+   "t": "It stopped where your videos usually stop",
+   "why": "{views} views against your usual {usual}.",
+   "fix": "Look for a moment with conflict, a confession or a big reaction, and start right on it."
+  },
+  {
+   "w": 6,
+   "skill": "opening",
+   "if": [
+    [
+     "stay",
+     "=",
+     null
+    ],
+    [
+     "lrx",
+     ">",
+     0.7
+    ],
+    [
+     "lrx",
+     "<",
+     1.15
+    ],
+    [
+     "rel",
+     "<",
+     1.3
+    ],
+    [
+     "rel",
+     ">=",
+     0.65
+    ]
+   ],
+   "t": "It stopped where your videos usually stop",
+   "why": "{views} views against your usual {usual}. When most videos stop at the same number, people are usually swiping away in the first seconds.",
+   "fix": "Look for a moment with conflict, a confession or a big reaction, and start right on it."
+  },
+  {
+   "w": 7,
+   "skill": "payoff",
+   "if": [
+    [
+     "secs",
+     ">",
+     35
+    ],
+    [
+     "over",
+     ">",
+     8
+    ],
+    [
+     "rel",
+     "<",
+     1.3
+    ]
+   ],
+   "t": "At {secs} seconds it’s longer than your best ones",
+   "why": "Your top videos are usually around {best} seconds, and most viral clip Shorts are under 30.",
+   "fix": "Keep only the tension and the payoff."
+  },
+  {
+   "w": 4,
+   "skill": "titles",
+   "if": [
+    [
+     "words",
+     ">",
+     5
+    ],
+    [
+     "rel",
+     "<",
+     1.3
+    ]
+   ],
+   "t": "The title has {words} words",
+   "why": "You set yourself a 5 word limit, and long titles get cut off on phones.",
+   "fix": "Use a person plus a reaction in 5 words or fewer, and leave the ending out."
+  },
+  {
+   "w": 3,
+   "skill": "moments",
+   "if": [
+    [
+     "close",
+     ">",
+     0
+    ],
+    [
+     "rel",
+     "<",
+     1.3
+    ]
+   ],
+   "t": "It went up close to another one",
+   "why": "You posted another video on the same channel within 90 minutes, so the two may have competed.",
+   "fix": "Leave at least 2 to 3 hours between posts."
+  },
+  {
+   "w": 6,
+   "skill": "opening",
+   "if": [
+    [
+     "rel",
+     "<",
+     0.65
+    ],
+    [
+     "stay",
+     "=",
+     null
+    ]
+   ],
+   "t": "Far fewer people were shown this one",
+   "why": "{views} views against your usual {usual}. YouTube shows a Short to a small group first, and stops when too many of them swipe away.",
+   "fix": "Open on the line that makes someone stop. If the first two seconds need explaining, pick another moment."
+  }
+ ],
+ "finder": {
+  "seconds": 30,
+  "groups": [
+   {
+    "id": "money",
+    "name": "a big number",
+    "w": 3,
+    "re": "\\$\\s?\\d[\\d,.]*\\s?(k|m|b|million|billion|thousand)?\\b|\\b\\d[\\d,.]*\\s?(million|billion|thousand|percent|%)|\\b(broke|rich|debt|salary|net worth|paid me|made me)\\b"
+   },
+   {
+    "id": "conflict",
+    "name": "conflict",
+    "w": 4,
+    "re": "\\b(you'?re wrong|that'?s not true|i disagree|bullshit|liar|lying|lied|shut up|stop it|fight|beef|fired|kicked out|sued|arrested|betray\\w*|cheat\\w*|argu\\w*|disrespect\\w*|how dare|no way|are you serious|ridiculous|stupid|idiot)\\b"
+   },
+   {
+    "id": "confession",
+    "name": "a confession",
+    "w": 4,
+    "re": "\\b(i'?ve never told|nobody knows|no one knows|i was scared|i cried|i was crying|my biggest (mistake|regret|fear)|i regret|i'?m ashamed|to be honest|honestly|the truth is|i lied|i lost everything|i almost (died|quit)|secret|confess\\w*|i hate)\\b"
+   },
+   {
+    "id": "shock",
+    "name": "a surprise",
+    "w": 3,
+    "re": "\\b(what\\?|wait|insane|crazy|unbelievable|shock\\w*|nobody expected|out of nowhere|suddenly|turns out|plot twist|it was (actually|him|her)|i couldn'?t believe|oh my god|holy)\\b"
+   },
+   {
+    "id": "laugh",
+    "name": "laughter",
+    "w": 3,
+    "re": "\\[(laugh\\w*|laughter|applause|gasps?|cheer\\w*)\\]|\\b(haha\\w*|lol|that'?s hilarious|i'?m dying)\\b"
+   },
+   {
+    "id": "claim",
+    "name": "a bold claim",
+    "w": 3,
+    "re": "\\b(never|always|everyone|nobody|the biggest|the worst|the best|the only|most people|you should never|stop doing|is a scam|is a lie|the real reason|i guarantee|overrated|underrated)\\b"
+   },
+   {
+    "id": "question",
+    "name": "a question people want answered",
+    "w": 2,
+    "re": "\\b(why|how much|how did|what happened|would you|do you think|have you ever|what'?s the)\\b[^.?!]{4,90}\\?"
+   },
+   {
+    "id": "story",
+    "name": "a story turning",
+    "w": 2,
+    "re": "\\b(so then|and then|one day|the next day|i remember|but then|until|that'?s when|first time)\\b"
+   },
+   {
+    "id": "waste",
+    "name": "",
+    "w": -3,
+    "re": "\\b(subscribe|sponsor\\w*|promo code|link in the|welcome back|today'?s episode|let'?s get into|before we start|patreon|discount|brought to you)\\b|\\b(um|uh|you know|kind of|sort of)\\b.*\\b(um|uh|you know|kind of|sort of)\\b"
+   }
+  ]
+ },
+ "radar": {
+  "seen": "160 viral TikToks and Reels and 74 viral Shorts, collected 24 December 2026",
+  "patterns": [
+   {
+    "t": "People are already talking when it starts",
+    "e": "77% of 160 viral TikToks and Reels open on speech straight away, with no intro and no music-only start.",
+    "d": "Cut to the first strong word. If it starts with “so” or a breath, cut later.",
+    "k": "hook"
+   },
+   {
+    "t": "Something goes wrong between two people",
+    "e": "25% are built on an argument, a call-out or an awkward moment.",
+    "d": "Look for disagreement, embarrassment and call-outs before you look for good advice.",
+    "k": "moment"
+   },
+   {
+    "t": "You can see or hear a reaction",
+    "e": "39% carry laughter, shock or disbelief.",
+    "d": "Keep the reaction on screen and end on it.",
+    "k": "moment"
+   },
+   {
+    "t": "Viral clip Shorts are short",
+    "e": "The middle length of 74 podcast and streamer Shorts with 1M+ views is 27 seconds. 54% are 30 seconds or less.",
+    "d": "Aim for 13 to 35 seconds. Go longer only when the story needs it.",
+    "k": "length"
+   },
+   {
+    "t": "Titles say who, then what happened to them",
+    "e": "The biggest podcast Shorts are named like “Theo Von Struck a Nerve” and “He Got Caught”: a person plus a reaction, with the reason left out.",
+    "d": "Name + reaction, in 5 words or fewer. Leave the ending out.",
+    "k": "title"
+   }
+  ],
+  "library": [
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DhAAXWSzHkN",
+    "t": "@iamnissimartinez",
+    "v": 15300000,
+    "x": 6227.6,
+    "g": [
+     "conflict",
+     "money"
+    ],
+    "e": {
+     "pace": "slow",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/Xm5VYB2b7Sc",
+    "t": "He Was Stunned",
+    "v": 11100000,
+    "x": 12,
+    "s": 25,
+    "g": [
+     "shock"
+    ]
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgtGOW-J0Uf",
+    "t": "@brookegoffofficial",
+    "v": 8800000,
+    "x": 48,
+    "g": [
+     "confession"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/121FDNek3is",
+    "t": "Bobby Lee Wasn't Ready for Theo Von",
+    "v": 8500000,
+    "x": 16,
+    "s": 24,
+    "g": [
+     "awkward"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/xI0KQxZzxb4",
+    "t": "Kai Cenat & Agent Ask Fanum Who He'd Kick Out Of AMP",
+    "v": 8199999,
+    "x": 1.1,
+    "s": 13,
+    "g": [
+     "conflict"
+    ]
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgxnCH4huNR",
+    "t": "@theminimalists",
+    "v": 8199999,
+    "x": 107.3,
+    "g": [
+     "money"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "guiding",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgV3r7nhRak",
+    "t": "@matanevenoff",
+    "v": 6600000,
+    "x": 2.5,
+    "g": [
+     "conflict",
+     "laugh"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgVoVJZBiTP",
+    "t": "@lcantstopolis",
+    "v": 6300000,
+    "x": 15.1,
+    "g": [
+     "conflict"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/fUtsVHStUMc",
+    "t": "Kai Cenat & Fanum Over The Years",
+    "v": 6200000,
+    "x": 49,
+    "s": 15,
+    "g": []
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dgg19GrBePi",
+    "t": "@kaymao11",
+    "v": 5400000,
+    "x": 4386.6,
+    "g": [
+     "awkward",
+     "laugh"
+    ],
+    "e": {
+     "pace": "slow",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dg3Zx6ci4Yy",
+    "t": "@ellimity_",
+    "v": 5400000,
+    "x": 888.8,
+    "g": [
+     "shock"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgVKLUbjVq3",
+    "t": "@calebhammercomposer",
+    "v": 5000000,
+    "x": 7.2,
+    "g": [
+     "confession"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgigAQcyvpu",
+    "t": "@xomaarz",
+    "v": 4900000,
+    "x": 247.6,
+    "g": [
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@precoreclips/video/7714835697944792333",
+    "t": "@precoreclips",
+    "v": 4800000,
+    "x": 2858.8,
+    "g": [
+     "confession"
+    ],
+    "e": {
+     "pace": "slow",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/3FNjNICdDIM",
+    "t": "Joe Rogan Reacts to I'M NOT FAT, I'm Just Chubby",
+    "v": 4600000,
+    "x": 124,
+    "s": 52,
+    "g": [
+     "laugh"
+    ]
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dgln__2scDC",
+    "t": "@pufferfishaye",
+    "v": 4600000,
+    "x": 707.2,
+    "g": [
+     "conflict",
+     "awkward",
+     "laugh"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/7t32-JnFxpo",
+    "t": "No context is saving bro",
+    "v": 4500000,
+    "x": 80,
+    "s": 9,
+    "g": [
+     "laugh"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/kli0TrKKXbk",
+    "t": "Joe Rogan reacts to a loyal marine dog",
+    "v": 4500000,
+    "x": 240,
+    "s": 18,
+    "g": []
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/28qZp_2KQBA",
+    "t": "This Is Gold",
+    "v": 4400000,
+    "x": 5.8,
+    "s": 44,
+    "g": [
+     "laugh"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/CiIY_oQtYcw",
+    "t": "Speed Challenges NFL Quarterback For A Race",
+    "v": 4300000,
+    "x": 406,
+    "s": 22,
+    "g": [
+     "conflict"
+    ]
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgQNTNXxhq1",
+    "t": "@meme.ig",
+    "v": 4300000,
+    "x": 20.2,
+    "g": [
+     "awkward"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@streamercypherclips/video/7715981124467445022",
+    "t": "@streamercypherclips",
+    "v": 4200000,
+    "x": 847,
+    "g": [
+     "laugh",
+     "shock"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@caughtclipn/video/7719714570734030093",
+    "t": "@caughtclipn",
+    "v": 3800000,
+    "x": 33.3,
+    "g": [
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/ZbfKLCvw-Xc",
+    "t": "Good Luck",
+    "v": 3700000,
+    "x": 16,
+    "s": 38,
+    "g": [
+     "laugh"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/pUdN45S1FgQ",
+    "t": "BruceDropEmOff Reacts To Tota Responding To Reggie",
+    "v": 3600000,
+    "x": 3.8,
+    "s": 25,
+    "g": []
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/2axJRUK_3Lk",
+    "t": "He Got Caught",
+    "v": 3600000,
+    "x": 2.5,
+    "s": 23,
+    "g": [
+     "conflict"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/QoBkoDH1WLQ",
+    "t": "Did Smac Just Bang On A Guest?",
+    "v": 3600000,
+    "x": 503,
+    "s": 36,
+    "g": [
+     "conflict"
+    ]
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgZrZ7rBQIR",
+    "t": "@gg33gary",
+    "v": 3500000,
+    "x": 86.2,
+    "g": [
+     "money"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/x_Etx3qOcIg",
+    "t": "Watch Expert EXPOSES Rick Ross's Fake Watch",
+    "v": 3400000,
+    "x": 7.9,
+    "s": 22,
+    "g": [
+     "conflict",
+     "money"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/I6-CWzGdZIU",
+    "t": "Theo Von Didn't Believe Him",
+    "v": 3400000,
+    "x": 1.5,
+    "s": 60,
+    "g": [
+     "shock"
+    ]
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dg5xggsT0vA",
+    "t": "@t10nat",
+    "v": 3400000,
+    "x": 12.6,
+    "g": [
+     "awkward",
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "guiding",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgG8EnUMTgE",
+    "t": "@jaymommy85",
+    "v": 3400000,
+    "x": 22.6,
+    "g": [
+     "conflict",
+     "awkward",
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dg3H5l8If9s",
+    "t": "@alyskaplays",
+    "v": 3200000,
+    "x": 70.9,
+    "g": [
+     "awkward",
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@fnprosclips/video/7711593836929355021",
+    "t": "@fnprosclips",
+    "v": 3100000,
+    "x": 158.4,
+    "g": [
+     "money"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@cherryhexes/video/7720147856060878093",
+    "t": "@cherryhexes",
+    "v": 3000000,
+    "x": 36.4,
+    "g": [
+     "confession"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgNVhJQTOxZ",
+    "t": "@ig.toper",
+    "v": 3000000,
+    "x": 24.6,
+    "g": [
+     "awkward",
+     "laugh"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/lBiCEMVa9J0",
+    "t": "FINANCIAL AUDIT WILL NEVER GET STALE",
+    "v": 2900000,
+    "x": 3.4,
+    "s": 57,
+    "g": [
+     "money"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/jnRZIiq1f3Y",
+    "t": "Kai Cenat thought his Ronaldo pasta was safe",
+    "v": 2800000,
+    "x": 103,
+    "s": 33,
+    "g": [
+     "laugh"
+    ]
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dgoef7QhUoC",
+    "t": "@mywifesboyfriend",
+    "v": 2800000,
+    "x": 35,
+    "g": [
+     "conflict",
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "guiding",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@rpclipz5/video/7713842605821349150",
+    "t": "@rpclipz5",
+    "v": 2700000,
+    "x": 175.2,
+    "g": [
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@imclipn/video/7718696803499003143",
+    "t": "@imclipn",
+    "v": 2700000,
+    "x": 1543.3,
+    "g": [
+     "confession",
+     "laugh"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgjayrEhBMD",
+    "t": "@markmoroz0v",
+    "v": 2700000,
+    "x": 1172,
+    "g": [
+     "confession"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "guiding",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dgeh5HIMSr_",
+    "t": "@growthmovesmedia",
+    "v": 2700000,
+    "x": 1620.5,
+    "g": [
+     "money"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "guiding",
+     "ask": true,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@concludely/video/7716380154741673247",
+    "t": "@concludely",
+    "v": 2600000,
+    "x": 183.7,
+    "g": [
+     "conflict"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@pradaclippedit/video/7713388926169271566",
+    "t": "@pradaclippedit",
+    "v": 2600000,
+    "x": 543.9,
+    "g": [
+     "shock"
+    ],
+    "e": {
+     "pace": "raw",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DhD5Z7xhbkT",
+    "t": "@impaulsiveshow",
+    "v": 2600000,
+    "x": 19.8,
+    "g": [
+     "money",
+     "shock"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "guiding",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dgh4YH5xvT_",
+    "t": "@primatepaige",
+    "v": 2600000,
+    "x": 19.3,
+    "g": [
+     "awkward",
+     "laugh"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgF5UZuzr1m",
+    "t": "@playitshadyy",
+    "v": 2400000,
+    "x": 185.5,
+    "g": [
+     "laugh",
+     "shock"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@joshmattb/video/7714110780282522910",
+    "t": "@joshmattb",
+    "v": 2300000,
+    "x": 44,
+    "g": [
+     "money"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "dynamic",
+     "ask": true,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@streamrealclipz/video/7714740682526625038",
+    "t": "@streamrealclipz",
+    "v": 2300000,
+    "x": 371.1,
+    "g": [
+     "shock"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dg6-Yu5hjTz",
+    "t": "@drclairestevens",
+    "v": 2300000,
+    "x": 613.6,
+    "g": [
+     "conflict"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/Pgswa8UO9yM",
+    "t": "Theo Von Struck a Nerve",
+    "v": 2200000,
+    "x": 4.2,
+    "s": 18,
+    "g": [
+     "conflict"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/VnGYwnGgKEk",
+    "t": "Los really just invented 14 different meals a day",
+    "v": 2100000,
+    "x": 206,
+    "s": 32,
+    "g": [
+     "laugh"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/pJ0I4zrj2oU",
+    "t": "Financial Audit Guest Accidentally Cancels Himself",
+    "v": 2100000,
+    "x": 2.4,
+    "s": 40,
+    "g": [
+     "conflict",
+     "money"
+    ]
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@cashflightplug/video/7711644665174297886",
+    "t": "@cashflightplug",
+    "v": 2100000,
+    "x": 14.8,
+    "g": [
+     "money"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DhBbkomROI3",
+    "t": "@jaydacheaves",
+    "v": 2100000,
+    "x": 1.5,
+    "g": [
+     "money"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "guiding",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/Dg0O21_ghMS",
+    "t": "@planbriuncut",
+    "v": 2100000,
+    "x": 77.1,
+    "g": [
+     "confession",
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "Instagram",
+    "u": "https://www.instagram.com/reel/DgQlLEAhpt5",
+    "t": "@gracehiggs.online",
+    "v": 2100000,
+    "x": 86.4,
+    "g": [
+     "awkward",
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@rattlesnaketv/video/7713702083437792532",
+    "t": "@rattlesnaketv",
+    "v": 2000000,
+    "x": 81.2,
+    "g": [
+     "conflict"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@youngg.reezzy/video/7713276196192128264",
+    "t": "@youngg.reezzy",
+    "v": 1900000,
+    "x": 41.2,
+    "g": [
+     "conflict"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/-bVerJiCmUQ",
+    "t": "Matan Exposes The Truth About Sneako",
+    "v": 1700000,
+    "x": 3,
+    "s": 22,
+    "g": [
+     "conflict"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/_FC2ni6lUlE",
+    "t": "Markiplier Drank From Amy's Mug. Wade Took Evidence",
+    "v": 1600000,
+    "x": 75,
+    "s": 24,
+    "g": [
+     "awkward"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/SJLKfp1Mht8",
+    "t": "Theo Von Wasn't Expecting That",
+    "v": 1600000,
+    "x": 26,
+    "s": 18,
+    "g": [
+     "awkward"
+    ]
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@yskfancast/video/7718192611726560545",
+    "t": "@yskfancast",
+    "v": 1500000,
+    "x": 11.6,
+    "g": [
+     "money"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@b3rry_sat0ru/video/7714170164685671693",
+    "t": "@b3rry_sat0ru",
+    "v": 1500000,
+    "x": 13.3,
+    "g": [
+     "conflict"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/tbyOxIq47PA",
+    "t": "She Had Theo Von Nervous",
+    "v": 1400000,
+    "x": 3,
+    "s": 15,
+    "g": [
+     "awkward"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/37m7HS9gLAY",
+    "t": "The Dumbest Caleb Hammer Guest Ever",
+    "v": 1300000,
+    "x": 3.9,
+    "s": 35,
+    "g": [
+     "conflict"
+    ]
+   },
+   {
+    "p": "YouTube",
+    "u": "https://www.youtube.com/shorts/LycgcGqAnwQ",
+    "t": "Oilfield Worker Makes BANK",
+    "v": 1300000,
+    "x": 1.9,
+    "s": 41,
+    "g": [
+     "money"
+    ]
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@snagsstone/video/7712368906740075806",
+    "t": "@snagsstone",
+    "v": 1300000,
+    "x": 5.8,
+    "g": [
+     "laugh"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@only0finds/video/7715172157382282526",
+    "t": "@only0finds",
+    "v": 1300000,
+    "x": 116.1,
+    "g": [
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@poorbillionairess/video/7716807615912725790",
+    "t": "@poorbillionairess",
+    "v": 1200000,
+    "x": 55.8,
+    "g": [
+     "money"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "dynamic",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@antics.clipped/video/7716695454444031263",
+    "t": "@antics.clipped",
+    "v": 1200000,
+    "x": 595.2,
+    "g": [
+     "laugh",
+     "shock"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": false
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@helselprod/video/7713339282257202462",
+    "t": "@helselprod",
+    "v": 1100000,
+    "x": 4.9,
+    "g": [
+     "laugh"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": true,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@insentos_hq/video/7712574900162055455",
+    "t": "@insentos_hq",
+    "v": 1100000,
+    "x": 523.4,
+    "g": [
+     "confession",
+     "money"
+    ],
+    "e": {
+     "pace": "moderate",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@steiny.forever/video/7712643171318025485",
+    "t": "@steiny.forever",
+    "v": 1000000,
+    "x": 108.2,
+    "g": [
+     "laugh"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   },
+   {
+    "p": "TikTok",
+    "u": "https://www.tiktok.com/@steiny.funny/video/7712217874961616158",
+    "t": "@steiny.funny",
+    "v": 1000000,
+    "x": 202.8,
+    "g": [
+     "laugh"
+    ],
+    "e": {
+     "pace": "fast",
+     "text": "static",
+     "ask": false,
+     "talk": true
+    }
+   }
+  ],
+  "queries": [
+   "podcast clip",
+   "streamer funny moment",
+   "podcast argument",
+   "money advice podcast",
+   "celebrity interview funny",
+   "streamer gets caught",
+   "podcast confession",
+   "finance podcast clip",
+   "ishowspeed",
+   "kai cenat",
+   "theo von",
+   "joe rogan",
+   "caleb hammer",
+   "awkward interview",
+   "crypto podcast",
+   "business podcast story",
+   "fortnite streamer",
+   "relationship podcast",
+   "trading podcast",
+   "streamer irl public",
+   "guest shocked host",
+   "millionaire interview",
+   "lacy streamer"
+  ],
+  "note": "The search looked for podcast and streamer clips with over 1 million views on Shorts and over 500,000 on TikTok and Reels. So this shows what viral clips in your niche share. It does not prove that copying one part makes a clip viral."
+ },
+ "news": "The new Editing bot has 22 editing styles and 40 small tweaks, each with a prompt to copy.",
+ "niches": [
+  {
+   "id": "streamer",
+   "name": "streamer",
+   "re": "\\b(lacy|marlon|silky|kai cenat|jynxzi|caseoh|ishowspeed|speed|n3on|streamers?|stream|twitch|fortnite|core|stableronaldo|ronaldo|papiwill|lospollos\\w*|clavicular|jason|ddg|faze|gta ?6?|gaming|xqc|adin|duke dennis|agent00|moistcr\\w*|joe bartolozzi|joebartolozzi|typical gamer|nickeh30|nick eh|vanillamace|jacob|rakai)\\b",
+   "q": [
+    "lacy streamer",
+    "streamer funny moment",
+    "kai cenat clip",
+    "streamer irl public",
+    "marlon lacy",
+    "fortnite streamer funny"
+   ],
+   "seed": [
+    {
+     "t": "Ranking funniest Lacy moments",
+     "v": 2800000,
+     "s": 60
+    },
+    {
+     "t": "Funniest Lacy Moments",
+     "v": 2800000,
+     "s": 50
+    },
+    {
+     "t": "Lacy's Funniest Moments😭",
+     "v": 2300000,
+     "s": 45
+    },
+    {
+     "t": "Marlon Stole Lacy's Date Without Even Trying 💀",
+     "v": 439000,
+     "s": 30
+    },
+    {
+     "t": "She's just a lil nervous",
+     "v": 14800000,
+     "s": 8
+    },
+    {
+     "t": "Jason Forgot How to Eat in GTA 6 💀",
+     "v": 12900000,
+     "s": 15
+    },
+    {
+     "t": "GloRilla Told Kai Cenat His Breath Stinks Mid Convo",
+     "v": 530000,
+     "s": 17
+    },
+    {
+     "t": "CaseOh Forgot He Ordered Pizza",
+     "v": 815000,
+     "s": 22
+    },
+    {
+     "t": "Who Said Jason Has NO Personality?!",
+     "v": 901000,
+     "s": 32
+    },
+    {
+     "t": "DDG and Deshae Fought Over Her",
+     "v": 2200000,
+     "s": 15
+    },
+    {
+     "t": "No context is saving bro",
+     "v": 4600000,
+     "s": 9
+    },
+    {
+     "t": "Bro was in pure disbelief",
+     "v": 1300000,
+     "s": 17
+    },
+    {
+     "t": "Lacy Found Out How Much The Flying Car Costs",
+     "v": 446000,
+     "s": 18
+    },
+    {
+     "t": "He Was Stunned",
+     "v": 11100000,
+     "s": 25
+    }
+   ]
+  },
+  {
+   "id": "trading",
+   "name": "trading and money",
+   "re": "\\b(trad(e|er|ers|es|ing)|tradever|forex|fx|prop firm|tjr\\w*|alpha futures|pb blake|funded|stock ?market|stocks|day ?trad\\w*|luxury\\w*|wealth|rich|dream car|made it|millionaires?)\\b",
+   "q": [
+    "tjr trades",
+    "trader lifestyle",
+    "day trading reaction",
+    "trading motivation clip",
+    "luxury money mindset"
+   ],
+   "seed": [
+    {
+     "t": "Us in 2030✨",
+     "v": 811000,
+     "s": 20
+    },
+    {
+     "t": "Lock in bro",
+     "v": 445000,
+     "s": 12
+    },
+    {
+     "t": "We are born for this.",
+     "v": 1100000,
+     "s": 13
+    },
+    {
+     "t": "I promise.💯",
+     "v": 308000,
+     "s": 27
+    },
+    {
+     "t": "Money🤑💰",
+     "v": 1000000,
+     "s": 10
+    },
+    {
+     "t": "Locked in #tjrtrades",
+     "v": 663000,
+     "s": 26
+    },
+    {
+     "t": "I Started With Nothing and Completely Changed My Life",
+     "v": 1400000,
+     "s": 37
+    },
+    {
+     "t": "Corporate Vs Trading",
+     "v": 481000,
+     "s": 10
+    },
+    {
+     "t": "No risk. No story.",
+     "v": 304000,
+     "s": 13
+    },
+    {
+     "t": "if you dont try dont win",
+     "v": 886000,
+     "s": 20
+    },
+    {
+     "t": "Ranking TJR's Most Insane Reactions",
+     "v": 591000,
+     "s": 45
+    },
+    {
+     "t": "Our Future💰",
+     "v": 595000,
+     "s": 19
+    }
+   ]
+  },
+  {
+   "id": "crypto",
+   "name": "crypto and finance",
+   "re": "\\b(crypto|bitcoin|btc|ethereum|stablecoins?|blockchains?|onchain|defi|dollars?|banks?|banking|settle|trade deal|economy|inflation|tax(es)?|permissionless)\\b",
+   "q": [
+    "crypto podcast",
+    "bitcoin podcast clip",
+    "finance podcast clip",
+    "banks money explained"
+   ],
+   "seed": [
+    {
+     "t": "I'm the One Causing Crypto Liquidation Cascades!",
+     "v": 246000,
+     "s": 54
+    },
+    {
+     "t": "Everything you need to know about Crypto",
+     "v": 324000,
+     "s": 117
+    },
+    {
+     "t": "Could fractional reserves be the real scandal?",
+     "v": 202000,
+     "s": 74
+    },
+    {
+     "t": "He Made $2,000,000 Renting Out ONE Lamborghini",
+     "v": 120000,
+     "s": 23
+    },
+    {
+     "t": "Watch Expert EXPOSES Rick Ross's Fake Watch",
+     "v": 3500000,
+     "s": 22
+    },
+    {
+     "t": "More ppl need to hear this take",
+     "v": 3700000,
+     "s": 23
+    },
+    {
+     "t": "How Much Money YouTubers Make!",
+     "v": 1000000,
+     "s": 32
+    },
+    {
+     "t": "Real cash flex, I never made this much legally",
+     "v": 295000,
+     "s": 66
+    },
+    {
+     "t": "These Cars Are Financial DISASTERS!",
+     "v": 2900000,
+     "s": 60
+    }
+   ]
+  },
+  {
+   "id": "business",
+   "name": "business podcast",
+   "re": "\\b(business|entrepreneurs?|founders?|ceo|cfo|startup|shark tank|serhant|theinsidedeal|insidedeal|caleb hammer|financial audit|salary|podcast|diary of a ceo|iced coffee hour|boss|company|deal|advice)\\b",
+   "q": [
+    "business podcast story",
+    "millionaire interview",
+    "entrepreneur podcast clip",
+    "caleb hammer",
+    "founder story podcast"
+   ],
+   "seed": [
+    {
+     "t": "MULTI-MILLIONAIRE Was On Shark Tank?!",
+     "v": 1200000,
+     "s": 43
+    },
+    {
+     "t": "He Makes $8,000 A MONTH Doing THIS",
+     "v": 435000,
+     "s": 27
+    },
+    {
+     "t": "The Van Dweller Making $12M A Year",
+     "v": 389000,
+     "s": 33
+    },
+    {
+     "t": "The Dumbest Caleb Hammer Guest Ever!",
+     "v": 1300000,
+     "s": 35
+    },
+    {
+     "t": "She Had Theo Von Nervous",
+     "v": 1400000,
+     "s": 15
+    },
+    {
+     "t": "He Made Millions From Scrap Bikes!",
+     "v": 731000,
+     "s": 61
+    },
+    {
+     "t": "Talent Without Drive",
+     "v": 382000,
+     "s": 60
+    }
+   ]
+  },
+  {
+   "id": "cars",
+   "name": "car",
+   "re": "\\b(cars?|gt3 ?rs|porsche|ferrari|lambo\\w*|bmw|supercars?|hypercars?|supra|gtr|cartel prezzy|mclaren|exhaust|cartok|automobile)\\b",
+   "q": [
+    "gt3rs",
+    "supercar reaction",
+    "car meet clip",
+    "loud supercar"
+   ],
+   "seed": [
+    {
+     "t": "WORLDS LOUDEST GT3RS",
+     "v": 6100000,
+     "s": 14
+    },
+    {
+     "t": "INSANE GT3RS SHOOTS FLAMES FOR MY MOM!",
+     "v": 12900000,
+     "s": 35
+    },
+    {
+     "t": "GT3RS almost made everyone go DEAF",
+     "v": 678000,
+     "s": 21
+    },
+    {
+     "t": "Porsche 992 GT3 RS *INSANE",
+     "v": 2500000,
+     "s": 18
+    },
+    {
+     "t": "Beautiful #porsche",
+     "v": 1500000,
+     "s": 13
+    },
+    {
+     "t": "Guess the price of all these cars",
+     "v": 906000,
+     "s": 11
+    },
+    {
+     "t": "Cleanest R34 you've ever seen",
+     "v": 1700000,
+     "s": 21
+    },
+    {
+     "t": "Her first time..",
+     "v": 1900000,
+     "s": 34
+    },
+    {
+     "t": "Show me a better car",
+     "v": 399000,
+     "s": 23
+    },
+    {
+     "t": "Shouldn't be to hard for you",
+     "v": 1500000,
+     "s": 13
+    },
+    {
+     "t": "How People React To Japanese Cars",
+     "v": 494000,
+     "s": 58
+    },
+    {
+     "t": "I Just Stopped for Gas… Then a Ferrari Showed Up!",
+     "v": 372000,
+     "s": 35
+    },
+    {
+     "t": "Configuring The Most Expensive GT3 RS",
+     "v": 647000,
+     "s": 46
+    }
+   ]
+  },
+  {
+   "id": "story",
+   "name": "documentary and travel",
+   "re": "\\b(volcano|islands?|farm(s|ers?|ing)?|humboldt|cannabis|oceans?|villages?|travel\\w*|nature|crop|seed|vacation|caribbean|morocco\\w*)\\b",
+   "q": [
+    "true story documentary",
+    "american history short",
+    "documentary clip",
+    "farm documentary clip"
+   ],
+   "seed": [
+    {
+     "t": "Five Cows Were Left on an Island. Nobody Fed Them.",
+     "v": 736000,
+     "s": 53
+    },
+    {
+     "t": "How did monks grow barley on a treeless rock, 12 km out in the Atlantic?",
+     "v": 374000,
+     "s": 129
+    },
+    {
+     "t": "Jamaica UNLEASHED Something That Could Kill Any Snake, But No One Saw THIS Coming",
+     "v": 4600000,
+     "s": 88
+    },
+    {
+     "t": "Farming Looks Easy Until the Machines Break",
+     "v": 886000,
+     "s": 125
+    },
+    {
+     "t": "Watch These Cows Dive Into the Ocean",
+     "v": 859000,
+     "s": 20
+    },
+    {
+     "t": "Places on earth that don't feel real",
+     "v": 302000,
+     "s": 16
+    }
+   ]
+  },
+  {
+   "id": "sport",
+   "name": "sport",
+   "re": "\\b(football|soccer|world ?cup|worst cup|cup|kane|messi|ronaldo cr7|nba|basketball|tennis|serena|boxing|ufc|nfl|mlb|nhl|touchdown|quarterback|super ?bowl|goal)\\b",
+   "q": [
+    "nfl funny moment",
+    "nba funny moment",
+    "college football reaction",
+    "nfl fan reaction"
+   ],
+   "seed": []
+  }
+ ],
+ "edit": {
+  "streamer": [
+   {
+    "t": "Split the screen when two people react to each other",
+    "fix": "Speaker on top, the other person below, caption on the seam."
+   },
+   {
+    "t": "One punch-in on the punchline",
+    "fix": "Let the face fill the frame for a second or two, with one sound effect on the same frame."
+   },
+   {
+    "t": "Change the zoom only on a cut",
+    "fix": "Alternate normal and slightly tighter framing. Never zoom in the middle of a shot."
+   }
+  ],
+  "trading": [
+   {
+    "t": "Show the thing, not only the face",
+    "fix": "Cut to the car, the watch, the screen or the number at the exact word."
+   },
+   {
+    "t": "Put the number on screen",
+    "fix": "If the line has an amount in it, show it big as it is said."
+   },
+   {
+    "t": "Line the beat drop up with the reveal",
+    "fix": "For clips without speech, the reveal has to land on the beat within the first seconds."
+   }
+  ],
+  "crypto": [
+   {
+    "t": "Turn the hard word into a picture",
+    "fix": "Show a simple card with one big number or term when it is said. Strangers leave when they don’t know the word."
+   },
+   {
+    "t": "A new picture every 3 to 5 seconds",
+    "fix": "Alternate the speaker with a card, a chart or footage."
+   },
+   {
+    "t": "Open with the claim, explain after",
+    "fix": "Put the surprising sentence first, even if it was said later."
+   }
+  ],
+  "business": [
+   {
+    "t": "Cut to the person reacting",
+    "fix": "The listener’s face often sells the line better than the speaker’s."
+   },
+   {
+    "t": "Hook text says who and what went wrong",
+    "fix": "For example the person’s role and the mistake, in one short line."
+   },
+   {
+    "t": "Two framings, like two cameras",
+    "fix": "Switch between a medium and a tight shot to hide cuts and keep it moving."
+   }
+  ],
+  "cars": [
+   {
+    "t": "Start on the loudest or fastest second",
+    "fix": "Open with the sound or the launch, not the walk-up."
+   },
+   {
+    "t": "Keep the real engine sound",
+    "fix": "Leave music off or very low."
+   },
+   {
+    "t": "One line of text that makes a claim",
+    "fix": "Keep it at the top the whole time so people stay to see if it’s true."
+   }
+  ],
+  "story": [
+   {
+    "t": "Open on the strangest picture",
+    "fix": "Put the most unusual shot first, with a line that says what happened."
+   },
+   {
+    "t": "New footage on every sentence",
+    "fix": "Never leave the narrator or one landscape on screen for long."
+   },
+   {
+    "t": "Hold back the outcome",
+    "fix": "Tell people something happened, and show how it ended only at the end."
+   }
+  ],
+  "sport": [
+   {
+    "t": "Start a second before the action",
+    "fix": "No build-up. The moment itself is the hook."
+   },
+   {
+    "t": "Replay the face",
+    "fix": "Repeat the reaction once, closer."
+   },
+   {
+    "t": "End on the reaction",
+    "fix": "Cut before it calms down."
+   }
+  ]
+ },
+ "studio": {
+  "date": "2026-12-24",
+  "styles": [
+   {
+    "id": "lacy",
+    "name": "Lacy streamer edit",
+    "who": "Lacy, Marlon and similar clip pages",
+    "n": [
+     "streamer"
+    ],
+    "len": [
+     8,
+     25
+    ],
+    "what": "Fast, funny and face-first. Zooms change on cuts, a meme sound lands on the punchline.",
+    "why": [
+     "The face is always big, so the reaction is easy to read on a phone.",
+     "One loud moment stands out because the rest is calm."
+    ],
+    "set": {
+     "cuts": "A new shot or framing every 1 to 3 seconds. Alternate normal and about 14% tighter on each cut. Never zoom in the middle of a shot.",
+     "frame": "Full vertical, face-tracked. Split screen when two people react: speaker on top, the other person below.",
+     "text": "Anton, all caps, white with a heavy black outline, 1 or 2 words at a time, about 57% down the frame. On a split screen, on the seam.",
+     "hook": "No text hook. The premise, a movement and the first caption all land in the first half second.",
+     "colour": "Natural and bright. A short white or coloured flash on the punchline only.",
+     "sound": "Low music bed at about 13% volume. One or two meme sounds, exactly on the punchline.",
+     "end": "Cut on the biggest reaction so it loops into the start."
+    },
+    "steps": [
+     "Cut to the conflict line first.",
+     "Track the face and set two framings.",
+     "Add one punch-in on the punchline, about 1 second long.",
+     "Put the flash and the meme sound on the same frame.",
+     "Cut the moment the reaction peaks."
+    ],
+    "avoid": [
+     "More than two meme sounds",
+     "Zooming in the middle of a shot",
+     "Black bars"
+    ],
+    "q": [
+     "lacy clip editing tutorial",
+     "streamer clip editing tutorial"
+    ],
+    "re": "\\b(lacy|marlon|streamer|twitch) .*(edit|clip)|\\bclipp(er|ing)\\b",
+    "basis": "From a saved viral reference edit",
+    "ev": 0
+   },
+   {
+    "id": "rawirl",
+    "name": "Raw IRL clip",
+    "who": "Kick and IRL clip pages",
+    "n": [
+     "streamer",
+     "sport"
+    ],
+    "len": [
+     12,
+     45
+    ],
+    "what": "Almost no editing. It feels like you were there.",
+    "why": [
+     "Heavy edits make real moments look staged.",
+     "The choice of moment does the work."
+    ],
+    "set": {
+     "cuts": "Only cut dead time. Keep the real camera movement.",
+     "frame": "Full vertical crop that follows the person talking. Keep the source quality.",
+     "text": "Small plain white captions, 2 to 4 words, sentence case, no animation.",
+     "hook": "One line of plain text that sets the scene, for the first 3 seconds.",
+     "colour": "Untouched.",
+     "sound": "Real sound only. No music, no effects.",
+     "end": "Stop right after the reaction, even if it feels early."
+    },
+    "steps": [
+     "Find the exact second the tension starts.",
+     "Remove dead time with straight cuts.",
+     "Add one line of context if a stranger needs it.",
+     "Level the voices so quiet lines are heard."
+    ],
+    "avoid": [
+     "Meme sounds",
+     "Zooms on every line",
+     "Over-polished captions"
+    ],
+    "q": [
+     "irl stream clips editing",
+     "kick clipping tutorial"
+    ],
+    "re": "\\b(irl|kick)\\b.*(clip|edit)",
+    "basis": "Reported by editors, not measured",
+    "ev": 0
+   },
+   {
+    "id": "split",
+    "name": "Facecam split",
+    "who": "Gaming and Fortnite clip pages",
+    "n": [
+     "streamer"
+    ],
+    "len": [
+     10,
+     30
+    ],
+    "what": "The face and the game on screen together, so you see cause and reaction at once.",
+    "why": [
+     "Viewers read the reaction and the reason in the same glance."
+    ],
+    "set": {
+     "cuts": "Cut only when the action changes. Punch in on the face for the reaction.",
+     "frame": "Facecam on the top 25 to 50%, gameplay below. Use full gameplay when the play itself is the punchline.",
+     "text": "Bold white captions with a dark edge on the seam, 1 to 3 words.",
+     "hook": "Start one second before the action, never on the build-up.",
+     "colour": "Lift the facecam brightness to match the game.",
+     "sound": "Game sound at about half, voice on top. One hit sound on the payoff.",
+     "end": "End on the face, not the scoreboard."
+    },
+    "steps": [
+     "Crop the facecam and the game separately.",
+     "Keep the crosshair or action in the centre.",
+     "Punch in on the face for the payoff."
+    ],
+    "avoid": [
+     "Covering the health bar or timer",
+     "Letterboxed gameplay"
+    ],
+    "q": [
+     "fortnite shorts editing",
+     "gaming shorts editing tutorial"
+    ],
+    "re": "\\b(gaming|gameplay|fortnite|facecam)\\b.*(edit|short)",
+    "basis": "Reported by editors, not measured",
+    "ev": 1
+   },
+   {
+    "id": "hormozi",
+    "name": "Hormozi punch",
+    "who": "Alex Hormozi",
+    "n": [
+     "business",
+     "trading"
+    ],
+    "len": [
+     20,
+     45
+    ],
+    "what": "Dark set, tight jump cuts, big captions with the spoken word in yellow.",
+    "why": [
+     "Every pause is gone, so there is no moment to leave.",
+     "The bright word pulls the eye along the sentence."
+    ],
+    "set": {
+     "cuts": "A cut every 1 to 3 seconds on stressed words. 10 to 20% punch-ins.",
+     "frame": "Speaker fills at least 60% of the frame. Alternate a centred medium shot and a tight close-up.",
+     "text": "Montserrat Black, all caps, white with a black outline, the spoken word in yellow. 2 to 4 words, lower third, slight bounce.",
+     "hook": "Open on the boldest or most surprising sentence. No intro.",
+     "colour": "High contrast, deep blacks, warm skin.",
+     "sound": "Clean close voice. Quiet low-energy music. No sounds on cuts.",
+     "end": "End on the strongest line."
+    },
+    "steps": [
+     "Remove every pause and filler word.",
+     "Cut on stressed words.",
+     "Alternate the two framings.",
+     "Colour only the word being said."
+    ],
+    "avoid": [
+     "Yellow on every word",
+     "Sound effects on every cut",
+     "Using it when everyone in the niche already does"
+    ],
+    "q": [
+     "hormozi style editing",
+     "hormozi captions tutorial"
+    ],
+    "re": "hormozi",
+    "basis": "Measured from real videos by Choppity",
+    "ev": 1
+   },
+   {
+    "id": "leila",
+    "name": "Calm authority",
+    "who": "Leila Hormozi",
+    "n": [
+     "business"
+    ],
+    "len": [
+     25,
+     60
+    ],
+    "what": "Long takes, no music, almost no text. The confidence is the hook.",
+    "why": [
+     "It feels like one person talking to you.",
+     "It stands out in a feed full of loud edits."
+    ],
+    "set": {
+     "cuts": "3 to 8 seconds per shot. Leave the pauses that carry weight.",
+     "frame": "Clean medium shot, simple background.",
+     "text": "None, or small plain subtitles.",
+     "hook": "A direct statement or a hard question, said straight to camera.",
+     "colour": "Light and warm, neutral.",
+     "sound": "Voice only.",
+     "end": "Hold half a second after the last word, then cut."
+    },
+    "steps": [
+     "Pick a line strong enough to stand alone.",
+     "Cut only the real mistakes.",
+     "Leave the best pause in."
+    ],
+    "avoid": [
+     "Using it on a weak line",
+     "A noisy recording"
+    ],
+    "q": [
+     "minimal talking head editing",
+     "clean interview editing style"
+    ],
+    "re": "\\b(minimal|clean|simple)\\b.*(edit|talking head)|leila hormozi",
+    "basis": "Measured from real videos by Choppity",
+    "ev": 1
+   },
+   {
+    "id": "abdaal",
+    "name": "Editorial grey and yellow",
+    "who": "Ali Abdaal",
+    "n": [
+     "business",
+     "crypto"
+    ],
+    "len": [
+     20,
+     50
+    ],
+    "what": "Almost black and white with one bright colour, and handwritten captions beside the speaker.",
+    "why": [
+     "One colour makes it recognisable while scrolling.",
+     "Side captions read like notes, so they feel calm."
+    ],
+    "set": {
+     "cuts": "2 to 5 seconds per shot, on natural changes of thought.",
+     "frame": "Medium shot with hands in frame, speaker slightly off centre to leave room for text.",
+     "text": "Handwritten font in sentence case, white with key words in yellow, phrase by phrase, stacked beside the speaker.",
+     "hook": "A question or a new way to see something.",
+     "colour": "Desaturated, keep only the accent colour.",
+     "sound": "Barely audible lo-fi.",
+     "end": "End on the answer to the opening question."
+    },
+    "steps": [
+     "Frame the speaker to one side.",
+     "Desaturate everything except one colour.",
+     "Reveal text by phrase, not by word."
+    ],
+    "avoid": [
+     "Text over the face",
+     "More than one accent colour"
+    ],
+    "q": [
+     "ali abdaal editing style",
+     "selective color video editing"
+    ],
+    "re": "abdaal|selective colou?r",
+    "basis": "Measured from real videos by Choppity",
+    "ev": 1
+   },
+   {
+    "id": "noske",
+    "name": "Reel as a trailer",
+    "who": "Tom Noske",
+    "n": [
+     "business",
+     "trading",
+     "story"
+    ],
+    "len": [
+     15,
+     40
+    ],
+    "what": "Extreme close-ups mixed with black and white letterboxed footage, like a film trailer.",
+    "why": [
+     "The change between two looks resets attention.",
+     "It feels expensive."
+    ],
+    "set": {
+     "cuts": "1 to 4 seconds per shot. Footage breaks between the talking parts.",
+     "frame": "Face at 70 to 80% of the frame, blurred background. Wide letterboxed footage in between.",
+     "text": "Heavy condensed caps, lower third. Orange with a thick red 3D shadow for playful lines, plain white for serious ones.",
+     "hook": "A black and white teaser shot, or a close-up with a bold line.",
+     "colour": "Warm for the face, black and white for the footage.",
+     "sound": "Music rises on footage and drops under speech. A soft hit on each text reveal.",
+     "end": "Return to the close-up for the last line."
+    },
+    "steps": [
+     "Split the script into spoken lines and footage breaks.",
+     "Grade the two parts differently.",
+     "Raise the music only on the footage."
+    ],
+    "avoid": [
+     "Letterbox on the talking parts",
+     "Mixing both text looks in one sentence"
+    ],
+    "q": [
+     "tom noske editing style",
+     "cinematic reels editing tutorial"
+    ],
+    "re": "noske|cinematic (reel|short|video)",
+    "basis": "Measured from real videos by Choppity",
+    "ev": 1
+   },
+   {
+    "id": "shetty",
+    "name": "Clean podcast edit",
+    "who": "Jay Shetty style podcast clips",
+    "n": [
+     "business",
+     "story"
+    ],
+    "len": [
+     15,
+     35
+    ],
+    "what": "Premium and quiet. Real camera cuts, one white word at a time, a rounded white hook.",
+    "why": [
+     "Nothing fights the words.",
+     "Reaction shots sell the line."
+    ],
+    "set": {
+     "cuts": "Use the episode’s own camera cuts. Hide jump cuts by switching between two still framings, at most every 2.5 seconds.",
+     "frame": "Full vertical, head and shoulders, room above the head. No animated zooms.",
+     "text": "Inter Bold, white, soft shadow, one word at a time, about 66% down. No colours, no bounce.",
+     "hook": "Two short lines in white rounded boxes with black text, for the first few seconds.",
+     "colour": "Natural with slightly warm skin.",
+     "sound": "Usually no music under speech. Finish at about -14 LUFS.",
+     "end": "Cut about 0.3 seconds after the last word."
+    },
+    "steps": [
+     "Open on the strongest line, even if it came later.",
+     "Squeeze every pause.",
+     "Add the listener’s reaction where the line lands."
+    ],
+    "avoid": [
+     "Zooms",
+     "Coloured captions",
+     "A still face on the first frame"
+    ],
+    "q": [
+     "podcast clip editing tutorial",
+     "podcast shorts editing"
+    ],
+    "re": "podcast.*(edit|clip|short)|jay shetty",
+    "basis": "From a saved viral reference edit",
+    "ev": 1
+   },
+   {
+    "id": "cards",
+    "name": "Motion card explainer",
+    "who": "Your Onchain Capital reference",
+    "n": [
+     "crypto",
+     "business",
+     "trading"
+    ],
+    "len": [
+     25,
+     60
+    ],
+    "what": "A speaker broken up by clean cards that turn hard words into one big number or term.",
+    "why": [
+     "Strangers stay because hard words become pictures.",
+     "A new picture every few seconds resets attention."
+    ],
+    "set": {
+     "cuts": "A card or footage every 3 to 5 seconds. Never stay on the speaker longer than about 4 seconds.",
+     "frame": "Speaker full height, slow 5% push-in on each cut, alternating with a tighter crop.",
+     "text": "Montserrat ExtraBold caps in stacked sizes, revealed word by word. Cards use Inter with one big blue number.",
+     "hook": "A short title at the top with a smaller line in brackets under it.",
+     "colour": "Light blue and white cards against a slightly dark speaker.",
+     "sound": "Music about 8 dB under the voice. A soft whoosh into every card.",
+     "end": "End on a chart or a card that shows where it is going."
+    },
+    "steps": [
+     "List every hard word and number.",
+     "Make one card for each.",
+     "Blur the text in and draw the underline.",
+     "Put a whoosh just before each card."
+    ],
+    "avoid": [
+     "Two ideas on one card",
+     "Cards that repeat the caption"
+    ],
+    "q": [
+     "motion graphics shorts tutorial",
+     "kinetic typography tutorial"
+    ],
+    "re": "motion graphic|kinetic typo",
+    "basis": "From a saved viral reference edit",
+    "ev": 1
+   },
+   {
+    "id": "vox",
+    "name": "Video essay explainer",
+    "who": "Vox and video essay channels",
+    "n": [
+     "crypto",
+     "story",
+     "business"
+    ],
+    "len": [
+     30,
+     90
+    ],
+    "what": "Calm voice, maps, charts and old footage. It feels like you are being shown proof.",
+    "why": [
+     "Every claim gets a picture, so it feels trustworthy."
+    ],
+    "set": {
+     "cuts": "A new chart, map or document every 8 to 10 seconds, with smaller moves in between.",
+     "frame": "Full-screen graphics with paper texture. Highlighter marks on documents.",
+     "text": "One sans-serif font. Small labels, not full captions.",
+     "hook": "A strange fact or a question over a striking picture.",
+     "colour": "Muted paper colours with one accent.",
+     "sound": "Low music, paper and click sounds under movements.",
+     "end": "Answer the opening question in one line."
+    },
+    "steps": [
+     "Write the question first.",
+     "Find one picture of proof per claim.",
+     "Zoom slowly into the exact word or place.",
+     "Highlight it as it is said."
+    ],
+    "avoid": [
+     "Decoration that proves nothing",
+     "More than one font"
+    ],
+    "q": [
+     "vox style editing tutorial",
+     "video essay editing"
+    ],
+    "re": "\\bvox\\b|video essay",
+    "basis": "Reported by editors, not measured",
+    "ev": 1
+   },
+   {
+    "id": "harris",
+    "name": "Maps and archive",
+    "who": "Johnny Harris",
+    "n": [
+     "story",
+     "crypto"
+    ],
+    "len": [
+     30,
+     90
+    ],
+    "what": "Moving maps, typewriter text and old camera texture, cut like an investigation.",
+    "why": [
+     "Movement across a map gives the story direction.",
+     "Texture makes simple footage feel like evidence."
+    ],
+    "set": {
+     "cuts": "Match cuts on words and shapes. Quick bursts, then one slow map move.",
+     "frame": "Map moves with blur between places, then a hard landing on the location.",
+     "text": "Typewriter text for places and dates, a serif or typewriter font.",
+     "hook": "Start on the place with one odd detail.",
+     "colour": "Slightly faded, film grain, warm shadows.",
+     "sound": "Projector, shutter and typewriter sounds on every text and map move.",
+     "end": "Return to the first map with the new meaning."
+    },
+    "steps": [
+     "Mark every place in the script.",
+     "Animate the camera from one to the next.",
+     "Add grain and a camera sound to each move.",
+     "Match cut on one repeated word."
+    ],
+    "avoid": [
+     "Maps with too many labels",
+     "Grain so heavy it hides the footage"
+    ],
+    "q": [
+     "johnny harris editing tutorial",
+     "map animation tutorial"
+    ],
+    "re": "johnny ?harris|map anim",
+    "basis": "Reported by editors, not measured",
+    "ev": 1
+   },
+   {
+    "id": "magnates",
+    "name": "Cinematic collage",
+    "who": "MagnatesMedia",
+    "n": [
+     "business",
+     "crypto",
+     "story"
+    ],
+    "len": [
+     30,
+     90
+    ],
+    "what": "Cut-out people and objects in 3D space with a slow camera, smoke and dramatic text.",
+    "why": [
+     "Depth makes still pictures feel like film.",
+     "Suspense music holds the question open."
+    ],
+    "set": {
+     "cuts": "One camera move per sentence, 3 to 5 seconds, joined by fast blurred moves.",
+     "frame": "Cut-outs on separate layers. The camera pushes in so layers slide past each other.",
+     "text": "Words appear one by one as they are said, thin serif or bold sans.",
+     "hook": "A person at the worst moment of the story, before you say who it is.",
+     "colour": "Dark, one colour of light, strong vignette.",
+     "sound": "Low drones, a riser before each reveal, a deep hit on it.",
+     "end": "End on the result, then silence for a beat."
+    },
+    "steps": [
+     "Cut people out of the background.",
+     "Place them at three depths.",
+     "Push the camera slowly.",
+     "Riser, then the hit on the reveal word."
+    ],
+    "avoid": [
+     "Every layer moving at once",
+     "Hits on unimportant words"
+    ],
+    "q": [
+     "magnates media editing tutorial",
+     "documentary style editing after effects"
+    ],
+    "re": "magnates|documentary (style )?edit",
+    "basis": "Reported by editors, not measured",
+    "ev": 1
+   },
+   {
+    "id": "microdoc",
+    "name": "Micro documentary",
+    "who": "Documentary and travel Shorts",
+    "n": [
+     "story"
+    ],
+    "len": [
+     15,
+     60
+    ],
+    "what": "Real people and places, new footage on every sentence, the outcome held back.",
+    "why": [
+     "The strangest picture stops the scroll.",
+     "Holding back the ending gives a reason to stay."
+    ],
+    "set": {
+     "cuts": "New footage every sentence, 1.5 to 3 seconds each. Never over 4.",
+     "frame": "Hand-framed vertical crops. The speaker for 1 to 2 seconds, then footage of what they describe.",
+     "text": "Bold white sans with a dark edge, 1 to 4 words, under the chin.",
+     "hook": "Two short lines that name the people and what is at risk. Never the outcome.",
+     "colour": "One restrained grade for the whole clip.",
+     "sound": "Real place sound under the voice. Music lifts on the outcome.",
+     "end": "End on the outcome, about 0.2 seconds after the last word."
+    },
+    "steps": [
+     "Put the strangest picture first.",
+     "Say what happened, then what was at risk.",
+     "Show each noun as it is said.",
+     "Reveal the outcome last."
+    ],
+    "avoid": [
+     "Giving the ending away in the title",
+     "Landscape shots with no person in them"
+    ],
+    "q": [
+     "micro documentary editing",
+     "travel documentary short editing"
+    ],
+    "re": "micro ?doc|documentary.*short",
+    "basis": "From a saved viral reference edit",
+    "ev": 1
+   },
+   {
+    "id": "phonecine",
+    "name": "Phone-first cinematic",
+    "who": "Solo travel creators",
+    "n": [
+     "story",
+     "cars"
+    ],
+    "len": [
+     12,
+     40
+    ],
+    "what": "Slow, steady phone shots with one colour look and a little grain.",
+    "why": [
+     "It looks intentional without a big budget."
+    ],
+    "set": {
+     "cuts": "2 to 4 seconds per shot, cut on movement in the same direction.",
+     "frame": "Slow push, slide or tilt. Tight details between the wide shots.",
+     "text": "Very little. One small title.",
+     "hook": "The best shot first.",
+     "colour": "One colour preset across everything, light grain.",
+     "sound": "Real sound first, music under it.",
+     "end": "End on the shot that matches the first one."
+    },
+    "steps": [
+     "Pick one movement direction.",
+     "Put a detail between two wide shots.",
+     "Add footsteps, wind or engine sound."
+    ],
+    "avoid": [
+     "Mixing colour looks",
+     "Fast zooms"
+    ],
+    "q": [
+     "cinematic travel video editing",
+     "cinematic phone video tutorial"
+    ],
+    "re": "cinematic.*(travel|phone|iphone|b-?roll)",
+    "basis": "Reported by editors, not measured",
+    "ev": 0
+   },
+   {
+    "id": "velocity",
+    "name": "Velocity car edit",
+    "who": "Car edit pages",
+    "n": [
+     "cars",
+     "sport"
+    ],
+    "len": [
+     7,
+     15
+    ],
+    "what": "Slow motion that snaps to speed on the beat.",
+    "why": [
+     "The body feels the beat before the brain decides to swipe."
+    ],
+    "set": {
+     "cuts": "8 to 12 shots in 15 seconds, each on a beat. Some under one second.",
+     "frame": "Alternate wide, close and detail: wheel, exhaust, badge, full car.",
+     "text": "None, or one short line.",
+     "hook": "Start in the middle of a movement.",
+     "colour": "More contrast, slightly less blue, paint colour pushed.",
+     "sound": "A track with a clear drop, often phonk. Real engine on top at the start.",
+     "end": "Cut on the last hit of the bar so it loops."
+    },
+    "steps": [
+     "Mark every beat first.",
+     "Slow 60 fps footage to about 50%.",
+     "Ramp up into each beat and down out of it.",
+     "Shake for 10 to 15 frames on the drop."
+    ],
+    "avoid": [
+     "Slowing 30 fps footage until it stutters",
+     "Shake on every beat"
+    ],
+    "q": [
+     "car edit tutorial",
+     "velocity edit tutorial"
+    ],
+    "re": "velocity|car edit|speed ramp|phonk",
+    "basis": "Reported by editors, not measured",
+    "ev": 1
+   },
+   {
+    "id": "claimcar",
+    "name": "One shot, one claim",
+    "who": "Viral supercar Shorts",
+    "n": [
+     "cars"
+    ],
+    "len": [
+     8,
+     20
+    ],
+    "what": "A single take with one bold sentence on screen and the real engine sound.",
+    "why": [
+     "The claim makes people stay to check it.",
+     "The sound is the payoff."
+    ],
+    "set": {
+     "cuts": "No cuts, or one.",
+     "frame": "Keep the car in the middle third and follow it.",
+     "text": "Black bold caps in a white rounded box at the top, on screen the whole time.",
+     "hook": "The claim is the hook, for example that it is the loudest one.",
+     "colour": "Untouched or slightly richer.",
+     "sound": "No music. Raw engine and exhaust.",
+     "end": "Stop just after the loudest moment."
+    },
+    "steps": [
+     "Choose the loudest or fastest second.",
+     "Start one second before it.",
+     "Write a claim people can judge."
+    ],
+    "avoid": [
+     "Music over the engine",
+     "A claim the clip doesn’t show"
+    ],
+    "q": [
+     "supercar shorts editing",
+     "car reels ideas"
+    ],
+    "re": "supercar|car (reel|short)",
+    "basis": "Common practice among editors",
+    "ev": 0
+   },
+   {
+    "id": "wealth",
+    "name": "Luxury mindset edit",
+    "who": "Trader and wealth pages",
+    "n": [
+     "trading",
+     "cars"
+    ],
+    "len": [
+     10,
+     25
+    ],
+    "what": "A strong spoken line over watches, cars and views, with the drop on the reveal.",
+    "why": [
+     "People save it because of how it makes them feel."
+    ],
+    "set": {
+     "cuts": "Footage changes on each phrase, 0.8 to 2 seconds. The reveal lands on the beat drop.",
+     "frame": "Tight details first, then the wide reveal.",
+     "text": "Small elegant white text in the centre, or one bold word at a time.",
+     "hook": "A hard truth or a question about money in the first second.",
+     "colour": "Dark and warm, gold highlights.",
+     "sound": "Slow build, then the drop. The voice sits clearly on top.",
+     "end": "End on the view or the last word, not a logo."
+    },
+    "steps": [
+     "Choose a line with a cost in it.",
+     "Match every noun with a picture.",
+     "Line the drop up with the reveal."
+    ],
+    "avoid": [
+     "Generic quotes",
+     "Footage that doesn’t match the words"
+    ],
+    "q": [
+     "luxury edit tutorial",
+     "motivational video editing"
+    ],
+    "re": "luxury|motivation(al)? (edit|video)|sigma edit",
+    "basis": "Common practice among editors",
+    "ev": 1
+   },
+   {
+    "id": "brainrot",
+    "name": "Brainrot stack",
+    "who": "TikTok fact and story pages",
+    "n": [
+     "streamer"
+    ],
+    "len": [
+     15,
+     30
+    ],
+    "what": "The clip on top, looping gameplay below, bouncing captions and meme flashes.",
+    "why": [
+     "There is always something moving, so the eye never rests."
+    ],
+    "set": {
+     "cuts": "A meme flash every 3 to 5 seconds, only 1 to 3 frames long. A zoom on about one key word every 5 seconds.",
+     "frame": "Main clip on the top half, silent gameplay on the bottom half at 1.25x.",
+     "text": "Word by word, changing sizes, colour on key words, slight bounce.",
+     "hook": "The strangest fact first.",
+     "colour": "Loud and saturated.",
+     "sound": "Voice at full volume, music at 15 to 25%, one meme sound per punchline.",
+     "end": "Cut mid-energy so it loops."
+    },
+    "steps": [
+     "Stack the two videos.",
+     "Add word captions with changing sizes.",
+     "Glitch only on the main punchline."
+    ],
+    "avoid": [
+     "Using it on emotional or premium content",
+     "Glitch everywhere"
+    ],
+    "q": [
+     "brainrot edit tutorial",
+     "subway surfers split screen edit"
+    ],
+    "re": "brain ?rot|subway surfers",
+    "basis": "Reported by editors, not measured",
+    "ev": 0
+   },
+   {
+    "id": "minimal",
+    "name": "Quiet captions",
+    "who": "Newer talking-head creators",
+    "n": [
+     "business",
+     "story",
+     "crypto",
+     "trading"
+    ],
+    "len": [
+     15,
+     45
+    ],
+    "what": "Small, clean, sentence-case captions and no effects. The opposite of the loud yellow look.",
+    "why": [
+     "It looks new because the loud style is everywhere.",
+     "It lets the face lead."
+    ],
+    "set": {
+     "cuts": "2 to 4 seconds per shot, cuts hidden with two framings.",
+     "frame": "Speaker a little above centre, lots of space.",
+     "text": "Medium weight sans in sentence case, white, 3 to 5 words, soft fade. No outline, a gentle shadow.",
+     "hook": "The line itself, with a small title above.",
+     "colour": "Natural.",
+     "sound": "Room tone or very quiet music.",
+     "end": "A clean stop on the last word."
+    },
+    "steps": [
+     "Use one font and one size.",
+     "Fade captions by phrase.",
+     "Colour nothing."
+    ],
+    "avoid": [
+     "Captions too small for a phone",
+     "Bright backgrounds without a shadow"
+    ],
+    "q": [
+     "minimal captions editing",
+     "clean captions tutorial"
+    ],
+    "re": "minimal(ist)?.*(caption|edit)|clean caption",
+    "basis": "Common practice among editors",
+    "ev": 1
+   },
+   {
+    "id": "green",
+    "name": "Greenscreen explainer",
+    "who": "News and sport explainers",
+    "n": [
+     "crypto",
+     "sport",
+     "story"
+    ],
+    "len": [
+     20,
+     60
+    ],
+    "what": "The presenter in one third, proof filling the rest.",
+    "why": [
+     "Viewers see the source while they hear the point."
+    ],
+    "set": {
+     "cuts": "Swap the picture behind every 4 to 6 seconds.",
+     "frame": "Presenter cut out in the lower third or one side. Proof fills the rest.",
+     "text": "Short labels on the proof. Captions above the presenter.",
+     "hook": "Point at the most surprising picture.",
+     "colour": "Match the presenter’s light to the background.",
+     "sound": "Clean voice, minimal music.",
+     "end": "End by pointing back to the first picture."
+    },
+    "steps": [
+     "Collect one image per point.",
+     "Zoom to the exact line that matters.",
+     "Circle it."
+    ],
+    "avoid": [
+     "Rough cut-out edges",
+     "Unreadable screenshots"
+    ],
+    "q": [
+     "green screen tiktok editing",
+     "news explainer shorts editing"
+    ],
+    "re": "green ?screen",
+    "basis": "Reported by editors, not measured",
+    "ev": 1
+   },
+   {
+    "id": "sportreact",
+    "name": "Moment, face, replay",
+    "who": "Football and sport clip pages",
+    "n": [
+     "sport"
+    ],
+    "len": [
+     8,
+     20
+    ],
+    "what": "The action, the face, then the same second again but closer.",
+    "why": [
+     "The replay gives a second hit of the same feeling."
+    ],
+    "set": {
+     "cuts": "Straight in one second before the action. Replay once at 50 to 70% speed.",
+     "frame": "Follow the ball, then punch in on the face.",
+     "text": "One line naming who it is.",
+     "hook": "The action itself.",
+     "colour": "Slightly more contrast.",
+     "sound": "Crowd sound up, a low hit on impact.",
+     "end": "End on the face before it calms down."
+    },
+    "steps": [
+     "Find the contact frame.",
+     "Cut to the reaction.",
+     "Replay closer and slower."
+    ],
+    "avoid": [
+     "A long build-up",
+     "More than one replay"
+    ],
+    "q": [
+     "football edit tutorial",
+     "sports edit tutorial"
+    ],
+    "re": "(football|soccer|sports?|basketball) edit",
+    "basis": "Common practice among editors",
+    "ev": 1
+   },
+   {
+    "id": "pov",
+    "name": "POV story",
+    "who": "First-person story creators",
+    "n": [
+     "story",
+     "cars",
+     "trading"
+    ],
+    "len": [
+     15,
+     35
+    ],
+    "what": "You are the character. The camera is your eyes.",
+    "why": [
+     "Being addressed directly makes people picture themselves in it."
+    ],
+    "set": {
+     "cuts": "2 to 3 seconds per shot, joined by hand movements.",
+     "frame": "First-person view, props coming in from below.",
+     "text": "Captions speak to the viewer, small and plain.",
+     "hook": "“POV:” plus one clear situation.",
+     "colour": "Natural.",
+     "sound": "Real sounds up close: keys, doors, engine.",
+     "end": "A twist or payoff at about the last 3 seconds."
+    },
+    "steps": [
+     "Write the situation in 6 words.",
+     "Show hands early.",
+     "Save the payoff."
+    ],
+    "avoid": [
+     "A situation nobody relates to",
+     "Showing the filmer’s face"
+    ],
+    "q": [
+     "pov video editing",
+     "pov reels tutorial"
+    ],
+    "re": "\\bpov\\b.*(edit|video|tutorial|reel)",
+    "basis": "Reported by editors, not measured",
+    "ev": 0
+   }
+  ],
+  "tweaks": [
+   {
+    "n": "Cut on the stressed word",
+    "g": "Cuts",
+    "w": "A cut lands with the voice, so nobody notices it.",
+    "h": "Put the cut 1 to 2 frames before the stressed word.",
+    "u": "Talking clips"
+   },
+   {
+    "n": "Cut on movement",
+    "g": "Cuts",
+    "w": "The eye follows the hand or head and misses the join.",
+    "h": "Cut in the middle of a gesture and match its direction in the next shot.",
+    "u": "Any two shots of the same person"
+   },
+   {
+    "n": "Let the next sound start early",
+    "g": "Cuts",
+    "w": "Hearing the next scene first pulls people into it (a J-cut).",
+    "h": "Start the next audio 4 to 10 frames before its picture.",
+    "u": "Changing person or place"
+   },
+   {
+    "n": "Let the voice run over the next shot",
+    "g": "Cuts",
+    "w": "The words keep going while the picture proves them (an L-cut).",
+    "h": "Hold the audio and change the picture on the key noun.",
+    "u": "Podcast and documentary"
+   },
+   {
+    "n": "Two still framings",
+    "g": "Cuts",
+    "w": "Jump cuts look like a second camera.",
+    "h": "Alternate 100% and about 112%. Keep the eyes at the same height.",
+    "u": "One-camera interviews"
+   },
+   {
+    "n": "Match cut",
+    "g": "Cuts",
+    "w": "Two different shots feel connected by shape, word or movement.",
+    "h": "Line up the same shape or word in both frames, then cut hard.",
+    "u": "Explainers and trailers"
+   },
+   {
+    "n": "Vary the shot length",
+    "g": "Cuts",
+    "w": "Equal shots feel like a slideshow.",
+    "h": "Mix short ones under 1 second with one that holds 3 to 4 seconds.",
+    "u": "Every edit"
+   },
+   {
+    "n": "Squeeze the pauses",
+    "g": "Cuts",
+    "w": "Removes the moments where people swipe.",
+    "h": "Bring pauses over 0.15 s down to about 0.08 s. Add 12 to 20 ms audio fades.",
+    "u": "Talking clips"
+   },
+   {
+    "n": "Soft blurred jump",
+    "g": "Cuts",
+    "w": "Hides a cut that would look choppy.",
+    "h": "Blend 3 to 5 frames with motion blur in the direction of movement.",
+    "u": "When two shots don’t match"
+   },
+   {
+    "n": "Start mid-sentence",
+    "g": "Hook",
+    "w": "No warm-up, so the brain has to catch up.",
+    "h": "Delete words until the first one is a name, a number or a verb.",
+    "u": "Every hook"
+   },
+   {
+    "n": "Payoff first",
+    "g": "Hook",
+    "w": "Shows what they will get, then makes them wait for how.",
+    "h": "Put 1 to 2 seconds of the peak first, then cut back. Don’t show the outcome.",
+    "u": "Reactions and reveals"
+   },
+   {
+    "n": "Everything in half a second",
+    "g": "Hook",
+    "w": "Picture, movement and text hit together.",
+    "h": "First caption, a visible movement and the first word all before 0.5 s.",
+    "u": "Every clip"
+   },
+   {
+    "n": "Hook text that opens a question",
+    "g": "Hook",
+    "w": "Works with the sound off.",
+    "h": "Up to 2 short lines: who, and what is at risk. Gone after about 4 seconds.",
+    "u": "Clips that need context"
+   },
+   {
+    "n": "Second hook at four seconds",
+    "g": "Hook",
+    "w": "Most people decide again there.",
+    "h": "Change the picture and start a new question between 3 and 5 seconds.",
+    "u": "Clips over 15 seconds"
+   },
+   {
+    "n": "One colour for one word",
+    "g": "Captions",
+    "w": "The eye goes to the word that matters.",
+    "h": "Colour one key word per sentence. The rest stays white.",
+    "u": "Business and money clips"
+   },
+   {
+    "n": "Bigger on the shout",
+    "g": "Captions",
+    "w": "You can see the volume.",
+    "h": "Grow the word 20 to 35% for as long as it is shouted.",
+    "u": "Streamer clips"
+   },
+   {
+    "n": "One to two words at a time",
+    "g": "Captions",
+    "w": "Keeps the eyes in one place.",
+    "h": "Change on the first sound of each word. Pair words shorter than 0.14 s.",
+    "u": "Fast speech"
+   },
+   {
+    "n": "Keep captions in the safe zone",
+    "g": "Captions",
+    "w": "Buttons and titles cover the bottom and right edge.",
+    "h": "Stay above the bottom 15% and clear of the right 12%.",
+    "u": "Every platform"
+   },
+   {
+    "n": "Name the sound",
+    "g": "Captions",
+    "w": "Turns a laugh or a fall into a joke.",
+    "h": "Add *LAUGHS* or *FALLS* for 0.5 to 1 second.",
+    "u": "Streamer clips"
+   },
+   {
+    "n": "Colour by speaker",
+    "g": "Captions",
+    "w": "No one gets lost when two people talk.",
+    "h": "One light colour per person, the same all the way through.",
+    "u": "Arguments"
+   },
+   {
+    "n": "Punch-in on the punchline",
+    "g": "Camera",
+    "w": "The face fills the screen at the right moment.",
+    "h": "Scale to 125 to 140% in 0.12 s, hold 1 to 2 s. Once per clip.",
+    "u": "Jokes and shocks"
+   },
+   {
+    "n": "Slow push",
+    "g": "Camera",
+    "w": "Tension builds without a cut.",
+    "h": "Scale from 100 to 106% over the whole sentence.",
+    "u": "Confessions and suspense"
+   },
+   {
+    "n": "Shake on impact",
+    "g": "Camera",
+    "w": "Makes a hit feel heavy.",
+    "h": "6 to 12 px for 6 to 12 frames, fading out.",
+    "u": "Drops and falls"
+   },
+   {
+    "n": "Speed ramp",
+    "g": "Camera",
+    "w": "Snaps attention onto the beat.",
+    "h": "From 50% to 300% in about 6 frames, landing on the beat. Film at 60 fps or more.",
+    "u": "Cars and sport"
+   },
+   {
+    "n": "Freeze and point",
+    "g": "Camera",
+    "w": "Shows people what they missed.",
+    "h": "Freeze 0.6 to 1 s, dim the rest to 50%, circle the detail.",
+    "u": "Mistakes and details"
+   },
+   {
+    "n": "Split the screen on reactions",
+    "g": "Camera",
+    "w": "Cause and effect at the same time.",
+    "h": "Two equal halves, eyes at the same height, caption on the seam.",
+    "u": "Two people"
+   },
+   {
+    "n": "Silence before the line",
+    "g": "Sound",
+    "w": "The quiet makes the next word loud.",
+    "h": "Drop the music for 0.3 to 0.6 s just before the punchline.",
+    "u": "Punchlines and reveals"
+   },
+   {
+    "n": "Whoosh a little early",
+    "g": "Sound",
+    "w": "The ear leads the eye.",
+    "h": "Start it 4 to 8 frames before the picture moves. Keep it about 15 dB under the voice.",
+    "u": "Cards and transitions"
+   },
+   {
+    "n": "One hit, one place",
+    "g": "Sound",
+    "w": "A single sound effect tells people where the moment is.",
+    "h": "Put its peak on the exact word. Trim the silence at its start.",
+    "u": "Punchlines"
+   },
+   {
+    "n": "Duck the music",
+    "g": "Sound",
+    "w": "Words stay clear on phone speakers.",
+    "h": "8 to 12 dB lower while someone speaks, back up in 0.3 s.",
+    "u": "Every clip with music"
+   },
+   {
+    "n": "Drop on the reveal",
+    "g": "Sound",
+    "w": "Picture and music pay off together.",
+    "h": "Slide the music so the drop lands on the reveal frame, then edit back from there.",
+    "u": "Cars, wealth, trailers"
+   },
+   {
+    "n": "Riser into the turn",
+    "g": "Sound",
+    "w": "People feel something is coming.",
+    "h": "1 to 2 seconds long, ending exactly on the cut.",
+    "u": "Story turns"
+   },
+   {
+    "n": "Add the real sounds",
+    "g": "Sound",
+    "w": "Makes footage feel close.",
+    "h": "Layer steps, doors, engine or crowd at a low level under each shot.",
+    "u": "Documentary and cars"
+   },
+   {
+    "n": "One loudness",
+    "g": "Sound",
+    "w": "Nobody reaches for the volume.",
+    "h": "Finish at about -14 LUFS with peaks under -1 dB.",
+    "u": "Every export"
+   },
+   {
+    "n": "One look for the whole clip",
+    "g": "Colour",
+    "w": "Different sources feel like one film.",
+    "h": "Match skin tone and black level first, then add one grade on top.",
+    "u": "Mixed footage"
+   },
+   {
+    "n": "Dim the background",
+    "g": "Colour",
+    "w": "The person stands out.",
+    "h": "Darken around the face by 15 to 25% with a soft mask.",
+    "u": "Busy rooms"
+   },
+   {
+    "n": "Flash on the beat",
+    "g": "Colour",
+    "w": "A quick reset for the eye.",
+    "h": "White at about 55%, fading over 0.3 s. Two per clip at most.",
+    "u": "Streamer punchlines"
+   },
+   {
+    "n": "Loop the ending",
+    "g": "Ending",
+    "w": "The replay counts as more watch time.",
+    "h": "Make the last line lead into the first one, and cut without a pause.",
+    "u": "Clips under 25 seconds"
+   },
+   {
+    "n": "Cut early",
+    "g": "Ending",
+    "w": "No signal that it is over, so no one leaves.",
+    "h": "Stop 0.2 to 0.3 s after the last word or at the peak of the reaction.",
+    "u": "Every clip"
+   },
+   {
+    "n": "Hold the outcome",
+    "g": "Ending",
+    "w": "The question stays open.",
+    "h": "Move the result to the last 2 seconds and take it out of the title.",
+    "u": "Stories"
+   }
+  ],
+  "base": [
+   {
+    "t": "Everything lands in the first half second",
+    "fix": "The first caption, a visible movement and the premise all hit together. Cut any silence before the first word."
+   },
+   {
+    "t": "Passes the muted test",
+    "fix": "With the sound off, the first frame plus the text must say who this is and why it matters. If not, change the first shot or the hook text."
+   },
+   {
+    "t": "Something changes in the first 3 seconds",
+    "fix": "Open on a gesture, a lean-in or a reaction, or cut to one. A still talking head gets swiped."
+   },
+   {
+    "t": "No shot stays up longer than about 4 seconds",
+    "fix": "Cut to the other person, switch between a wide and a tight framing, or show what is being talked about."
+   },
+   {
+    "t": "No dead air",
+    "fix": "Cut every pause that is not the joke or the tension, and cut lines that repeat an earlier one."
+   },
+   {
+    "t": "Captions are big, short and in sync",
+    "fix": "One or two words at a time, white with a dark edge, just under the chin. Never over the eyes or mouth, and bigger on shouted words."
+   },
+   {
+    "t": "Full vertical, 1080 by 1920",
+    "fix": "Fill the whole frame and leave room above the head. No black bars."
+   },
+   {
+    "t": "Hook text names the person and the conflict",
+    "fix": "Keep it on screen for the first 4 seconds only."
+   },
+   {
+    "t": "Sound supports the moment",
+    "fix": "Keep music clearly under the voice. Put one effect exactly on the punchline, not all over."
+   },
+   {
+    "t": "Cut the instant it lands",
+    "fix": "End on the biggest reaction or the last word, with no outro, so it loops back into the start."
+   }
+  ],
+  "q": [
+   "viral editing style 2026",
+   "trending edit style tutorial",
+   "new capcut trend tutorial",
+   "shorts editing tutorial retention",
+   "how to edit like viral shorts",
+   "trending transition tutorial",
+   "viral captions tutorial",
+   "reels editing trend",
+   "premiere pro viral edit tutorial",
+   "after effects trending edit",
+   "sound design for shorts",
+   "color grading trend reels"
+  ],
+  "music": {
+   "ever": [
+    {
+     "t": "Monkeys Spinning Monkeys",
+     "a": "Kevin MacLeod",
+     "n": [
+      "streamer",
+      "sport"
+     ],
+     "m": "Silly and light",
+     "u": "Awkward, clumsy or harmless funny moments.",
+     "b": "Free to use with credit, and used in funny videos for years",
+     "free": 1
+    },
+    {
+     "t": "Sneaky Snitch",
+     "a": "Kevin MacLeod",
+     "n": [
+      "streamer",
+      "story"
+     ],
+     "m": "Sneaky and playful",
+     "u": "Pranks, plans and someone about to be caught.",
+     "b": "Free to use with credit, and used in funny videos for years",
+     "free": 1
+    },
+    {
+     "t": "Fluffing a Duck",
+     "a": "Kevin MacLeod",
+     "n": [
+      "streamer"
+     ],
+     "m": "Bouncy and goofy",
+     "u": "Fast funny clips with lots of small reactions.",
+     "b": "Free to use with credit, and used in funny videos for years",
+     "free": 1
+    },
+    {
+     "t": "Oh No",
+     "a": "Kreepa",
+     "n": [
+      "streamer",
+      "sport"
+     ],
+     "m": "Tense joke",
+     "u": "The second before something goes wrong. Cut on the word “no”.",
+     "b": "Known edit staple. Not counted by the app yet"
+    },
+    {
+     "t": "Experience",
+     "a": "Ludovico Einaudi",
+     "n": [
+      "business",
+      "story",
+      "trading"
+     ],
+     "m": "Emotional piano that keeps building",
+     "u": "Life lessons, sacrifice and comeback stories.",
+     "b": "On a published list of film scores heard everywhere online"
+    },
+    {
+     "t": "Time",
+     "a": "Hans Zimmer",
+     "n": [
+      "business",
+      "story",
+      "crypto"
+     ],
+     "m": "Slow, huge and emotional",
+     "u": "A story that ends on a big reveal or last line.",
+     "b": "On a published list of film scores heard everywhere online"
+    },
+    {
+     "t": "Tick-Tock",
+     "a": "Hans Zimmer",
+     "n": [
+      "crypto",
+      "story",
+      "trading"
+     ],
+     "m": "Ticking tension",
+     "u": "Countdowns, risk and “it was about to collapse” stories.",
+     "b": "On a published list of film scores heard everywhere online"
+    },
+    {
+     "t": "Main Title Theme (Succession)",
+     "a": "Nicholas Britell",
+     "n": [
+      "business",
+      "trading",
+      "crypto"
+     ],
+     "m": "Rich, dark and a bit ironic",
+     "u": "Money, power, family and boardroom stories.",
+     "b": "On a published list of film scores heard everywhere online"
+    },
+    {
+     "t": "The Batman",
+     "a": "Michael Giacchino",
+     "n": [
+      "trading",
+      "cars",
+      "business"
+     ],
+     "m": "Dark and slow, two heavy notes",
+     "u": "Serious character shots and quiet power.",
+     "b": "On a published list of film scores heard everywhere online"
+    },
+    {
+     "t": "The Alien",
+     "a": "Ben Salisbury and Geoff Barrow",
+     "n": [
+      "story",
+      "crypto"
+     ],
+     "m": "Eerie and strange",
+     "u": "Mysteries, scams and things nobody can explain.",
+     "b": "On a published list of film scores heard everywhere online"
+    },
+    {
+     "t": "Reborn",
+     "a": "Colin Stetson",
+     "n": [
+      "story"
+     ],
+     "m": "Calm that turns unsettling",
+     "u": "A story with a twist in the second half.",
+     "b": "On a published list of film scores heard everywhere online"
+    },
+    {
+     "t": "Cornfield Chase",
+     "a": "Hans Zimmer",
+     "n": [
+      "story",
+      "business"
+     ],
+     "m": "Wide, hopeful wonder",
+     "u": "Travel shots, big dreams and space or nature.",
+     "b": "Known edit staple. Not counted by the app yet"
+    },
+    {
+     "t": "snowfall",
+     "a": "Øneheart and reidenshi",
+     "n": [
+      "story",
+      "crypto",
+      "business"
+     ],
+     "m": "Soft, cold and floating",
+     "u": "Calm facts and sad or thoughtful stories.",
+     "b": "Known edit staple. Not counted by the app yet"
+    },
+    {
+     "t": "Idea 10",
+     "a": "Gibran Alcocer",
+     "n": [
+      "business",
+      "story"
+     ],
+     "m": "Quiet, warm piano",
+     "u": "A guest saying something honest.",
+     "b": "Known edit staple. Not counted by the app yet"
+    },
+    {
+     "t": "Memory Reboot",
+     "a": "VØJ and Narvent",
+     "n": [
+      "cars",
+      "trading",
+      "sport"
+     ],
+     "m": "Dreamy and slow, with a heavy beat",
+     "u": "Night drives, slow motion and winning moments.",
+     "b": "Known edit staple. Not counted by the app yet"
+    },
+    {
+     "t": "After Dark",
+     "a": "Mr.Kitty",
+     "n": [
+      "cars",
+      "trading"
+     ],
+     "m": "Dark synth, cold and stylish",
+     "u": "Night city, watches, cars and silent confidence.",
+     "b": "Known edit staple. Not counted by the app yet"
+    },
+    {
+     "t": "Close Eyes",
+     "a": "DVRST",
+     "n": [
+      "cars",
+      "sport"
+     ],
+     "m": "Driving phonk",
+     "u": "Rolling shots and drifts. Speed up on the beat.",
+     "b": "Known edit staple. Not counted by the app yet"
+    },
+    {
+     "t": "Murder In My Mind",
+     "a": "Kordhell",
+     "n": [
+      "cars",
+      "sport"
+     ],
+     "m": "Aggressive phonk",
+     "u": "Launches, engine sounds and hard hits.",
+     "b": "Known edit staple. Not counted by the app yet"
+    },
+    {
+     "t": "Sahara",
+     "a": "Hensonn",
+     "n": [
+      "cars",
+      "sport",
+      "trading"
+     ],
+     "m": "Dark phonk with a clear drop",
+     "u": "One slow shot, then the drop on the reveal.",
+     "b": "Known edit staple. Not counted by the app yet"
+    },
+    {
+     "t": "Metamorphosis",
+     "a": "INTERWORLD",
+     "n": [
+      "cars",
+      "sport"
+     ],
+     "m": "Hard, distorted phonk",
+     "u": "Short, violent beat cuts of 5 to 10 seconds.",
+     "b": "Known edit staple. Not counted by the app yet"
+    }
+   ],
+   "use": {
+    "streamer": {
+     "m": "Light, funny music, or none until the punchline. The voices carry the clip.",
+     "p": "Start it low under the first line. Stop it dead for one second before the punchline, then bring in the meme sound.",
+     "v": "Very low, about 18 dB under the voice.",
+     "b": "Funny or awkward streamer moments."
+    },
+    "trading": {
+     "m": "Dark, slow and rich. Heavy bass, few instruments.",
+     "p": "Quiet under the talking. Put the drop on the money shot, the number or the car.",
+     "v": "About 18 dB under the voice. Up to full level when nobody talks.",
+     "b": "Money, risk and lifestyle shots."
+    },
+    "crypto": {
+     "m": "Tension under facts: ticking, low strings, soft synths.",
+     "p": "Start on the first word. Lift it once, on the surprising number.",
+     "v": "About 18 dB under the voice, steady, so the facts stay clear.",
+     "b": "Explaining a crash, a scam or a big number."
+    },
+    "business": {
+     "m": "Quiet piano or soft strings that build. Nothing with vocals under someone talking.",
+     "p": "Start on the second sentence. Let it grow into the main line and cut it on the last word.",
+     "v": "About 18 to 20 dB under the voice.",
+     "b": "Honest advice, regrets and success stories from a guest."
+    },
+    "cars": {
+     "m": "Phonk, dark synth or bass-heavy slowed songs.",
+     "p": "Cut on the beat. Put the drop on the reveal, the launch or the first pull.",
+     "v": "Full level when nobody talks. Under a voice, drop it by 15 dB.",
+     "b": "Rolling shots, launches and reveals."
+    },
+    "story": {
+     "m": "Film-like: slow piano, wide pads, tension when the story turns.",
+     "p": "Start with the first shot. Change or stop the music where the story turns.",
+     "v": "About 16 to 18 dB under the narrator. Up in the gaps.",
+     "b": "Travel, history and “what happened next” stories."
+    },
+    "sport": {
+     "m": "Funk, phonk or a big sing-along song.",
+     "p": "Hold it back until the key moment, then drop it on the hit, the goal or the look.",
+     "v": "Full level on slow motion. Keep the crowd and the hit louder than the music.",
+     "b": "Goals, hits, celebrations and rivalries."
+    }
+   },
+   "rules": [
+    "Music must never hide a word. Check it on a phone speaker.",
+    "Cut or change something on the beat, but never cut a word in half to hit one.",
+    "Pick the strongest 15 seconds of the song, not the intro.",
+    "Fade the end, or cut it on a beat so the clip loops."
+   ],
+   "found": [
+    {
+     "id": "jUyG23dOkmM",
+     "s": [
+      {
+       "t": "Demons",
+       "a": "Imagine Dragons"
+      },
+      {
+       "t": "Who's Lovin' You (neverbadagain Hoodtrap Remix)",
+       "a": ""
+      }
+     ],
+     "t": "Goodbye Chapter 7 Season 5 😔👋 #fortnite #gaming #fortniteclips",
+     "v": 5293532,
+     "n": "streamer"
+    },
+    {
+     "id": "e3lrluhKKHI",
+     "s": [
+      {
+       "t": "MONTAGEM SETHRON (Ultra Slowed)",
+       "a": "SASORIIXPP"
+      }
+     ],
+     "t": "GTA 6 Bought me this car @TJRTrades #Tjr #wealth #billionaire #motivation #money",
+     "v": 1561008,
+     "n": "trading"
+    },
+    {
+     "id": "1A7B1cBh730",
+     "s": [
+      {
+       "t": "Skyfall",
+       "a": "Adele"
+      }
+     ],
+     "t": "Elon Musk Made Flying Car Yesterday #successmindset #tesla #clips #podcast",
+     "v": 5619886,
+     "n": "business"
+    },
+    {
+     "id": "385K39AlMTk",
+     "s": [
+      {
+       "t": "Closer",
+       "a": ""
+      }
+     ],
+     "t": "John McAfee's 500IQ Loyalty Test 🤯",
+     "v": 4348143,
+     "n": "business"
+    },
+    {
+     "id": "bugArM7bUho",
+     "s": [
+      {
+       "t": "All I Want for Christmas Is You",
+       "a": "Mariah Carey"
+      }
+     ],
+     "t": "The concept vs The design 🤩🏎️ #Porsche #GT3RS #ShowerHead #Shorts",
+     "v": 5384889,
+     "n": "cars"
+    },
+    {
+     "id": "qI19e8dYGAQ",
+     "s": [
+      {
+       "t": "Titanium x Please Me (Slowed)",
+       "a": "TRUE CHAD"
+      }
+     ],
+     "t": "They REPO'D his GT3RS",
+     "v": 695633,
+     "n": "cars"
+    },
+    {
+     "id": "lkiXqrb-rHI",
+     "s": [
+      {
+       "t": "To Build A Home",
+       "a": ""
+      }
+     ],
+     "t": "Messi Speaking English Moments 😂",
+     "v": 7541090,
+     "n": "sport"
+    },
+    {
+     "id": "4B7NDB0DU9Q",
+     "s": [
+      {
+       "t": "Love Me Not",
+       "a": ""
+      }
+     ],
+     "t": "They Have HOW MANY KIDS?! 🤯😭 #calebhammer #financialaudit #podcast #clip",
+     "v": 1026441,
+     "n": "business"
+    },
+    {
+     "id": "5ryu2u81xPM",
+     "s": [
+      {
+       "t": "God's Plan",
+       "a": "Drake"
+      }
+     ],
+     "t": "RATE MY AIM  #fortnite  #fortniteclips #shorts",
+     "v": 990503,
+     "n": "streamer"
+    },
+    {
+     "id": "N1BgxYe25os",
+     "s": [
+      {
+       "t": "Love Again",
+       "a": "The Kid LAROI"
+      }
+     ],
+     "t": "The BEST Fortnite Concert of All Time?!",
+     "v": 987974,
+     "n": "streamer"
+    },
+    {
+     "id": "CmsqCozFMcI",
+     "s": [
+      {
+       "t": "Roused",
+       "a": "Sons Of Hades"
+      }
+     ],
+     "t": "The Saddest Fortnite Clip EVER...",
+     "v": 941871,
+     "n": "streamer"
+    },
+    {
+     "id": "8cjhdx4vtC8",
+     "s": [
+      {
+       "t": "Hot Together",
+       "a": "The Pointer Sisters"
+      },
+      {
+       "t": "Who's Lovin' You (neverbadagain Hoodtrap Remix)",
+       "a": ""
+      }
+     ],
+     "t": "Ranking GTA 6 Jason's Most Insane Aura Farming Clips 💀🔥 #gtaworld",
+     "v": 749313,
+     "n": "streamer"
+    },
+    {
+     "id": "GEAlzk_p0ks",
+     "s": [
+      {
+       "t": "BATIDAO FUNK (ULTRA SLOWED)",
+       "a": ""
+      }
+     ],
+     "t": "Kai Cenat Was TURNED UP at Drake’s Fortnite Concert 🔥",
+     "v": 5012404,
+     "n": "streamer"
+    },
+    {
+     "id": "OHyn3ACW34A",
+     "s": [
+      {
+       "t": "The Box",
+       "a": "Roddy Ricch"
+      },
+      {
+       "t": "Final Girl",
+       "a": ""
+      }
+     ],
+     "t": "Locked in #tjrtrades #tjr",
+     "v": 664230,
+     "n": "trading"
+    },
+    {
+     "id": "8J56_QMjJq4",
+     "s": [
+      {
+       "t": "Jingle Bell Rock",
+       "a": "Bobby Helms"
+      }
+     ],
+     "t": "Merry Christmas ya filthy animal #porsche #gt3rs #christmas #lights #festive",
+     "v": 644204,
+     "n": "cars"
+    },
+    {
+     "id": "Uj6duJnrVuk",
+     "s": [
+      {
+       "t": "Love Me Not",
+       "a": "Ravyn Lenae"
+      }
+     ],
+     "t": "TJR asked a stranger at Wendy’s one question",
+     "v": 615921,
+     "n": "trading"
+    },
+    {
+     "id": "uUvWVdFJAEk",
+     "s": [
+      {
+       "t": "No Lie",
+       "a": "Sean Paul"
+      }
+     ],
+     "t": "There’s nothing to buy #tjrtrades #tjr",
+     "v": 381087,
+     "n": "trading"
+    },
+    {
+     "id": "JLhJCR9lvEY",
+     "s": [
+      {
+       "t": "Hvitserk's choice",
+       "a": "Trevor Morris"
+      }
+     ],
+     "t": "I’m in humble mood…😂 #gt3rs #911gt3rs #992gt3rs",
+     "v": 348911,
+     "n": "cars"
+    },
+    {
+     "id": "HrZm2mUwKVI",
+     "s": [
+      {
+       "t": "I Thought I Saw Your Face Today",
+       "a": "She & Him"
+      }
+     ],
+     "t": "Made it happen #tjrtrades #tjr",
+     "v": 335720,
+     "n": "trading"
+    },
+    {
+     "id": "tYAW5ZTR2bY",
+     "s": [
+      {
+       "t": "MONTAGEM SETHRON (Ultra Slowed)",
+       "a": "SASORIIXPP"
+      }
+     ],
+     "t": "GTA 6 Bought me this car @TJRTrades #Tjr #wealth #billionaire #motivation #money",
+     "v": 290798,
+     "n": "trading"
+    },
+    {
+     "id": "vHqWL_X5zCc",
+     "s": [
+      {
+       "t": "Dia De Fiesta (Super Slowed)",
+       "a": "qaraqshy"
+      }
+     ],
+     "t": "Porsche GT3 RS VS bmw M3 🥶🔥 #shorts",
+     "v": 289207,
+     "n": "cars"
+    },
+    {
+     "id": "DY7EMV2ig1E",
+     "s": [
+      {
+       "t": "MONTAGEM SETHRON (Ultra Slowed)",
+       "a": "SASORIIXPP"
+      }
+     ],
+     "t": "TJR Bought something whole another level @TJRTrades #Tjr #wealth #billionaire #motivation #money",
+     "v": 169111,
+     "n": "trading"
+    },
+    {
+     "id": "xUsOllNexXk",
+     "s": [
+      {
+       "t": "Viva La Vida",
+       "a": ""
+      }
+     ],
+     "t": "Tjr lost hist temper today #tjr #tjrtrading @TJRTrades",
+     "v": 162367,
+     "n": "trading"
+    },
+    {
+     "id": "SrFRqR-3U2o",
+     "s": [
+      {
+       "t": "Flower In A Hurricane",
+       "a": "Justice"
+      }
+     ],
+     "t": "Which Streamer Got The Best Ending In GTA 6?",
+     "v": 4078700,
+     "n": "streamer"
+    },
+    {
+     "id": "E5NI02zCrHo",
+     "s": [
+      {
+       "t": "whoa (mind in awe)",
+       "a": ""
+      }
+     ],
+     "t": "Yonna Jay on stream 😂 #shorts",
+     "v": 2571860,
+     "n": "streamer"
+    },
+    {
+     "id": "VYwLRU1W4hU",
+     "s": [
+      {
+       "t": "Do I Wanna Know?",
+       "a": ""
+      }
+     ],
+     "t": "CHARLIE MEETS NIKO BELLIC IN GTA 6  #moistcritikal #penguinz0 #gta6",
+     "v": 2009126,
+     "n": "streamer"
+    },
+    {
+     "id": "MS1wUcmwkAQ",
+     "s": [
+      {
+       "t": "Crystal of Faded Childhood",
+       "a": "Kairi The Maid"
+      }
+     ],
+     "t": "los just knew 😪 #lospollostv #fortnite #fortnitememes #ogfortnite #fortniteclips #fyp #viral #clips",
+     "v": 1692686,
+     "n": "streamer"
+    },
+    {
+     "id": "S0eLifl8HE4",
+     "s": [
+      {
+       "t": "retire (final)",
+       "a": "Alvedon"
+      }
+     ],
+     "t": "Og Fortnite clips #fortnite #fortniteclips #gaming #ogfortnite #fyp #viralshorts",
+     "v": 1668048,
+     "n": "streamer"
+    },
+    {
+     "id": "EXnu3g3ZVtc",
+     "s": [
+      {
+       "t": "Another Love",
+       "a": ""
+      }
+     ],
+     "t": "NFL Star's Wife Made Big Decisions After His ALS Diagnosis #nfl #Truestory",
+     "v": 1596287,
+     "n": "sport"
+    },
+    {
+     "id": "krKLERTLYW4",
+     "s": [
+      {
+       "t": "TORE UP",
+       "a": "Don Toliver"
+      }
+     ],
+     "t": "This Fortnite infinite secret room is wild🤯 #fortnite #fortniteclips",
+     "v": 1342421,
+     "n": "streamer"
+    },
+    {
+     "id": "75MVmcKraXg",
+     "s": [
+      {
+       "t": "Another Love (Radio Edit)",
+       "a": "Tom Odell"
+      }
+     ],
+     "t": "THE 2011 JUPITER INCIDENT 💔 #shorts #viral #sad #streamer",
+     "v": 1262172,
+     "n": "streamer"
+    },
+    {
+     "id": "R3r3HnYJxBc",
+     "s": [
+      {
+       "t": "FREAKED OUT",
+       "a": "Fat Papi"
+      }
+     ],
+     "t": "Fastest Macro for controller in fortnite. #fortnite #gaming",
+     "v": 1226592,
+     "n": "streamer"
+    },
+    {
+     "id": "t7Y2gJBkhYg",
+     "s": [
+      {
+       "t": "Snowman (feat. Belinda)",
+       "a": "Sia"
+      }
+     ],
+     "t": "This is so sad😔 #fortnite #fortniteedit #edit #fortniteshorts #sad #nostalgia",
+     "v": 1222823,
+     "n": "streamer"
+    }
+   ],
+   "moods": {
+    "love me not": "Upbeat, groovy and confident",
+    "skyfall": "Grand, dark and dramatic",
+    "another love": "Sad piano that breaks open",
+    "demons": "Dramatic pop that builds",
+    "god s plan": "Calm, confident trap",
+    "runaway": "Lonely piano notes, then heavy",
+    "the box": "Bouncy trap with a hook everyone knows",
+    "no lie": "Warm dance groove",
+    "viva la vida": "Big strings, triumphant",
+    "to build a home": "Fragile, sad piano",
+    "do i wanna know": "Slow, heavy guitar riff",
+    "snowman": "Soft and seasonal, for December",
+    "all i want for christmas is you": "Happy Christmas pop, for December",
+    "jingle bell rock": "Christmas swing, for December",
+    "headlights": "Bright, emotional dance",
+    "hot together": "Upbeat eighties pop",
+    "closer": "Smooth and familiar"
+   }
+  }
+ }
 }
