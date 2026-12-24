@@ -15,7 +15,7 @@
 "weak":"^(so|um|uh|yeah|okay|ok|well|and|but|like|right|you know|i mean|basically|anyway|alright)\\b",
 "lost":"^(he|she|they|it|that|this|those|these|him|her)\\b"
 },
-"v":4,
+"v":5,
 "date":"2026-12-24",
 "name":"Viral bot",
 "goals":{
@@ -176,53 +176,6 @@
 {
 "t":"Wait 48 hours before you judge a video",
 "fix":"New channels get pushed in waves."
-}
-]
-},
-{
-"id":"editing",
-"name":"Editing and formatting",
-"about":"How the finished clip looks and sounds",
-"rules":[
-{
-"t":"Everything lands in the first half second",
-"fix":"The first caption, a visible movement and the premise all hit together. Cut any silence before the first word."
-},
-{
-"t":"Passes the muted test",
-"fix":"With the sound off, the first frame plus the text must say who this is and why it matters. If not, change the first shot or the hook text."
-},
-{
-"t":"Something changes in the first 3 seconds",
-"fix":"Open on a gesture, a lean-in or a reaction, or cut to one. A still talking head gets swiped."
-},
-{
-"t":"No shot stays up longer than about 4 seconds",
-"fix":"Cut to the other person, switch between a wide and a tight framing, or show what is being talked about."
-},
-{
-"t":"No dead air",
-"fix":"Cut every pause that is not the joke or the tension, and cut lines that repeat an earlier one."
-},
-{
-"t":"Captions are big, short and in sync",
-"fix":"One or two words at a time, white with a dark edge, just under the chin. Never over the eyes or mouth, and bigger on shouted words."
-},
-{
-"t":"Full vertical, 1080 by 1920",
-"fix":"Fill the whole frame and leave room above the head. No black bars."
-},
-{
-"t":"Hook text names the person and the conflict",
-"fix":"Keep it on screen for the first 4 seconds only."
-},
-{
-"t":"Sound supports the moment",
-"fix":"Keep music clearly under the voice. Put one effect exactly on the punchline, not all over."
-},
-{
-"t":"Cut the instant it lands",
-"fix":"End on the biggest reaction or the last word, with no outro, so it loops back into the start."
 }
 ]
 }
@@ -1868,7 +1821,7 @@ null
 ],
 "note":"The search looked for podcast and streamer clips with over 1 million views on Shorts and over 500,000 on TikTok and Reels. So this shows what viral clips in your niche share. It does not prove that copying one part makes a clip viral."
 },
-"news":"Interviews no longer count as documentary clips.",
+"news":"The new Editing bot has 22 editing styles and 40 small tweaks, each with a prompt to copy.",
 "niches":[
 {
 "id":"streamer",
@@ -2412,6 +2365,1279 @@ null
 "t":"End on the reaction",
 "fix":"Cut before it calms down."
 }
+]
+},
+"studio":{
+"date":"2026-12-24",
+"styles":[
+{
+"id":"lacy",
+"name":"Lacy streamer edit",
+"who":"Lacy, Marlon and similar clip pages",
+"n":[
+"streamer"
+],
+"len":[
+8,
+25
+],
+"what":"Fast, funny and face-first. Zooms change on cuts, a meme sound lands on the punchline.",
+"why":[
+"The face is always big, so the reaction is easy to read on a phone.",
+"One loud moment stands out because the rest is calm."
+],
+"set":{
+"cuts":"A new shot or framing every 1 to 3 seconds. Alternate normal and about 14% tighter on each cut. Never zoom in the middle of a shot.",
+"frame":"Full vertical, face-tracked. Split screen when two people react: speaker on top, the other person below.",
+"text":"Anton, all caps, white with a heavy black outline, 1 or 2 words at a time, about 57% down the frame. On a split screen, on the seam.",
+"hook":"No text hook. The premise, a movement and the first caption all land in the first half second.",
+"colour":"Natural and bright. A short white or coloured flash on the punchline only.",
+"sound":"Low music bed at about 13% volume. One or two meme sounds, exactly on the punchline.",
+"end":"Cut on the biggest reaction so it loops into the start."
+},
+"steps":[
+"Cut to the conflict line first.",
+"Track the face and set two framings.",
+"Add one punch-in on the punchline, about 1 second long.",
+"Put the flash and the meme sound on the same frame.",
+"Cut the moment the reaction peaks."
+],
+"avoid":[
+"More than two meme sounds",
+"Zooming in the middle of a shot",
+"Black bars"
+],
+"q":[
+"lacy clip editing tutorial",
+"streamer clip editing tutorial"
+],
+"re":"\\b(lacy|marlon|streamer|twitch) .*(edit|clip)|\\bclipp(er|ing)\\b",
+"basis":"From your own saved edit style"
+},
+{
+"id":"rawirl",
+"name":"Raw IRL clip",
+"who":"Kick and IRL clip pages",
+"n":[
+"streamer",
+"sport"
+],
+"len":[
+12,
+45
+],
+"what":"Almost no editing. It feels like you were there.",
+"why":[
+"Heavy edits make real moments look staged.",
+"The choice of moment does the work."
+],
+"set":{
+"cuts":"Only cut dead time. Keep the real camera movement.",
+"frame":"Full vertical crop that follows the person talking. Keep the source quality.",
+"text":"Small plain white captions, 2 to 4 words, sentence case, no animation.",
+"hook":"One line of plain text that sets the scene, for the first 3 seconds.",
+"colour":"Untouched.",
+"sound":"Real sound only. No music, no effects.",
+"end":"Stop right after the reaction, even if it feels early."
+},
+"steps":[
+"Find the exact second the tension starts.",
+"Remove dead time with straight cuts.",
+"Add one line of context if a stranger needs it.",
+"Level the voices so quiet lines are heard."
+],
+"avoid":[
+"Meme sounds",
+"Zooms on every line",
+"Over-polished captions"
+],
+"q":[
+"irl stream clips editing",
+"kick clipping tutorial"
+],
+"re":"\\b(irl|kick)\\b.*(clip|edit)",
+"basis":"Reported by editors, not measured"
+},
+{
+"id":"split",
+"name":"Facecam split",
+"who":"Gaming and Fortnite clip pages",
+"n":[
+"streamer"
+],
+"len":[
+10,
+30
+],
+"what":"The face and the game on screen together, so you see cause and reaction at once.",
+"why":[
+"Viewers read the reaction and the reason in the same glance."
+],
+"set":{
+"cuts":"Cut only when the action changes. Punch in on the face for the reaction.",
+"frame":"Facecam on the top 25 to 50%, gameplay below. Use full gameplay when the play itself is the punchline.",
+"text":"Bold white captions with a dark edge on the seam, 1 to 3 words.",
+"hook":"Start one second before the action, never on the build-up.",
+"colour":"Lift the facecam brightness to match the game.",
+"sound":"Game sound at about half, voice on top. One hit sound on the payoff.",
+"end":"End on the face, not the scoreboard."
+},
+"steps":[
+"Crop the facecam and the game separately.",
+"Keep the crosshair or action in the centre.",
+"Punch in on the face for the payoff."
+],
+"avoid":[
+"Covering the health bar or timer",
+"Letterboxed gameplay"
+],
+"q":[
+"fortnite shorts editing",
+"gaming shorts editing tutorial"
+],
+"re":"\\b(gaming|gameplay|fortnite|facecam)\\b.*(edit|short)",
+"basis":"Reported by editors, not measured"
+},
+{
+"id":"hormozi",
+"name":"Hormozi punch",
+"who":"Alex Hormozi",
+"n":[
+"business",
+"trading"
+],
+"len":[
+20,
+45
+],
+"what":"Dark set, tight jump cuts, big captions with the spoken word in yellow.",
+"why":[
+"Every pause is gone, so there is no moment to leave.",
+"The bright word pulls the eye along the sentence."
+],
+"set":{
+"cuts":"A cut every 1 to 3 seconds on stressed words. 10 to 20% punch-ins.",
+"frame":"Speaker fills at least 60% of the frame. Alternate a centred medium shot and a tight close-up.",
+"text":"Montserrat Black, all caps, white with a black outline, the spoken word in yellow. 2 to 4 words, lower third, slight bounce.",
+"hook":"Open on the boldest or most surprising sentence. No intro.",
+"colour":"High contrast, deep blacks, warm skin.",
+"sound":"Clean close voice. Quiet low-energy music. No sounds on cuts.",
+"end":"End on the strongest line."
+},
+"steps":[
+"Remove every pause and filler word.",
+"Cut on stressed words.",
+"Alternate the two framings.",
+"Colour only the word being said."
+],
+"avoid":[
+"Yellow on every word",
+"Sound effects on every cut",
+"Using it when everyone in the niche already does"
+],
+"q":[
+"hormozi style editing",
+"hormozi captions tutorial"
+],
+"re":"hormozi",
+"basis":"Measured from real videos by Choppity"
+},
+{
+"id":"leila",
+"name":"Calm authority",
+"who":"Leila Hormozi",
+"n":[
+"business"
+],
+"len":[
+25,
+60
+],
+"what":"Long takes, no music, almost no text. The confidence is the hook.",
+"why":[
+"It feels like one person talking to you.",
+"It stands out in a feed full of loud edits."
+],
+"set":{
+"cuts":"3 to 8 seconds per shot. Leave the pauses that carry weight.",
+"frame":"Clean medium shot, simple background.",
+"text":"None, or small plain subtitles.",
+"hook":"A direct statement or a hard question, said straight to camera.",
+"colour":"Light and warm, neutral.",
+"sound":"Voice only.",
+"end":"Hold half a second after the last word, then cut."
+},
+"steps":[
+"Pick a line strong enough to stand alone.",
+"Cut only the real mistakes.",
+"Leave the best pause in."
+],
+"avoid":[
+"Using it on a weak line",
+"A noisy recording"
+],
+"q":[
+"minimal talking head editing",
+"clean interview editing style"
+],
+"re":"\\b(minimal|clean|simple)\\b.*(edit|talking head)|leila hormozi",
+"basis":"Measured from real videos by Choppity"
+},
+{
+"id":"abdaal",
+"name":"Editorial grey and yellow",
+"who":"Ali Abdaal",
+"n":[
+"business",
+"crypto"
+],
+"len":[
+20,
+50
+],
+"what":"Almost black and white with one bright colour, and handwritten captions beside the speaker.",
+"why":[
+"One colour makes it recognisable while scrolling.",
+"Side captions read like notes, so they feel calm."
+],
+"set":{
+"cuts":"2 to 5 seconds per shot, on natural changes of thought.",
+"frame":"Medium shot with hands in frame, speaker slightly off centre to leave room for text.",
+"text":"Handwritten font in sentence case, white with key words in yellow, phrase by phrase, stacked beside the speaker.",
+"hook":"A question or a new way to see something.",
+"colour":"Desaturated, keep only the accent colour.",
+"sound":"Barely audible lo-fi.",
+"end":"End on the answer to the opening question."
+},
+"steps":[
+"Frame the speaker to one side.",
+"Desaturate everything except one colour.",
+"Reveal text by phrase, not by word."
+],
+"avoid":[
+"Text over the face",
+"More than one accent colour"
+],
+"q":[
+"ali abdaal editing style",
+"selective color video editing"
+],
+"re":"abdaal|selective colou?r",
+"basis":"Measured from real videos by Choppity"
+},
+{
+"id":"noske",
+"name":"Reel as a trailer",
+"who":"Tom Noske",
+"n":[
+"business",
+"trading",
+"story"
+],
+"len":[
+15,
+40
+],
+"what":"Extreme close-ups mixed with black and white letterboxed footage, like a film trailer.",
+"why":[
+"The change between two looks resets attention.",
+"It feels expensive."
+],
+"set":{
+"cuts":"1 to 4 seconds per shot. Footage breaks between the talking parts.",
+"frame":"Face at 70 to 80% of the frame, blurred background. Wide letterboxed footage in between.",
+"text":"Heavy condensed caps, lower third. Orange with a thick red 3D shadow for playful lines, plain white for serious ones.",
+"hook":"A black and white teaser shot, or a close-up with a bold line.",
+"colour":"Warm for the face, black and white for the footage.",
+"sound":"Music rises on footage and drops under speech. A soft hit on each text reveal.",
+"end":"Return to the close-up for the last line."
+},
+"steps":[
+"Split the script into spoken lines and footage breaks.",
+"Grade the two parts differently.",
+"Raise the music only on the footage."
+],
+"avoid":[
+"Letterbox on the talking parts",
+"Mixing both text looks in one sentence"
+],
+"q":[
+"tom noske editing style",
+"cinematic reels editing tutorial"
+],
+"re":"noske|cinematic (reel|short|video)",
+"basis":"Measured from real videos by Choppity"
+},
+{
+"id":"shetty",
+"name":"Clean podcast edit",
+"who":"Jay Shetty style podcast clips",
+"n":[
+"business",
+"story"
+],
+"len":[
+15,
+35
+],
+"what":"Premium and quiet. Real camera cuts, one white word at a time, a rounded white hook.",
+"why":[
+"Nothing fights the words.",
+"Reaction shots sell the line."
+],
+"set":{
+"cuts":"Use the episode’s own camera cuts. Hide jump cuts by switching between two still framings, at most every 2.5 seconds.",
+"frame":"Full vertical, head and shoulders, room above the head. No animated zooms.",
+"text":"Inter Bold, white, soft shadow, one word at a time, about 66% down. No colours, no bounce.",
+"hook":"Two short lines in white rounded boxes with black text, for the first few seconds.",
+"colour":"Natural with slightly warm skin.",
+"sound":"Usually no music under speech. Finish at about -14 LUFS.",
+"end":"Cut about 0.3 seconds after the last word."
+},
+"steps":[
+"Open on the strongest line, even if it came later.",
+"Squeeze every pause.",
+"Add the listener’s reaction where the line lands."
+],
+"avoid":[
+"Zooms",
+"Coloured captions",
+"A still face on the first frame"
+],
+"q":[
+"podcast clip editing tutorial",
+"podcast shorts editing"
+],
+"re":"podcast.*(edit|clip|short)|jay shetty",
+"basis":"From your own saved edit style"
+},
+{
+"id":"cards",
+"name":"Motion card explainer",
+"who":"Your Onchain Capital reference",
+"n":[
+"crypto",
+"business",
+"trading"
+],
+"len":[
+25,
+60
+],
+"what":"A speaker broken up by clean cards that turn hard words into one big number or term.",
+"why":[
+"Strangers stay because hard words become pictures.",
+"A new picture every few seconds resets attention."
+],
+"set":{
+"cuts":"A card or footage every 3 to 5 seconds. Never stay on the speaker longer than about 4 seconds.",
+"frame":"Speaker full height, slow 5% push-in on each cut, alternating with a tighter crop.",
+"text":"Montserrat ExtraBold caps in stacked sizes, revealed word by word. Cards use Inter with one big blue number.",
+"hook":"A short title at the top with a smaller line in brackets under it.",
+"colour":"Light blue and white cards against a slightly dark speaker.",
+"sound":"Music about 8 dB under the voice. A soft whoosh into every card.",
+"end":"End on a chart or a card that shows where it is going."
+},
+"steps":[
+"List every hard word and number.",
+"Make one card for each.",
+"Blur the text in and draw the underline.",
+"Put a whoosh just before each card."
+],
+"avoid":[
+"Two ideas on one card",
+"Cards that repeat the caption"
+],
+"q":[
+"motion graphics shorts tutorial",
+"kinetic typography tutorial"
+],
+"re":"motion graphic|kinetic typo",
+"basis":"From your own saved edit style"
+},
+{
+"id":"vox",
+"name":"Video essay explainer",
+"who":"Vox and video essay channels",
+"n":[
+"crypto",
+"story",
+"business"
+],
+"len":[
+30,
+90
+],
+"what":"Calm voice, maps, charts and old footage. It feels like you are being shown proof.",
+"why":[
+"Every claim gets a picture, so it feels trustworthy."
+],
+"set":{
+"cuts":"A new chart, map or document every 8 to 10 seconds, with smaller moves in between.",
+"frame":"Full-screen graphics with paper texture. Highlighter marks on documents.",
+"text":"One sans-serif font. Small labels, not full captions.",
+"hook":"A strange fact or a question over a striking picture.",
+"colour":"Muted paper colours with one accent.",
+"sound":"Low music, paper and click sounds under movements.",
+"end":"Answer the opening question in one line."
+},
+"steps":[
+"Write the question first.",
+"Find one picture of proof per claim.",
+"Zoom slowly into the exact word or place.",
+"Highlight it as it is said."
+],
+"avoid":[
+"Decoration that proves nothing",
+"More than one font"
+],
+"q":[
+"vox style editing tutorial",
+"video essay editing"
+],
+"re":"\\bvox\\b|video essay",
+"basis":"Reported by editors, not measured"
+},
+{
+"id":"harris",
+"name":"Maps and archive",
+"who":"Johnny Harris",
+"n":[
+"story",
+"crypto"
+],
+"len":[
+30,
+90
+],
+"what":"Moving maps, typewriter text and old camera texture, cut like an investigation.",
+"why":[
+"Movement across a map gives the story direction.",
+"Texture makes simple footage feel like evidence."
+],
+"set":{
+"cuts":"Match cuts on words and shapes. Quick bursts, then one slow map move.",
+"frame":"Map moves with blur between places, then a hard landing on the location.",
+"text":"Typewriter text for places and dates, a serif or typewriter font.",
+"hook":"Start on the place with one odd detail.",
+"colour":"Slightly faded, film grain, warm shadows.",
+"sound":"Projector, shutter and typewriter sounds on every text and map move.",
+"end":"Return to the first map with the new meaning."
+},
+"steps":[
+"Mark every place in the script.",
+"Animate the camera from one to the next.",
+"Add grain and a camera sound to each move.",
+"Match cut on one repeated word."
+],
+"avoid":[
+"Maps with too many labels",
+"Grain so heavy it hides the footage"
+],
+"q":[
+"johnny harris editing tutorial",
+"map animation tutorial"
+],
+"re":"johnny ?harris|map anim",
+"basis":"Reported by editors, not measured"
+},
+{
+"id":"magnates",
+"name":"Cinematic collage",
+"who":"MagnatesMedia",
+"n":[
+"business",
+"crypto",
+"story"
+],
+"len":[
+30,
+90
+],
+"what":"Cut-out people and objects in 3D space with a slow camera, smoke and dramatic text.",
+"why":[
+"Depth makes still pictures feel like film.",
+"Suspense music holds the question open."
+],
+"set":{
+"cuts":"One camera move per sentence, 3 to 5 seconds, joined by fast blurred moves.",
+"frame":"Cut-outs on separate layers. The camera pushes in so layers slide past each other.",
+"text":"Words appear one by one as they are said, thin serif or bold sans.",
+"hook":"A person at the worst moment of the story, before you say who it is.",
+"colour":"Dark, one colour of light, strong vignette.",
+"sound":"Low drones, a riser before each reveal, a deep hit on it.",
+"end":"End on the result, then silence for a beat."
+},
+"steps":[
+"Cut people out of the background.",
+"Place them at three depths.",
+"Push the camera slowly.",
+"Riser, then the hit on the reveal word."
+],
+"avoid":[
+"Every layer moving at once",
+"Hits on unimportant words"
+],
+"q":[
+"magnates media editing tutorial",
+"documentary style editing after effects"
+],
+"re":"magnates|documentary (style )?edit",
+"basis":"Reported by editors, not measured"
+},
+{
+"id":"microdoc",
+"name":"Micro documentary",
+"who":"Documentary and travel Shorts",
+"n":[
+"story"
+],
+"len":[
+15,
+60
+],
+"what":"Real people and places, new footage on every sentence, the outcome held back.",
+"why":[
+"The strangest picture stops the scroll.",
+"Holding back the ending gives a reason to stay."
+],
+"set":{
+"cuts":"New footage every sentence, 1.5 to 3 seconds each. Never over 4.",
+"frame":"Hand-framed vertical crops. The speaker for 1 to 2 seconds, then footage of what they describe.",
+"text":"Bold white sans with a dark edge, 1 to 4 words, under the chin.",
+"hook":"Two short lines that name the people and what is at risk. Never the outcome.",
+"colour":"One restrained grade for the whole clip.",
+"sound":"Real place sound under the voice. Music lifts on the outcome.",
+"end":"End on the outcome, about 0.2 seconds after the last word."
+},
+"steps":[
+"Put the strangest picture first.",
+"Say what happened, then what was at risk.",
+"Show each noun as it is said.",
+"Reveal the outcome last."
+],
+"avoid":[
+"Giving the ending away in the title",
+"Landscape shots with no person in them"
+],
+"q":[
+"micro documentary editing",
+"travel documentary short editing"
+],
+"re":"micro ?doc|documentary.*short",
+"basis":"From your own saved edit style"
+},
+{
+"id":"phonecine",
+"name":"Phone-first cinematic",
+"who":"Solo travel creators",
+"n":[
+"story",
+"cars"
+],
+"len":[
+12,
+40
+],
+"what":"Slow, steady phone shots with one colour look and a little grain.",
+"why":[
+"It looks intentional without a big budget."
+],
+"set":{
+"cuts":"2 to 4 seconds per shot, cut on movement in the same direction.",
+"frame":"Slow push, slide or tilt. Tight details between the wide shots.",
+"text":"Very little. One small title.",
+"hook":"The best shot first.",
+"colour":"One colour preset across everything, light grain.",
+"sound":"Real sound first, music under it.",
+"end":"End on the shot that matches the first one."
+},
+"steps":[
+"Pick one movement direction.",
+"Put a detail between two wide shots.",
+"Add footsteps, wind or engine sound."
+],
+"avoid":[
+"Mixing colour looks",
+"Fast zooms"
+],
+"q":[
+"cinematic travel video editing",
+"cinematic phone video tutorial"
+],
+"re":"cinematic.*(travel|phone|iphone|b-?roll)",
+"basis":"Reported by editors, not measured"
+},
+{
+"id":"velocity",
+"name":"Velocity car edit",
+"who":"Car edit pages",
+"n":[
+"cars",
+"sport"
+],
+"len":[
+7,
+15
+],
+"what":"Slow motion that snaps to speed on the beat.",
+"why":[
+"The body feels the beat before the brain decides to swipe."
+],
+"set":{
+"cuts":"8 to 12 shots in 15 seconds, each on a beat. Some under one second.",
+"frame":"Alternate wide, close and detail: wheel, exhaust, badge, full car.",
+"text":"None, or one short line.",
+"hook":"Start in the middle of a movement.",
+"colour":"More contrast, slightly less blue, paint colour pushed.",
+"sound":"A track with a clear drop, often phonk. Real engine on top at the start.",
+"end":"Cut on the last hit of the bar so it loops."
+},
+"steps":[
+"Mark every beat first.",
+"Slow 60 fps footage to about 50%.",
+"Ramp up into each beat and down out of it.",
+"Shake for 10 to 15 frames on the drop."
+],
+"avoid":[
+"Slowing 30 fps footage until it stutters",
+"Shake on every beat"
+],
+"q":[
+"car edit tutorial",
+"velocity edit tutorial"
+],
+"re":"velocity|car edit|speed ramp|phonk",
+"basis":"Reported by editors, not measured"
+},
+{
+"id":"claimcar",
+"name":"One shot, one claim",
+"who":"Viral supercar Shorts",
+"n":[
+"cars"
+],
+"len":[
+8,
+20
+],
+"what":"A single take with one bold sentence on screen and the real engine sound.",
+"why":[
+"The claim makes people stay to check it.",
+"The sound is the payoff."
+],
+"set":{
+"cuts":"No cuts, or one.",
+"frame":"Keep the car in the middle third and follow it.",
+"text":"Black bold caps in a white rounded box at the top, on screen the whole time.",
+"hook":"The claim is the hook, for example that it is the loudest one.",
+"colour":"Untouched or slightly richer.",
+"sound":"No music. Raw engine and exhaust.",
+"end":"Stop just after the loudest moment."
+},
+"steps":[
+"Choose the loudest or fastest second.",
+"Start one second before it.",
+"Write a claim people can judge."
+],
+"avoid":[
+"Music over the engine",
+"A claim the clip doesn’t show"
+],
+"q":[
+"supercar shorts editing",
+"car reels ideas"
+],
+"re":"supercar|car (reel|short)",
+"basis":"Common practice among editors"
+},
+{
+"id":"wealth",
+"name":"Luxury mindset edit",
+"who":"Trader and wealth pages",
+"n":[
+"trading",
+"cars"
+],
+"len":[
+10,
+25
+],
+"what":"A strong spoken line over watches, cars and views, with the drop on the reveal.",
+"why":[
+"People save it because of how it makes them feel."
+],
+"set":{
+"cuts":"Footage changes on each phrase, 0.8 to 2 seconds. The reveal lands on the beat drop.",
+"frame":"Tight details first, then the wide reveal.",
+"text":"Small elegant white text in the centre, or one bold word at a time.",
+"hook":"A hard truth or a question about money in the first second.",
+"colour":"Dark and warm, gold highlights.",
+"sound":"Slow build, then the drop. The voice sits clearly on top.",
+"end":"End on the view or the last word, not a logo."
+},
+"steps":[
+"Choose a line with a cost in it.",
+"Match every noun with a picture.",
+"Line the drop up with the reveal."
+],
+"avoid":[
+"Generic quotes",
+"Footage that doesn’t match the words"
+],
+"q":[
+"luxury edit tutorial",
+"motivational video editing"
+],
+"re":"luxury|motivation(al)? (edit|video)|sigma edit",
+"basis":"Common practice among editors"
+},
+{
+"id":"brainrot",
+"name":"Brainrot stack",
+"who":"TikTok fact and story pages",
+"n":[
+"streamer"
+],
+"len":[
+15,
+30
+],
+"what":"The clip on top, looping gameplay below, bouncing captions and meme flashes.",
+"why":[
+"There is always something moving, so the eye never rests."
+],
+"set":{
+"cuts":"A meme flash every 3 to 5 seconds, only 1 to 3 frames long. A zoom on about one key word every 5 seconds.",
+"frame":"Main clip on the top half, silent gameplay on the bottom half at 1.25x.",
+"text":"Word by word, changing sizes, colour on key words, slight bounce.",
+"hook":"The strangest fact first.",
+"colour":"Loud and saturated.",
+"sound":"Voice at full volume, music at 15 to 25%, one meme sound per punchline.",
+"end":"Cut mid-energy so it loops."
+},
+"steps":[
+"Stack the two videos.",
+"Add word captions with changing sizes.",
+"Glitch only on the main punchline."
+],
+"avoid":[
+"Using it on emotional or premium content",
+"Glitch everywhere"
+],
+"q":[
+"brainrot edit tutorial",
+"subway surfers split screen edit"
+],
+"re":"brain ?rot|subway surfers",
+"basis":"Reported by editors, not measured"
+},
+{
+"id":"minimal",
+"name":"Quiet captions",
+"who":"Newer talking-head creators",
+"n":[
+"business",
+"story",
+"crypto",
+"trading"
+],
+"len":[
+15,
+45
+],
+"what":"Small, clean, sentence-case captions and no effects. The opposite of the loud yellow look.",
+"why":[
+"It looks new because the loud style is everywhere.",
+"It lets the face lead."
+],
+"set":{
+"cuts":"2 to 4 seconds per shot, cuts hidden with two framings.",
+"frame":"Speaker a little above centre, lots of space.",
+"text":"Medium weight sans in sentence case, white, 3 to 5 words, soft fade. No outline, a gentle shadow.",
+"hook":"The line itself, with a small title above.",
+"colour":"Natural.",
+"sound":"Room tone or very quiet music.",
+"end":"A clean stop on the last word."
+},
+"steps":[
+"Use one font and one size.",
+"Fade captions by phrase.",
+"Colour nothing."
+],
+"avoid":[
+"Captions too small for a phone",
+"Bright backgrounds without a shadow"
+],
+"q":[
+"minimal captions editing",
+"clean captions tutorial"
+],
+"re":"minimal(ist)?.*(caption|edit)|clean caption",
+"basis":"Common practice among editors"
+},
+{
+"id":"green",
+"name":"Greenscreen explainer",
+"who":"News and sport explainers",
+"n":[
+"crypto",
+"sport",
+"story"
+],
+"len":[
+20,
+60
+],
+"what":"The presenter in one third, proof filling the rest.",
+"why":[
+"Viewers see the source while they hear the point."
+],
+"set":{
+"cuts":"Swap the picture behind every 4 to 6 seconds.",
+"frame":"Presenter cut out in the lower third or one side. Proof fills the rest.",
+"text":"Short labels on the proof. Captions above the presenter.",
+"hook":"Point at the most surprising picture.",
+"colour":"Match the presenter’s light to the background.",
+"sound":"Clean voice, minimal music.",
+"end":"End by pointing back to the first picture."
+},
+"steps":[
+"Collect one image per point.",
+"Zoom to the exact line that matters.",
+"Circle it."
+],
+"avoid":[
+"Rough cut-out edges",
+"Unreadable screenshots"
+],
+"q":[
+"green screen tiktok editing",
+"news explainer shorts editing"
+],
+"re":"green ?screen",
+"basis":"Reported by editors, not measured"
+},
+{
+"id":"sportreact",
+"name":"Moment, face, replay",
+"who":"Football and sport clip pages",
+"n":[
+"sport"
+],
+"len":[
+8,
+20
+],
+"what":"The action, the face, then the same second again but closer.",
+"why":[
+"The replay gives a second hit of the same feeling."
+],
+"set":{
+"cuts":"Straight in one second before the action. Replay once at 50 to 70% speed.",
+"frame":"Follow the ball, then punch in on the face.",
+"text":"One line naming who it is.",
+"hook":"The action itself.",
+"colour":"Slightly more contrast.",
+"sound":"Crowd sound up, a low hit on impact.",
+"end":"End on the face before it calms down."
+},
+"steps":[
+"Find the contact frame.",
+"Cut to the reaction.",
+"Replay closer and slower."
+],
+"avoid":[
+"A long build-up",
+"More than one replay"
+],
+"q":[
+"football edit tutorial",
+"sports edit tutorial"
+],
+"re":"(football|soccer|sports?|basketball) edit",
+"basis":"Common practice among editors"
+},
+{
+"id":"pov",
+"name":"POV story",
+"who":"First-person story creators",
+"n":[
+"story",
+"cars",
+"trading"
+],
+"len":[
+15,
+35
+],
+"what":"You are the character. The camera is your eyes.",
+"why":[
+"Being addressed directly makes people picture themselves in it."
+],
+"set":{
+"cuts":"2 to 3 seconds per shot, joined by hand movements.",
+"frame":"First-person view, props coming in from below.",
+"text":"Captions speak to the viewer, small and plain.",
+"hook":"“POV:” plus one clear situation.",
+"colour":"Natural.",
+"sound":"Real sounds up close: keys, doors, engine.",
+"end":"A twist or payoff at about the last 3 seconds."
+},
+"steps":[
+"Write the situation in 6 words.",
+"Show hands early.",
+"Save the payoff."
+],
+"avoid":[
+"A situation nobody relates to",
+"Showing the filmer’s face"
+],
+"q":[
+"pov video editing",
+"pov reels tutorial"
+],
+"re":"\\bpov\\b.*(edit|video|tutorial|reel)",
+"basis":"Reported by editors, not measured"
+}
+],
+"tweaks":[
+{
+"n":"Cut on the stressed word",
+"g":"Cuts",
+"w":"A cut lands with the voice, so nobody notices it.",
+"h":"Put the cut 1 to 2 frames before the stressed word.",
+"u":"Talking clips"
+},
+{
+"n":"Cut on movement",
+"g":"Cuts",
+"w":"The eye follows the hand or head and misses the join.",
+"h":"Cut in the middle of a gesture and match its direction in the next shot.",
+"u":"Any two shots of the same person"
+},
+{
+"n":"Let the next sound start early",
+"g":"Cuts",
+"w":"Hearing the next scene first pulls people into it (a J-cut).",
+"h":"Start the next audio 4 to 10 frames before its picture.",
+"u":"Changing person or place"
+},
+{
+"n":"Let the voice run over the next shot",
+"g":"Cuts",
+"w":"The words keep going while the picture proves them (an L-cut).",
+"h":"Hold the audio and change the picture on the key noun.",
+"u":"Podcast and documentary"
+},
+{
+"n":"Two still framings",
+"g":"Cuts",
+"w":"Jump cuts look like a second camera.",
+"h":"Alternate 100% and about 112%. Keep the eyes at the same height.",
+"u":"One-camera interviews"
+},
+{
+"n":"Match cut",
+"g":"Cuts",
+"w":"Two different shots feel connected by shape, word or movement.",
+"h":"Line up the same shape or word in both frames, then cut hard.",
+"u":"Explainers and trailers"
+},
+{
+"n":"Vary the shot length",
+"g":"Cuts",
+"w":"Equal shots feel like a slideshow.",
+"h":"Mix short ones under 1 second with one that holds 3 to 4 seconds.",
+"u":"Every edit"
+},
+{
+"n":"Squeeze the pauses",
+"g":"Cuts",
+"w":"Removes the moments where people swipe.",
+"h":"Bring pauses over 0.15 s down to about 0.08 s. Add 12 to 20 ms audio fades.",
+"u":"Talking clips"
+},
+{
+"n":"Soft blurred jump",
+"g":"Cuts",
+"w":"Hides a cut that would look choppy.",
+"h":"Blend 3 to 5 frames with motion blur in the direction of movement.",
+"u":"When two shots don’t match"
+},
+{
+"n":"Start mid-sentence",
+"g":"Hook",
+"w":"No warm-up, so the brain has to catch up.",
+"h":"Delete words until the first one is a name, a number or a verb.",
+"u":"Every hook"
+},
+{
+"n":"Payoff first",
+"g":"Hook",
+"w":"Shows what they will get, then makes them wait for how.",
+"h":"Put 1 to 2 seconds of the peak first, then cut back. Don’t show the outcome.",
+"u":"Reactions and reveals"
+},
+{
+"n":"Everything in half a second",
+"g":"Hook",
+"w":"Picture, movement and text hit together.",
+"h":"First caption, a visible movement and the first word all before 0.5 s.",
+"u":"Every clip"
+},
+{
+"n":"Hook text that opens a question",
+"g":"Hook",
+"w":"Works with the sound off.",
+"h":"Up to 2 short lines: who, and what is at risk. Gone after about 4 seconds.",
+"u":"Clips that need context"
+},
+{
+"n":"Second hook at four seconds",
+"g":"Hook",
+"w":"Most people decide again there.",
+"h":"Change the picture and start a new question between 3 and 5 seconds.",
+"u":"Clips over 15 seconds"
+},
+{
+"n":"One colour for one word",
+"g":"Captions",
+"w":"The eye goes to the word that matters.",
+"h":"Colour one key word per sentence. The rest stays white.",
+"u":"Business and money clips"
+},
+{
+"n":"Bigger on the shout",
+"g":"Captions",
+"w":"You can see the volume.",
+"h":"Grow the word 20 to 35% for as long as it is shouted.",
+"u":"Streamer clips"
+},
+{
+"n":"One to two words at a time",
+"g":"Captions",
+"w":"Keeps the eyes in one place.",
+"h":"Change on the first sound of each word. Pair words shorter than 0.14 s.",
+"u":"Fast speech"
+},
+{
+"n":"Keep captions in the safe zone",
+"g":"Captions",
+"w":"Buttons and titles cover the bottom and right edge.",
+"h":"Stay above the bottom 15% and clear of the right 12%.",
+"u":"Every platform"
+},
+{
+"n":"Name the sound",
+"g":"Captions",
+"w":"Turns a laugh or a fall into a joke.",
+"h":"Add *LAUGHS* or *FALLS* for 0.5 to 1 second.",
+"u":"Streamer clips"
+},
+{
+"n":"Colour by speaker",
+"g":"Captions",
+"w":"No one gets lost when two people talk.",
+"h":"One light colour per person, the same all the way through.",
+"u":"Arguments"
+},
+{
+"n":"Punch-in on the punchline",
+"g":"Camera",
+"w":"The face fills the screen at the right moment.",
+"h":"Scale to 125 to 140% in 0.12 s, hold 1 to 2 s. Once per clip.",
+"u":"Jokes and shocks"
+},
+{
+"n":"Slow push",
+"g":"Camera",
+"w":"Tension builds without a cut.",
+"h":"Scale from 100 to 106% over the whole sentence.",
+"u":"Confessions and suspense"
+},
+{
+"n":"Shake on impact",
+"g":"Camera",
+"w":"Makes a hit feel heavy.",
+"h":"6 to 12 px for 6 to 12 frames, fading out.",
+"u":"Drops and falls"
+},
+{
+"n":"Speed ramp",
+"g":"Camera",
+"w":"Snaps attention onto the beat.",
+"h":"From 50% to 300% in about 6 frames, landing on the beat. Film at 60 fps or more.",
+"u":"Cars and sport"
+},
+{
+"n":"Freeze and point",
+"g":"Camera",
+"w":"Shows people what they missed.",
+"h":"Freeze 0.6 to 1 s, dim the rest to 50%, circle the detail.",
+"u":"Mistakes and details"
+},
+{
+"n":"Split the screen on reactions",
+"g":"Camera",
+"w":"Cause and effect at the same time.",
+"h":"Two equal halves, eyes at the same height, caption on the seam.",
+"u":"Two people"
+},
+{
+"n":"Silence before the line",
+"g":"Sound",
+"w":"The quiet makes the next word loud.",
+"h":"Drop the music for 0.3 to 0.6 s just before the punchline.",
+"u":"Punchlines and reveals"
+},
+{
+"n":"Whoosh a little early",
+"g":"Sound",
+"w":"The ear leads the eye.",
+"h":"Start it 4 to 8 frames before the picture moves. Keep it about 15 dB under the voice.",
+"u":"Cards and transitions"
+},
+{
+"n":"One hit, one place",
+"g":"Sound",
+"w":"A single sound effect tells people where the moment is.",
+"h":"Put its peak on the exact word. Trim the silence at its start.",
+"u":"Punchlines"
+},
+{
+"n":"Duck the music",
+"g":"Sound",
+"w":"Words stay clear on phone speakers.",
+"h":"8 to 12 dB lower while someone speaks, back up in 0.3 s.",
+"u":"Every clip with music"
+},
+{
+"n":"Drop on the reveal",
+"g":"Sound",
+"w":"Picture and music pay off together.",
+"h":"Slide the music so the drop lands on the reveal frame, then edit back from there.",
+"u":"Cars, wealth, trailers"
+},
+{
+"n":"Riser into the turn",
+"g":"Sound",
+"w":"People feel something is coming.",
+"h":"1 to 2 seconds long, ending exactly on the cut.",
+"u":"Story turns"
+},
+{
+"n":"Add the real sounds",
+"g":"Sound",
+"w":"Makes footage feel close.",
+"h":"Layer steps, doors, engine or crowd at a low level under each shot.",
+"u":"Documentary and cars"
+},
+{
+"n":"One loudness",
+"g":"Sound",
+"w":"Nobody reaches for the volume.",
+"h":"Finish at about -14 LUFS with peaks under -1 dB.",
+"u":"Every export"
+},
+{
+"n":"One look for the whole clip",
+"g":"Colour",
+"w":"Different sources feel like one film.",
+"h":"Match skin tone and black level first, then add one grade on top.",
+"u":"Mixed footage"
+},
+{
+"n":"Dim the background",
+"g":"Colour",
+"w":"The person stands out.",
+"h":"Darken around the face by 15 to 25% with a soft mask.",
+"u":"Busy rooms"
+},
+{
+"n":"Flash on the beat",
+"g":"Colour",
+"w":"A quick reset for the eye.",
+"h":"White at about 55%, fading over 0.3 s. Two per clip at most.",
+"u":"Streamer punchlines"
+},
+{
+"n":"Loop the ending",
+"g":"Ending",
+"w":"The replay counts as more watch time.",
+"h":"Make the last line lead into the first one, and cut without a pause.",
+"u":"Clips under 25 seconds"
+},
+{
+"n":"Cut early",
+"g":"Ending",
+"w":"No signal that it is over, so no one leaves.",
+"h":"Stop 0.2 to 0.3 s after the last word or at the peak of the reaction.",
+"u":"Every clip"
+},
+{
+"n":"Hold the outcome",
+"g":"Ending",
+"w":"The question stays open.",
+"h":"Move the result to the last 2 seconds and take it out of the title.",
+"u":"Stories"
+}
+],
+"base":[
+{
+"t":"Everything lands in the first half second",
+"fix":"The first caption, a visible movement and the premise all hit together. Cut any silence before the first word."
+},
+{
+"t":"Passes the muted test",
+"fix":"With the sound off, the first frame plus the text must say who this is and why it matters. If not, change the first shot or the hook text."
+},
+{
+"t":"Something changes in the first 3 seconds",
+"fix":"Open on a gesture, a lean-in or a reaction, or cut to one. A still talking head gets swiped."
+},
+{
+"t":"No shot stays up longer than about 4 seconds",
+"fix":"Cut to the other person, switch between a wide and a tight framing, or show what is being talked about."
+},
+{
+"t":"No dead air",
+"fix":"Cut every pause that is not the joke or the tension, and cut lines that repeat an earlier one."
+},
+{
+"t":"Captions are big, short and in sync",
+"fix":"One or two words at a time, white with a dark edge, just under the chin. Never over the eyes or mouth, and bigger on shouted words."
+},
+{
+"t":"Full vertical, 1080 by 1920",
+"fix":"Fill the whole frame and leave room above the head. No black bars."
+},
+{
+"t":"Hook text names the person and the conflict",
+"fix":"Keep it on screen for the first 4 seconds only."
+},
+{
+"t":"Sound supports the moment",
+"fix":"Keep music clearly under the voice. Put one effect exactly on the punchline, not all over."
+},
+{
+"t":"Cut the instant it lands",
+"fix":"End on the biggest reaction or the last word, with no outro, so it loops back into the start."
+}
+],
+"q":[
+"viral editing style 2026",
+"trending edit style tutorial",
+"new capcut trend tutorial",
+"shorts editing tutorial retention",
+"how to edit like viral shorts",
+"trending transition tutorial",
+"viral captions tutorial",
+"reels editing trend",
+"premiere pro viral edit tutorial",
+"after effects trending edit",
+"sound design for shorts",
+"color grading trend reels"
 ]
 }
 }
